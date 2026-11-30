@@ -86,6 +86,7 @@ export interface DayStats {
   cost: { staff: number; upkeep: number; /** v0.86: bags sent on after their flights */ bags: number };
   /** v0.86: bags checked for departing flights, and those that missed them */ bagsDep: number; bagsLate: number; /** v0.90: bags a flight waited for */ bagsHeld: number;
   /** v0.95: flights cancelled while the wind was across every runway */ windLost?: number;
+  /** v0.96: cars that waited in a car park to meet a flight */ met?: number;
   lotFull: number; /** v0.94: the stalls there were when a party was last turned away */ lotCap?: number;
   /** v0.58: the airfield's day: aircraft movements that taxied, their taxi minutes, minutes held for other aircraft, held on stand, and head-on stand-offs. */
   /** v0.60: passengers who changed aircraft here, and those whose onward flight left without them */
@@ -230,6 +231,7 @@ export class Sim {
   private deckCache = new Map<number, { up: number; down: number } | null>();
   private kerbCache = new Map<number, { inN: number; outN: number; road: number } | null>();
   private avoidCache = new Map<string, DJ>();
+  private meetCache = new Map<number, number>();
   private noted = new Set<string>();
   private pending: { at: number; party: Party }[] = [];
   private openArr = new Map<number, Party>();
@@ -282,7 +284,7 @@ export class Sim {
   }
   relayout() {
     this.d = derive(this.world);
-    this.airCache.clear(); this.roadCache.clear(); this.headCache.clear(); this.deckCache.clear(); this.kerbCache.clear(); this.avoidCache.clear(); this.shopLoad.clear(); this.walkCache.clear();
+    this.airCache.clear(); this.roadCache.clear(); this.headCache.clear(); this.deckCache.clear(); this.kerbCache.clear(); this.avoidCache.clear(); this.meetCache.clear(); this.shopLoad.clear(); this.walkCache.clear();
     for (const f of this.flights) f.route = undefined;   // (v0.58: the airfield's nodes are new ones)
     this.roadLoad = new Float32Array(this.d.road.edges.length);
     // v0.11: how much of its length each road edge can use. Traffic stops and starts at a crossroads or T, so an
@@ -1596,18 +1598,32 @@ export class Sim {
   }
 
   driveTo(party: Party, curb: Proc, pick: boolean): boolean {
-    const o = this.hwyEnd();
-    let best: { pts: Pt[]; eids: number[] } | null = null, bn = -1;
+    const hw = this.hwyEnd();
     const deck = curb.zone.auto?.deck === 'dep'; const hd = this.headOf(curb.zone); const dh = this.deckHeads(curb.zone); const ke = hd ? null : this.kerbEnds(curb.zone);
-    for (const n of this.d.attach.get(curb.zone.id) ?? []) {
-      // (v0.72: where the kerb is on the right only on the way back from the forecourt's turnaround, go round it first)
-      const r0 = (hd?.first ? this.roadVia(o, hd.n, n) : dh && dh.up >= 0 ? this.roadVia(o, dh.up, n, true) : ke && n !== ke.inN ? this.kerbRoute(o, ke.inN, n, ke.road, true) : null) ?? this.roadRoute(o, n, deck); const r = r0 && this.trimHwy(r0);
-      if (r && (!best || polyLen(r.pts) < polyLen(best.pts))) { best = r; bn = n; }
-    }
-    if (!best) return false;
-    if (best.pts.length < 2) best.pts.push({ ...best.pts[0] });
-    this.spawnCar(party, pick, best.pts, best.eids, 'in', curb, bn);
+    const from = (o: number, trim: boolean) => { let best: { pts: Pt[]; eids: number[] } | null = null, bn = -1;
+      for (const n of this.d.attach.get(curb.zone.id) ?? []) {
+        // (v0.72: where the kerb is on the right only on the way back from the forecourt's turnaround, go round it first)
+        const r0 = (hd?.first ? this.roadVia(o, hd.n, n) : dh && dh.up >= 0 ? this.roadVia(o, dh.up, n, true) : ke && n !== ke.inN ? this.kerbRoute(o, ke.inN, n, ke.road, true) : null) ?? this.roadRoute(o, n, deck); const r = r0 && (trim ? this.trimHwy(r0) : r0);
+        if (r && (!best || polyLen(r.pts) < polyLen(best.pts))) { best = r; bn = n; }
+      }
+      return best ? { best, bn } : null; };
+    let got = from(hw, true);
+    // v0.96: a car meeting a flight may have waited in a car park near the kerb, and sets out from there
+    if (pick && party.id % PARK.meetOf < PARK.meet) { const lot = this.meetLot(curb.zone);
+      if (lot >= 0) { const g = from(lot, false); if (g && (!got || polyLen(g.best.pts) < polyLen(got.best.pts))) { got = g; this.stats.rev.parking += PARK.short; this.stats.met = (this.stats.met ?? 0) + 1; } } }
+    if (!got) return false;
+    if (got.best.pts.length < 2) got.best.pts.push({ ...got.best.pts[0] });
+    this.spawnCar(party, pick, got.best.pts, got.best.eids, 'in', curb, got.bn);
     return true;
+  }
+  /** v0.96: the road node of the road-served car park nearest a kerb, where cars meeting a flight wait (-1: none). */
+  meetLot(curb: Zone): number {
+    let v = this.meetCache.get(curb.id);
+    if (v === undefined) { const c = center(curb); v = -1; let bd = Infinity;
+      for (const z of this.d.zones) { if (z.type !== 'parking' || !this.d.roadOK.has(z.id)) continue; const n = (this.d.attach.get(z.id) ?? [])[0]; if (n === undefined) continue;
+        const dd = dist(center(z), c); if (dd < bd) { bd = dd; v = n; } }
+      this.meetCache.set(curb.id, v); }
+    return v;
   }
 
   driveToLot(party: Party, lot: Zone): boolean {

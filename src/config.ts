@@ -153,7 +153,12 @@ export const CLASSES: AcClass[] = [
  *  guess, not a survey: US originating passengers who drive and park run from about a fifth to a half by airport),
  *  `party` the mean party (55% alone, 30% in twos, 15% in threes), and the lot the advisor proposes: `min`–`max`
  *  stalls, `full` parties turned away in a day before it says the lot is too small. */
-export const PARK = { share: 0.35, party: 1.6, min: 150, max: 1200, full: 20 } as const;
+export const PARK = { share: 0.35, party: 1.6, min: 150, max: 1200, full: 20,
+  // v0.96: meeting a flight. Where a road-served car park stands nearer the arrivals kerb than the highway is, `meet`
+  // of the cars that collect arriving parties wait in it and set out from there when their party is at the kerb (three
+  // in five; the rest time their drive from the highway as before), each paying `short` for the short stay. Both are
+  // guesses of the right order, not survey figures.
+  meet: 3, meetOf: 5, short: 4 } as const;
 /** Largest class a runway of this length can serve, or -1. */
 /** (v0.92: a metre's grace, since a runway drawn at an angle ends on a whole metre and may come out at 2,099.7 m) */
 export const rwyClass = (len: number): Cls | -1 => (len >= 2999 ? 3 : len >= 2099 ? 2 : len >= 1599 ? 1 : len >= 1199 ? 0 : -1);

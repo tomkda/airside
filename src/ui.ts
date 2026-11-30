@@ -2338,6 +2338,7 @@ export class UI {
       stats = `<dt>Decks</dt><dd>${s.has('garage') ? `<span class="stepper"><button class="step" data-act="deck-" aria-label="Fewer decks">−</button><b>${fl}</b><button class="step" data-act="deck+" aria-label="More decks">+</button></span>
           <span class="muted">${fl > 1 ? 'garage' : 'surface lot'} · ${money(deckCost)} a deck</span>` : `1 <span class="muted small">· decks unlock at ${n0(UNLOCKS.find(u => u.id === 'garage')!.at)} departures a day</span>`}</dd>
         <dt>Stalls used</dt><dd>${n0(s.lotUsed)} of ${n0(s.lotCapacity())} (all lots)</dd>
+        <dt>Meeting flights</dt><dd>${n0(s.stats.met ?? 0)} cars waited in a car park today for a party at the kerb <span class="muted small">· ${money(PARK.short)} each · ${PARK.meet} in ${PARK.meetOf} do where a lot is nearer the kerb than the highway</span></dd>
         <dt>Road access</dt><dd class="${s.d.roadOK.has(z.id) ? '' : 'bad'}">${s.d.roadOK.has(z.id) ? 'Connected' : 'None: draw a road to its edge'}</dd>`;
     } else if (z.type === 'rideshare' || z.type === 'rental' || z.type === 'bus' || z.type === 'hotel' || z.type === 'train') {
       const ok = s.d.served.has(z.id); const road = z.type === 'train' || s.d.roadOK.has(z.id);
