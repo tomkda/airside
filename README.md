@@ -37,7 +37,12 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v0.91)
+## What's in the alpha (v0.92)
+
+- **A first airport (v0.92):** every test so far began from the sample airport, so nothing checked that a new player can get from an empty site to a flying airport. A play-through with the mouse found two things, both fixed:
+  - **the opening budget was a trap.** A 3,000 m runway is affordable on the empty site but leaves $213M after its taxiway, and the starter terminal costs $217M and up. The runway tool now says what a first runway leaves, and warns (before anything is built) when that is too little for a taxiway, a terminal and a road. The terminal tool's refusal says what you have and what to do about it.
+  - a runway drawn at an angle ends on a whole metre and could come out at 2,099.7 m, which the design check reported as "2,100 m: A320s need 2,100 m". Runway lengths now have a metre's grace.
+  - `scripts/firstairport.cjs` draws an airport on the empty site in four drags (runway, taxiway, starter terminal, road), once square to the grid and once 15° off with the taxiway drawn out of parallel, and checks that the taxiway links itself, the terminal opens with its gates and forecourt, and three days fly with nobody stranded.
 
 - **Terminals in a row on one road (v0.91):** two halls along the same drawn frontage road used to work their ramps out separately. Each drew the whole deck again on top of the other's, and where the halls stood further apart their ramps came down across each other in the stretch between. Now:
   - halls close together (under about 300 m between them) share **one deck that runs past both**, with its ramps up and down beyond the outer ends, as a continuous departures roadway does;
@@ -609,6 +614,7 @@ The sim never reads the renderer, and the renderer never writes the sim. That sp
 
 - A taxilane's way round obstacles (v0.37) turns at the corners of their bounding boxes, so round a bent pier or a free area it can be longer than it needs to be; it cannot go round the lake or a roundabout, or reach a taxiway more than 400 m from the stands.
 - Construction is instant; no build time or disruption yet.
+- The opening (v0.92): the runway tool warns of a runway that leaves too little, but nothing can be borrowed, and a first airport is left with under $100M. The starter terminal has no car park and nothing suggests one. A single runway off the prevailing wind loses a flight to crosswind now and then, and the game does not say that is why.
 - Halls in a row (v0.91): only along a straight road drawn by hand, with the halls on the same side of it; a row along a curved road, or halls facing each other across a road, still work their ramps out one by one. A shared deck has a way up and a way down at each end, so one of each pair is a branch.
 - Departing bags (v0.86, v0.90): a flight waits five minutes at most, for bags only that close; the bag room is never the bottleneck itself (it is sized with the desks); tugs are not drawn and take no road; connecting bags are not carried; baggage handlers are not needed to load.
 - Overflow (v0.79): the people who do not fit are counted on the next room's floor but do not get in anyone's way (walking speed and the hall's own queues are unchanged); a queue's room is a share of its module's depth (42%), not its drawn barriers; a queue that overflows out of doors is counted nowhere.
