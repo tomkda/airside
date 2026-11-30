@@ -32,7 +32,7 @@ export function advise(sim: Sim): Advice[] {
     if (st && st.paxDep >= 400 && hall) { const lots = d.zones.filter(z => z.type === 'parking'); const parties = st.paxDep / PARK.party;
       const want = Math.round(Math.min(PARK.max, Math.max(PARK.min, PARK.share * parties)) / 10) * 10;
       if (!lots.length) out.push({ key: 'park', kind: 'park', zone: hall.id, n: want, at: heart(hall), weight: 45, title: 'No car park',
-        why: `${st.paxDep.toLocaleString()} passengers left from here and every one was driven to the kerb, as every arriving one is driven away from it. About a third of parties leave a car if there is a stall, and pay for it. A surface lot of about ${want} stalls beside the forecourt lays its own drive and its own sidewalk to the hall.` });
+        why: `${st.paxDep.toLocaleString()} passengers left from here and every one was driven to the kerb, as every arriving one is driven away from it. About a third of parties leave a car if there is a stall, and pay for it. A surface lot of about ${want} stalls beside the forecourt lays its own drive and its own sidewalk to the hall, and cars meeting a flight wait in it instead of setting out from the highway when called.` });
       // (v0.94: not from yesterday's count once stalls have been added since)
       else if (st.lotFull >= PARK.full && sim.lotCapacity() <= (st.lotCap ?? Infinity)) { const big = [...lots].sort((p2, q) => q.w * q.h * (q.floors ?? 1) - p2.w * p2.h * (p2.floors ?? 1))[0];
         const more = Math.round(Math.min(PARK.max, Math.max(PARK.min, st.lotFull * 1.5)) / 10) * 10;
@@ -81,6 +81,10 @@ export function advise(sim: Sim): Advice[] {
     out.push({ key: 'depbags' + z.id, kind: 'info', zone: z.id, weight: 30 + Math.min(50, B.late / 5), title: 'Bags missing their flights',
       why: `${B.late} of ${B.checked} checked bags missed their flights. A bag needs ${need} minutes from the desk to the hold (${BAGS.sys} in the bag room under Check-in, ${Math.ceil(B.farMin)} by tug to the furthest stand, ${BAGS.load} to load, and the hold closes ${BAGS.close} before departure)${L && (L.wait ?? 0) > 15 ? `, and the check-in queue was ${Math.round(L.wait ?? 0)} minutes long: staff more desks, so that bags are checked sooner` : B.farMin > 5 ? ': the stands are a long ride from the hall' : ': passengers reached the desks too late'}.` }); }
 
+    // v0.96: a long wait at the arrivals kerb, where there is a car park (with none, the car park card says it)
+    { const sk = sim.stats.paxArr >= 400 ? sim.stats : sim.history[sim.history.length - 1]?.stats; const w = sk?.waits.curb;
+      if (w && w.n >= 200 && w.sum / w.n > TUNE.tolerance.curb && d.zones.some(z => z.type === 'parking')) out.push({ key: 'kerbwait', kind: 'info', weight: 30 + Math.min(40, (w.sum / w.n - TUNE.tolerance.curb) * 8), title: 'A long wait at the arrivals kerb',
+        why: `Arriving passengers stood ${(w.sum / w.n).toFixed(1)} minutes at the kerb on average before their car came (${TUNE.tolerance.curb} is as long as they take well; the longest was ${Math.round(w.max)}). A car sets out when its party reaches the kerb: ${PARK.meet} in ${PARK.meetOf} from the nearest car park, the rest from the highway${sk!.met ? '' : ', and today none came from a car park, because none is nearer the kerb by road than the highway is'}. A car park close to the arrivals kerb by road, or a shorter road in from the highway, brings them sooner.` }); }
     // v0.95: flights lost to crosswind, said as such
     { const sw = (sim.stats.windLost ?? 0) > 0 ? sim.stats : sim.history[sim.history.length - 1]?.stats; const n = sw?.windLost ?? 0;
       if (n > 0) out.push({ key: 'wind', kind: 'info', weight: 40 + Math.min(40, n * 10), title: 'Flights lost to crosswind',

@@ -37,7 +37,13 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v0.95)
+## What's in the alpha (v0.96)
+
+- **Meeting a flight (v0.96):** an arriving party's car used to set out from the highway only when the party reached the kerb, so everyone stood at the kerb for as long as the road in is long: 6 to 7 minutes on the sample, more than passengers take well. Now, where a road-served car park is nearer the arrivals kerb than the highway is, **three cars in five wait in it** and set out from there, paying $4 for the short stay.
+  - On the sample the average wait at the arrivals kerb falls from 7.0 minutes (with no car park) to 4.2, and 673 cars a day wait in the lot.
+  - A car park is now worth placing near the arrivals kerb, not just anywhere: the further it is by road, the less it helps.
+  - The advisor says when arriving passengers wait too long at the kerb and why, and the car park's inspector counts the cars that waited in it.
+  - It moves when arriving passengers leave, so every sim's figures moved a little; across all fourteen, fewer passengers miss and satisfaction is slightly higher.
 
 - **Halls across the road (v0.95):** two halls facing each other over one drawn road each drew their own deck on top of the other's, and face to face neither got a ramp at all. They are now one row, as halls side by side have been since v0.91:
   - **one deck** runs between them, with a departures kerb on each side;
@@ -643,6 +649,7 @@ The sim never reads the renderer, and the renderer never writes the sim. That sp
 - Construction is instant; no build time or disruption yet.
 - The baseboard (v0.94): roads stop at the site's edge and do not run out across the rim; the board is the same by night, with no light of its own; the scale bar's label is not laid out for a rim narrower than it.
 - The opening (v0.92): the runway tool warns of a runway that leaves too little, but nothing can be borrowed, and a first airport is left with under $100M. The advisor's car park (v0.93) is always an upright rectangle on the kerb side of an open terminal's first hall; it does not look elsewhere, and it sizes a second lot by the parties turned away, not by what the first one lacks. The crosswind card (v0.95) only explains; it lays no crosswind runway.
+- Meeting a flight (v0.96): the share that waits (three in five) and the fee are guesses; waiting cars take no stall and are not drawn in the lot; there is no separate free waiting lot.
 - Halls in a row (v0.91, v0.95): only along a straight road drawn by hand, on either side of it; a row along a curved road, or of bent or turned halls, still works its ramps out one by one. A shared deck has a way up and a way down at each end, so one of each pair is a branch.
 - Departing bags (v0.86, v0.90): a flight waits five minutes at most, for bags only that close; the bag room is never the bottleneck itself (it is sized with the desks); tugs are not drawn and take no road; connecting bags are not carried; baggage handlers are not needed to load.
 - Overflow (v0.79): the people who do not fit are counted on the next room's floor but do not get in anyone's way (walking speed and the hall's own queues are unchanged); a queue's room is a share of its module's depth (42%), not its drawn barriers; a queue that overflows out of doors is counted nowhere.

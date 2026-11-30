@@ -70,6 +70,11 @@ console.log('log:', sim.log.slice(0, 6));
     check('nobody is left standing at a lane that closed', lost === 0 && P.queue.length > 10);
     check('a module nobody staffs is not over-design: its queue has a wait, and the advice says to staff it', now.band >= 2 && now.wait > 30 && /nobody is staffing/.test(losFix(now, 'lanes')));
     delete sec.staff; sim.relayout(); }
+  // v0.96: cars meeting a flight wait in the car park. With the sample's lot the wait at the arrivals kerb is shorter than without it
+  { const one = (lot) => { const w4 = sampleWorld(); if (!lot) w4.zones = w4.zones.filter(z => z.type !== 'parking'); const s4 = new Sim(w4, 7); s4.relayout(); let rep = null; s4.onDayEnd = r => { rep = r; }; s4.startDay(); const d0 = s4.day; while (s4.day === d0) s4.step(0.25); return rep.stats; };
+    const a = one(true), b = one(false); const mean = st => st.waits.curb.sum / Math.max(1, st.waits.curb.n);
+    console.log('meeting a flight: with the car park ' + (a.met ?? 0) + ' cars waited in it and the kerb wait was ' + mean(a).toFixed(1) + ' min | with none ' + (b.met ?? 0) + ' and ' + mean(b).toFixed(1) + ' min');
+    check('with a car park by the forecourt, cars meeting flights wait in it and arriving passengers wait at least a minute less at the kerb', (a.met ?? 0) > 200 && !(b.met ?? 0) && mean(a) < mean(b) - 1); }
   if (bad) { console.log(bad + ' CHECK(S) FAILED'); process.exit(1); } }
 `;
 const dir = mkdtempSync(join(tmpdir(), 'simtest-'));
