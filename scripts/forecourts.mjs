@@ -93,6 +93,21 @@ for (const gap of [150, 250]) { const w = sampleWorld(); through(w, 2900, 1500, 
   const hit = low.filter(q => kerbs.some(z => q.x > z.x - 1 && q.x < z.x + z.w + 1 && q.y > z.y - 1 && q.y < z.y + z.h + 1)).length;
   console.log('a second hall ' + gap + ' m west on the same drawn road:', d.autoRoads.filter(q => q.rg).length, 'ramps,', hit, 'ramp points on a kerb');
   check('with a second hall ' + gap + ' m along the same road, no ramp lies on either hall kerb', hit === 0); }
+// v0.91: halls in a row on one drawn road. Close together they share one deck with its ramps beyond the outer ends; far
+// enough apart, each has a deck and both its ramps, the two in the stretch between sharing it half and half
+for (const gap of [40, 150, 250, 400, 560]) { const w = sampleWorld(); through(w, 2900, 900, 3900); const x = 2880 - gap - 330;
+  // (the second hall is a terminal still being built, on a site of its own)
+  w.sites.push({ id: 969, x: x - 20, y: 2700, w: 370, h: 180 });
+  w.zones.push({ id: 970, type: 'checkin', level: 1, x, y: 2810, w: 330, h: 60, tier: 0, pair: 971, site: 969 }, { id: 971, type: 'claim', level: 0, x, y: 2810, w: 330, h: 60, tier: 0, pair: 970, site: 969 });
+  const d = derive(w); const main = d.decks.filter(k => !k.branch); const ext = k => [Math.min(...k.pts.map(q => q.x)), Math.max(...k.pts.map(q => q.x))];
+  const ramps = d.autoRoads.filter(q => q.rg); const one = gap <= 250;
+  const spans = main.map(ext).sort((p, q) => p[0] - q[0]); const flat = main.filter(k => k.flat).length;
+  const apart = spans.length < 2 || spans[0][1] < spans[1][0] - 10;
+  console.log('two halls ' + gap + ' m apart on one drawn road:', main.length, 'deck(s)', spans.map(q => q[0].toFixed(0) + '-' + q[1].toFixed(0)).join(' and ') + ',', ramps.length, 'ramps,', d.decks.length - main.length, 'branch(es),', flat, 'deck(s) with an end and no ramp');
+  if (one) check('two halls ' + gap + ' m apart share one deck that passes both, with a ramp up and a ramp down and no end without one', main.length === 1 && spans[0][0] < x - 20 && spans[0][1] > 3220 + 20 && flat === 0 && ramps.some(q => q.rg.up) && ramps.some(q => !q.rg.up));
+  else check('two halls ' + gap + ' m apart have a deck each, clear of each other, each with a ramp up and a ramp down, and no ramp drawn twice', main.length === 2 && apart && flat === 0 && d.decks.length === 2 && ramps.filter(q => q.rg.up).length === 2 && ramps.filter(q => !q.rg.up).length === 2);
+  if (gap === 150 || gap === 400) { const sim = new Sim(w, 7); sim.relayout(); let st = 0, ms = 0, px = 0; sim.onDayEnd = r => { st += r.stats.stranded; ms += r.stats.missed; px += r.stats.paxDep ?? 0; }; sim.startDay(); while (sim.day < 1) sim.step(0.25);
+    console.log('   a day on it: missed', ms, 'stranded', st); check('a day beside a second hall ' + gap + ' m along the road flies with nobody stranded', !!sim.d.terminals.find(q => q.active) && st === 0 && ms <= 20); } }
 // (v0.84: and the two other faults of that review)
 { const cross = (a, b, c, d) => { const o = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x); return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0; };
   // a second hall just past the end of a road the first hall ran on: its forecourt does not cross the added stretch or stand on the turnaround

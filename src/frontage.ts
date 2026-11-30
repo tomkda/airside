@@ -101,6 +101,7 @@ export function autoFrontage(world: World, extra: Way[] = []): { curbs: Zone[]; 
 
   const curbs: Zone[] = [];
   const decks: DeckSpan[] = [];
+  const taken = new Set<Way>(); const pend: { r: Way; road: number; W: number }[] = [];
   // (v0.39: the two levels match by the road itself: a curved road's stretch opposite each face is an object of its own)
   const real = (r: Way) => realOf.get(r) ?? r;
   const ground = (c: Cand) => cands.filter(o => o !== c && o.level === 0 && real(o.road) === real(c.road) && o.line === c.line && o.out.x === c.out.x && o.out.y === c.out.y && o.t1 > c.t0 && o.t0 < c.t1);
@@ -126,10 +127,21 @@ export function autoFrontage(world: World, extra: Way[] = []): { curbs: Zone[]; 
         pushCurb(c, 1, 'dep', c.t0, c.t1);
         // (v0.34: along a curved wall, every piece has its own curbs, and one deck runs the length of them all, built
         //  with the first)
-        const group = c.chain ? cands.filter(o => o.chain === c.chain && o.level === 1 && ground(o).some(q => q.m.type === 'claim' || q.m.type === 'checkin')).sort((p, q) => p.k! - q.k!) : [c];
+        let group = c.chain ? cands.filter(o => o.chain === c.chain && o.level === 1 && ground(o).some(q => q.m.type === 'claim' || q.m.type === 'checkin')).sort((p, q) => p.k! - q.k!) : [c];
+        const al = norm(sub(c.b, c.a));
+        // v0.91: halls in a row along one straight drawn road share one deck: it runs on from each to the next unless a
+        // ramp lands between them
+        if (!c.chain && !realOf.get(c.road)?.c) { const sOf = (o: Cand, t: number) => dot(sub(o.a, c.a), al) + t * dot(norm(sub(o.b, o.a)), al);
+          const span = (o: Cand): [number, number] => { const s0 = sOf(o, o.t0), s1 = sOf(o, o.t1); return [Math.min(s0, s1), Math.max(s0, s1)]; };
+          const lands = extra.filter(w => w.fore === 'ramp' && w.face === c.road.id && w.rg).map(w => dot(sub(w.rg!.D, c.a), al));
+          const row = cands.filter(o => !o.chain && o.level === 1 && o.m.type === 'checkin' && o.road === c.road && Math.abs(dot(norm(sub(o.b, o.a)), al)) > 0.999 && Math.abs(o.out.x - c.out.x) + Math.abs(o.out.y - c.out.y) < 1e-6 && ground(o).some(q => q.m.type === 'claim' || q.m.type === 'checkin')).sort((p, q) => span(p)[0] - span(q)[0]);
+          const runs: Cand[][] = [];
+          for (const o of row) { const run = runs[runs.length - 1]; const e = run ? span(run[run.length - 1])[1] : 0, s = span(o)[0];
+            if (run && !lands.some(x => x > e && x < s)) run.push(o); else runs.push([o]); }
+          const mine = runs.find(q => q.includes(c));
+          if (mine && mine.length > 1) group = dot(norm(sub(mine[0].b, mine[0].a)), al) > 0 ? mine : [...mine].reverse(); }
         if (group[0] !== c) continue;
         const last = group[group.length - 1];
-        const al = norm(sub(c.b, c.a));
         const off = c.gap + roadWidth(c.road.lanes) / 2;
         const at = (t: number) => ({ x: c.a.x + al.x * t + c.out.x * off, y: c.a.y + al.y * t + c.out.y * off });
         const W = roadWidth(c.road.lanes);
@@ -185,15 +197,17 @@ export function autoFrontage(world: World, extra: Way[] = []): { curbs: Zone[]; 
         const gores = [U.gore, Dn.gore].filter((q): q is Pt[] => !!q), seams = [U.seam, Dn.seam].filter((q): q is Pt[] => !!q);
         decks.push({ road: c.road.id, ...(c.chain ? { roads: group.map(o => o.road.id) } : {}), a: at(c.t0 - FRONTAGE.ramp), b: atOf(last, last.t1 + FRONTAGE.ramp), width: W, pts, zs, ws, abut, gores, seams, arrows, ...(U.pts.length === 1 || Dn.pts.length === 1 ? { flat: (U.pts.length === 1 ? 1 : 0) + (Dn.pts.length === 1 ? 1 : 0), hall: c.m.id } : {}) });
         // v0.64: a second ramp at the same end (a trumpet's way down) is a branch of the deck: its own line up to where it lands
-        for (const r of curves) if (!used.includes(r)) { const B = rampLine(r.rg!, W);
-          const ab = B.pts.map((p, i) => { const m = B.nIn[i]; if (!m) return 0; const p0 = B.pts[Math.max(0, i - 1)], p1 = B.pts[Math.min(B.pts.length - 1, i + 1)]; const dd = norm(sub(p1, p0)); return -dd.y * m.x + dd.x * m.y > 0 ? -1 : 1; });
-          decks.push({ road: c.road.id, a: B.pts[0], b: B.pts[B.pts.length - 1], width: W, pts: B.pts, zs: B.zs, ws: B.ws, abut: ab, gores: B.gore ? [B.gore] : [], seams: B.seam ? [B.seam] : [], arrows: B.arrows, branch: true }); }
+        // (v0.91: once every deck is built, so that a ramp another hall's deck on this road lands on is not drawn twice)
+        for (const r of used) taken.add(r); for (const r of curves) if (!pend.some(q => q.r === r)) pend.push({ r, road: c.road.id, W });
       } else if (!ground(c).length) pushCurb(c, 0, 'both', c.t0, c.t1);   // a single-level road reaches the face through a frontage core
     } else {
       const above = cands.some(o => o.level === 1 && real(o.road) === real(c.road) && o.line === c.line && o.out.x === c.out.x && o.out.y === c.out.y && o.t1 > c.t0 && o.t0 < c.t1 && (o.m.type === 'checkin' || o.m.type === 'security'));
       pushCurb(c, 0, above ? 'arr' : 'both', c.t0, c.t1);
     }
   }
+  for (const { r, road, W } of pend) if (!taken.has(r)) { const B = rampLine(r.rg!, W);
+    const ab = B.pts.map((p, i) => { const m = B.nIn[i]; if (!m) return 0; const p0 = B.pts[Math.max(0, i - 1)], p1 = B.pts[Math.min(B.pts.length - 1, i + 1)]; const dd = norm(sub(p1, p0)); return -dd.y * m.x + dd.x * m.y > 0 ? -1 : 1; });
+    decks.push({ road, a: B.pts[0], b: B.pts[B.pts.length - 1], width: W, pts: B.pts, zs: B.zs, ws: B.ws, abut: ab, gores: B.gore ? [B.gore] : [], seams: B.seam ? [B.seam] : [], arrows: B.arrows, branch: true }); }
   return { curbs, decks, guides };
 }
 
@@ -603,7 +617,14 @@ export function autoForecourt(world: World, aprons: Rect[], highwayY: number, si
           const H0 = fc.lines ? fc.lines[ei][0] : { x: E.x - u.x * past, y: E.y - u.y * past };   // on the road, abreast of the hall's end
           // (v0.76: the road from there to its end, point by point: two points if it is straight)
           const line = fc.lines ? [...fc.lines[ei]] : [H0, E];
-          let avail = past - ring - (ring ? RAMP.clear : 6) - SLIP.land;
+          // v0.91: another hall further along this road: each takes half the stretch between them for its ramp. Where
+          // that is too little for either, neither has one there and one deck runs past both (see `autoFrontage`).
+          let shared = Infinity;
+          if (!fc.lines) for (const z of world.zones) { if (fam.includes(z) || (z.type !== 'checkin' && z.type !== 'claim')) continue;
+            const ps = zonePts(z); if (Math.min(...ps.map(p => Math.abs(dot(sub(p, H0), oE)))) > FRONTAGE.maxGap + h + 14) continue;
+            const s0 = Math.min(...ps.map(p => dot(sub(p, H0), u))); if (s0 > 0 && s0 < past) shared = Math.min(shared, s0); }
+          const lone = shared === Infinity; const lim = lone ? past : shared / 2 - 12;
+          let avail = lim - ring - (ring ? RAMP.clear : 6) - SLIP.land;
           let k = Math.min(1, avail / sum);
           // v0.74: the road stops too soon for a ramp, at a dead end: the hall runs it on to a turnaround of its own,
           // far enough for a slip ramp at half its full length
@@ -611,7 +632,7 @@ export function autoForecourt(world: World, aprons: Rect[], highwayY: number, si
           //  frontage is run straight on past that junction, and the ramp is at deck height before it reaches it)
           const tee = !!fc.given?.[ei]; const overS = tee ? past + 24 - SLIP.land : 0; const more = Math.max(0, overS - SLIP.shift * SLIP.ext);
           const atE = tee ? rest.filter(c => !(segDist(E, c.a, c.b) < 3 && Math.abs(dot(norm(sub(c.b, c.a)), oE)) > 0.7)) : rest;
-          if (!fc.lines && k < SLIP.least && past >= 0 && !ring && !atE.some(c => segDist(E, c.a, c.b) < 3)) for (const size of [1, 0]) { const R = ROUNDS[size].icd / 2;
+          if (lone && !fc.lines && k < SLIP.least && past >= 0 && !ring && !atE.some(c => segDist(E, c.a, c.b) < 3)) for (const size of [1, 0]) { const R = ROUNDS[size].icd / 2;
             const p2 = Math.ceil(SLIP.ext * sum + more + SLIP.land + RAMP.clear + R); const E2 = { x: H0.x + u.x * p2, y: H0.y + u.y * p2 };
             const side = (q: Pt, d2: number) => ({ x: q.x + oE.x * d2, y: q.y + oE.y * d2 });
             if (blocked(E, E2, fam) || blocked(side(E, h), side(E2, h), fam) || blocked(side(E, -h), side(E2, -h), fam)) continue;
@@ -621,10 +642,10 @@ export function autoForecourt(world: World, aprons: Rect[], highwayY: number, si
             exts[ei] = { a: E, b: E2, size, first: dot({ x: u.y, y: -u.x }, oE) < 0 }; line[1] = E2;
             ring = R; avail = p2 - ring - RAMP.clear - SLIP.land - more; k = Math.min(1, avail / sum); break; }
           // v0.82: a dead end long enough for its ramp gets a turnaround too, at the road's own end, if the ramp still fits short of it
-          if (!exts[ei] && !fc.lines && k >= SLIP.least && past >= 0 && !ring && !atE.some(c => segDist(E, c.a, c.b) < 3)) for (const size of [1, 0]) { const R = ROUNDS[size].icd / 2;
+          if (lone && !exts[ei] && !fc.lines && k >= SLIP.least && past >= 0 && !ring && !atE.some(c => segDist(E, c.a, c.b) < 3)) for (const size of [1, 0]) { const R = ROUNDS[size].icd / 2;
             const k2 = Math.min(1, (past - R - RAMP.clear - SLIP.land) / sum); if (k2 < SLIP.least || !headRoom(E, R, fam, rest)) continue;
             exts[ei] = { a: E, b: E, size, first: dot({ x: u.y, y: -u.x }, oE) < 0 }; ring = R; k = k2; break; }
-          const pastE = exts[ei] ? dist(H0, exts[ei]!.b) : past;
+          const pastE = exts[ei] ? dist(H0, exts[ei]!.b) : lim;
           if (k >= SLIP.least) [{ x: -oE.x, y: -oE.y }, oE].forEach((n, si) => { slips[ei][si] = slipOn(line, n, u, h, k, pastE, ring, rest, fam, !!fc.lines, 0, exts[ei] && dist(exts[ei]!.a, exts[ei]!.b) > 1 ? overS : 0); }); }
         // v0.77: the link is too short for a ramp of its own, but it meets a road that runs parallel to the frontage: a
         // ramp that leaves that road on the hall's side well out past the hall, climbs beside it, and swings across to

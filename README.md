@@ -37,7 +37,15 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v0.90)
+## What's in the alpha (v0.91)
+
+- **Terminals in a row on one road (v0.91):** two halls along the same drawn frontage road used to work their ramps out separately. Each drew the whole deck again on top of the other's, and where the halls stood further apart their ramps came down across each other in the stretch between. Now:
+  - halls close together (under about 300 m between them) share **one deck that runs past both**, with its ramps up and down beyond the outer ends, as a continuous departures roadway does;
+  - halls further apart have **a deck each**, and the two ramps in the stretch between them share it half and half, one coming down before the other goes up;
+  - no deck or ramp is drawn twice.
+  - `forecourts.mjs` checks five spacings from 40 to 560 m and flies a day on two of them with nobody missed or stranded.
+
+  ![One deck past two halls](docs/shots/v091-shared-deck-3d.png)
 
 - **Bags that matter (v0.90):** a lost bag used to cost $100 and nothing else. Now:
   - a flight **waits for bags that are nearly aboard**: if a bag checked late would be loaded within five minutes of the hold closing, the aircraft does not leave before it is in (a hold of five minutes at most, so it is not counted as a delayed flight). Late passengers get those minutes too;
@@ -601,6 +609,7 @@ The sim never reads the renderer, and the renderer never writes the sim. That sp
 
 - A taxilane's way round obstacles (v0.37) turns at the corners of their bounding boxes, so round a bent pier or a free area it can be longer than it needs to be; it cannot go round the lake or a roundabout, or reach a taxiway more than 400 m from the stands.
 - Construction is instant; no build time or disruption yet.
+- Halls in a row (v0.91): only along a straight road drawn by hand, with the halls on the same side of it; a row along a curved road, or halls facing each other across a road, still work their ramps out one by one. A shared deck has a way up and a way down at each end, so one of each pair is a branch.
 - Departing bags (v0.86, v0.90): a flight waits five minutes at most, for bags only that close; the bag room is never the bottleneck itself (it is sized with the desks); tugs are not drawn and take no road; connecting bags are not carried; baggage handlers are not needed to load.
 - Overflow (v0.79): the people who do not fit are counted on the next room's floor but do not get in anyone's way (walking speed and the hall's own queues are unchanged); a queue's room is a share of its module's depth (42%), not its drawn barriers; a queue that overflows out of doors is counted nowhere.
 - Architecture (v0.61): four styles, per terminal; a vault is built of stepped courses, not a true curve; hubs and free-drawn buildings take a style's materials and eaves but keep their flat roofs; landside buildings (v0.83) take the nearest terminal's colours, fins and bands but not its roof form, and a surface car park has none.
