@@ -93,6 +93,17 @@ const path = require('path');
   console.log('rapid exits:', JSON.stringify(rx));
   check('the card lays one exit, paid for, and the runway takes more', /Lay/.test(rx.label) && rx.one.ways === 1 && rx.one.paid > 0 && rx.one.cap > rx.c0);
   check('the runway inspector lays the next; undo takes one back', rx.had && rx.two.ways === 2 && rx.two.cap > rx.one.cap && rx.back.ways === 1 && rx.back.cap === rx.one.cap);
+  // v0.87: a second runway from the runway's inspector, and from the advisor's card; undone in one step
+  const r2 = await p.evaluate(() => { const g = window.__game, w = g.sim.world; const rw = w.runways[0]; const cap = () => g.sim.capacityPerHour(g.sim.d.runways);
+    const c0 = cap(), m0 = g.sim.money, nr = w.runways.length, nw = w.ways.length;
+    g.ui.select({ kind: 'runway', id: rw.id }); const btn = document.querySelector('[data-act="rw2"]'); const had = !!btn, text = btn ? btn.textContent : ''; if (btn) btn.click();
+    const one = { runways: g.sim.world.runways.length - nr, ways: g.sim.world.ways.length - nw, cap: cap(), paid: Math.round(m0 - g.sim.money), hot: g.sim.d.hotspots.length, again: !!document.querySelector('[data-act="rw2"]') };
+    g.ui.undo(); const back = { runways: g.sim.world.runways.length - nr, ways: g.sim.world.ways.length - nw, cap: cap() };
+    const r = g.ui.resolveAdvice({ key: 'runway2', kind: 'runway2', runway: g.sim.world.runways[0].id, title: '', why: '', weight: 1 }); const label = r && (r.label || r.why); const cost = r && r.cost;
+    return { had, text, c0, one, back, label, cost }; });
+  console.log('second runway:', JSON.stringify(r2));
+  check('the runway inspector offers a parallel runway and lays it: one runway, its taxiways, paid for, more movements an hour and no hot spot', r2.had && /parallel runway/.test(r2.text) && r2.one.runways === 1 && r2.one.ways >= 2 && r2.one.paid > 1e6 && r2.one.cap >= r2.c0 * 1.5 && r2.one.hot === 0 && !r2.one.again);
+  check('undo takes the runway and its taxiways back in one step, and the advisor card then offers to lay it for the same price', r2.back.runways === 0 && r2.back.ways === 0 && r2.back.cap === r2.c0 && /Lay it/.test(r2.label) && Math.abs(r2.cost - r2.one.paid) < 2);
   // v0.66: the section drawer opens from the terminal's inspector and closes again
   const sx = await p.evaluate(() => { const g = window.__game; g.ren.selected = { kind: 'site', id: g.sim.world.sites[0].id }; g.ui.tab = 'inspect'; g.ui.refresh(true);
     const btn = document.querySelector('[data-act="section"]'); if (btn) btn.click(); const el = document.getElementById('section');
