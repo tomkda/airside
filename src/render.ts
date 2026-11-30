@@ -613,6 +613,9 @@ export class Renderer {
         this.poly(this.rectPts(zn), upper ? '#ABA598' : '#9C968A');
         this.poly(band(0, 0.26), PAL.walk);
         this.line(at(0, 0.26), at(f.edgeLen, 0.26), 0.3, PAL.walkEdge, 0, 'butt', 0.6);
+        // v0.89: over a departures kerb the hall's roof reaches out (v0.78 in the model): its edge drawn dashed, as what
+        // is overhead is drawn in a plan, with the paired columns that carry it standing in the island
+        const porch = upper && zn.auto?.deck === 'dep' && sim.d.zones.find(q => q.id === zn.auto!.module)?.type === 'checkin' && z > 0.45;
         if (z > 0.5) {
           const L = f.edgeLen;
           g.setLineDash([Math.max(2, 3 * z), Math.max(3, 5 * z)]); this.line(at(4, 0.43), at(L - 4, 0.43), 0.18, PAL.roadLine, 0, 'butt', 0.5); g.setLineDash([]);
@@ -632,6 +635,10 @@ export class Renderer {
             for (const u of L > 200 ? [L * 0.25, L * 0.75] : [L / 2]) this.label(txt, at(u, 0.5), 0, 8, 'rgba(241,235,220,0.9)', { weight: 800, spacing: 2.5, rot: flip ? rot + Math.PI : rot });
           }
         }
+        if (porch) { const out = Math.min(D * 0.665, 22) / D;   // (just inside the island's outer edge: the deck's road is painted over what lies beyond)
+          const vc = Math.min(out * D - 1.2, D * 0.63) / D, L = f.edgeLen;
+          g.setLineDash([Math.max(3, 5 * z), Math.max(2, 3 * z)]); this.line(at(0, out), at(L, out), 0.4, PAL.ink, 0, 'butt', 1.2); this.line(at(0, 0), at(0, out), 0.4, PAL.ink, 0, 'butt', 1.2); this.line(at(L, 0), at(L, out), 0.4, PAL.ink, 0, 'butt', 1.2); g.setLineDash([]);
+          if (z > 0.9) for (let u = 9; u < L - 4; u += 18) for (const k of [-0.9, 0.9]) this.disc(at(u + k, vc), 0.5, PAL.ink); }
         if (this.lod !== 'airfield' && (zn.level === this.level || this.cam.zoom < 0.7)) this.zoneLabel(sim, zn, 0);
       }
       if (!ZONES[zn.type].terminal) this.selectOutline(zn, 0);

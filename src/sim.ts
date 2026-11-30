@@ -5,7 +5,7 @@ import { Pt, add, mul, dist, polyLen, along, rng, clamp, center, segDist } from 
 import { BAGS, BANK, Bank, GROUND, CLASSES, AcClass, Cls, AIRLINES, Airline, Level, SITE, TUNE, ZONES, ZoneType, ShopType, COMMERCE, GROWTH, UNLOCKS, Unlock, UnlockId, WEATHER, WeatherKind, Offer, Deal, ROADS, MOVER, YIELD } from './config';
 import { runwayExits } from './airfield';
 import { World, Derived, Zone, Gate, RunwayInfo, Wind, Route, Terminal, Shop, Flow, derive, runwayUsable, unitsOf, Frame } from './world';
-import { wayLen, isRingRef, ringRef } from './ways';
+import { wayLen, waySegs, isRingRef, ringRef } from './ways';
 import type { Head } from './frontage';
 import { FACE_ID, EAR_ID } from './frontage';
 import { toLocal, clampInto, frameOf, polyArea } from './shapes';
@@ -71,6 +71,8 @@ type WaitKey = 'curb' | 'checkin' | 'security' | 'claim' | 'passport';
 /** v0.86: a bag room's day: bags checked, those that missed their flights (and how many of them only because the room was
  *  behind), the most waiting to be sorted at once, the bags checked each hour, and the longest tug ride to a stand. */
 export interface BagStat { checked: number; late: number; lateQueue: number; peakQ: number; in: number[]; farMin: number }
+/** v0.89: the most a car goes out of its way to draw up with the kerb on its right (m). */
+const KERB_DETOUR = 1500;
 export interface LosStat { peakQ: number; peakWait: number; in: number[];
   /** how many desks were staffed when the wait peaked */ open?: number;
   /** v0.79: the most of its queue that stood outside it at once, and the module they stood in (if any) */ spill?: number; into?: number;
@@ -595,14 +597,18 @@ export class Sim {
   /** Runways this flight may use now: long enough, open in this wind, and connected to its gate. */
   rwyOK(f: Flight) { return (r: RunwayInfo) => r.cls >= f.cls && f.gate.rwys[f.cls].has(r.rw.id) && runwayUsable(r, this.wind); }
 
-  bookRunway(earliest: number, ok: (r: RunwayInfo) => boolean, gate?: Pt): { rw: RunwayInfo; t: number } | null {
+  bookRunway(earliest: number, ok: (r: RunwayInfo) => boolean, gate?: Gate, cls = 0): { rw: RunwayInfo; t: number } | null {
     const rs = this.d.runways.filter(ok);
     if (!rs.length) return null;
     let best = rs[0], bt = Infinity;
     // v0.88: with a pair of parallel runways arrivals take the one further from their stand (departures already take the
     // nearer: the pair works segregated, landings outside and take-offs inside), unless it is `GROUND.segregate` min busier
-    const off = (r: RunwayInfo) => (gate ? segDist(gate, r.rw.a, r.rw.b) : 0);
-    const pair = gate && rs.length > 1 && rs.every(r => Math.abs(r.dir.x * rs[0].dir.x + r.dir.y * rs[0].dir.y) > 0.996); const far = pair ? rs.reduce((m, r) => (off(r) > off(m) + 1 ? r : m)) : null;
+    // (v0.89: but only while the outer runway's taxi to the stand is no more than `GROUND.segregate` minutes longer than
+    //  the inner's: a pair is not worked segregated at the price of a long taxi or a back-taxi with nothing to relieve)
+    const off = (r: RunwayInfo) => (gate ? segDist(gate.door, r.rw.a, r.rw.b) : 0);
+    const dj = gate ? this.airDJ(gate.frontNode, cls) : null; const taxi = (r: RunwayInfo) => (dj ? Math.min(dj.dist[r.nodeA], dj.dist[r.nodeB]) / TUNE.taxiSpeed : 0);
+    const pair = gate && rs.length > 1 && rs.every(r => Math.abs(r.dir.x * rs[0].dir.x + r.dir.y * rs[0].dir.y) > 0.996); let far = pair ? rs.reduce((m, r) => (off(r) > off(m) + 1 ? r : m)) : null;
+    if (far && !(taxi(far) <= Math.min(...rs.map(taxi)) + GROUND.segregate)) far = null;
     for (const r of rs) { const tt = Math.max(earliest, this.rwFree.get(r.rw.id) ?? 0) + (far && r !== far ? GROUND.segregate : 0); if (tt < bt) { bt = tt; best = r; } }
     return { rw: best, t: this.bookOn(best, earliest) };
   }
@@ -642,7 +648,7 @@ export class Sim {
           if (t >= f.schedArr - 3) { f.state = 'hold'; f.holdSince = t; }
           break;
         case 'hold': {
-          const slot = this.bookRunway(Math.max(t + 3, f.schedArr), this.rwyOK(f), f.gate.door);
+          const slot = this.bookRunway(Math.max(t + 3, f.schedArr), this.rwyOK(f), f.gate, f.cls);
           if (slot) this.beginApproach(f, slot.rw, slot.t);
           else if (t - f.holdSince > 75) this.cancel(f, 'diverted: no usable runway connected to its gate');
           break;
@@ -1367,11 +1373,11 @@ export class Sim {
   /** Each bag room sorts its bags in turn at its rate; a sorted bag is in the system `BAGS.sys` minutes from when it was
    *  checked (longer if it waited), then rides to its stand and is loaded. It misses if the hold has closed by then. */
   updateBagRooms(dt: number, flush = false) {
-    for (const [id, q] of this.bagQ) { if (!q.length) continue; const proc = this.procs.get(id); if (!proc) { q.length = 0; continue; }
+    for (const [id, q] of this.bagQ) { if (!q.length) continue; const proc = this.procs.get(id); if (!proc) { this.stats.bagsLate += q.filter(b => b.f.state !== 'cancelled').length; q.length = 0; continue; }   // (v0.89: its hall is gone: they go nowhere)
       let c = Math.min(4, this.bagCredit.get(id) ?? 0) + (this.bagRate(proc) / 60) * dt; if (flush) c = Infinity;
       const B = this.bagStat(id);
       while (c >= 1 && q.length) { const b = q.shift()!; c--; const ride = this.bagRide(proc, b.f); if (ride > B.farMin) B.farMin = ride;
-        const cut = b.f.schedDep - BAGS.close; const gone = b.f.state === 'cancelled';
+        const cut = Math.max(b.f.schedDep, b.f.readyT || 0) - BAGS.close /* (v0.89: when the aircraft will leave, if it is running late) */; const gone = b.f.state === 'cancelled';
         const ready = (flush ? Infinity : Math.max(this.t, b.t + BAGS.sys)) + ride + BAGS.load;
         if (!gone && ready > cut) { B.late++; this.stats.bagsLate++; if (b.t + BAGS.sys + ride + BAGS.load <= cut) B.lateQueue++; } }
       this.bagCredit.set(id, q.length ? c : Math.min(c, 4)); }
@@ -1489,10 +1495,13 @@ export class Sim {
     let k = this.kerbCache.get(curb.id);
     if (k === undefined) {
       k = null; const road = curb.auto.road; const w = this.world.ways.find(q => q.id === road && q.kind === 'road') ?? this.d.autoRoads.find(q => q.id === road);
-      if (w && !(road >= FACE_ID && road < EAR_ID) && !this.d.heads.some(h => h.face.includes(road))) {
+      // (v0.89: not on a one-way road, whose direction is the driver's; and on a curved road the side is read from the
+      //  stretch of it beside the kerb, not from the chord between its ends)
+      if (w && !w.oneway && !(road >= FACE_ID && road < EAR_ID) && !this.d.heads.some(h => h.face.includes(road))) {
         const net = this.d.road; const c = { x: curb.x + curb.w / 2, y: curb.y + curb.h / 2 };
-        const ab = { x: w.b.x - w.a.x, y: w.b.y - w.a.y }; const L2 = ab.x * ab.x + ab.y * ab.y || 1; const t = Math.max(0, Math.min(1, ((c.x - w.a.x) * ab.x + (c.y - w.a.y) * ab.y) / L2));
-        const out = { x: w.a.x + ab.x * t - c.x, y: w.a.y + ab.y * t - c.y };   // from the kerb out to its road
+        const [sa, sb] = waySegs(w).reduce((m, q) => (segDist(c, q[0], q[1]) < segDist(c, m[0], m[1]) ? q : m));
+        const ab = { x: sb.x - sa.x, y: sb.y - sa.y }; const L2 = ab.x * ab.x + ab.y * ab.y || 1; const t = Math.max(0, Math.min(1, ((c.x - sa.x) * ab.x + (c.y - sa.y) * ab.y) / L2));
+        const out = { x: sa.x + ab.x * t - c.x, y: sa.y + ab.y * t - c.y };   // from the kerb out to its road
         const aToB = -ab.y * out.x + ab.x * out.y < 0;   // driving a to b, the building is on the right
         const on = new Set<number>(); for (const e of net.edges) if (e.ref === road) { on.add(e.u); on.add(e.v); }
         const near = (p: Pt) => { let b = -1; for (const n of on) if (b < 0 || dist(net.nodes[n], p) < dist(net.nodes[b], p)) b = n; return b; };
@@ -1515,6 +1524,10 @@ export class Sim {
   kerbRoute(from: number, via: number, to: number, road: number, inbound: boolean): { pts: Pt[]; eids: number[] } | null {
     const a = inbound ? this.roadAvoiding(from, via, road) : this.roadRoute(from, via), b = inbound ? this.roadRoute(via, to) : this.roadAvoiding(via, to, road); if (!a || !b) return null;
     const E = this.d.road.edges; const off = inbound ? a : b; if (off.eids.some(e => e >= 0 && E[e].ref === road)) return null;
+    // (v0.89: nor a way round more than `KERB_DETOUR` m longer than the short way, nor one that leaves the kerb's road
+    //  between its end and the kerb: then the car takes the short way and draws up on whichever side it comes)
+    const serve = inbound ? b : a; if (serve.eids.some(e => e >= 0 && E[e].ref !== road)) return null;
+    const plain = this.roadRoute(from, to); if (plain && polyLen(a.pts) + polyLen(b.pts) > polyLen(plain.pts) + KERB_DETOUR) return null;
     return { pts: [...a.pts, ...b.pts.slice(1)], eids: [...a.eids, ...b.eids] };
   }
   /** A road route from one node to another by way of a third. */
