@@ -70,7 +70,12 @@ const show = (name, list) => console.log(name + ':', list.length ? list.map(a =>
   check('it is laid parallel 760 m off on the side away from the terminal, with taxiways from each end, and a second ask is refused', !('why' in x) && x.sep === 760 && x.a.y < 2300 && x.links.length === 4 && sim.d.runways.length === 2 && 'why' in again);
   check('its taxiways go round the ends of the first runway, 110 m beyond each threshold, so no taxi route crosses a runway', !('why' in x) && x.links.filter(l => Math.abs(l.b.y - 2300) < 1 && (l.b.x < 1900 - 100 || l.b.x > 4500 + 100)).length === 2 && sim.d.hotspots.length === 0);
   check('the airfield then takes at least half as much again an hour, and both runways reach the gates', cap1 >= cap0 * 1.5 && sim.d.runways.every(r => r.cls >= 0) && !advise(sim).some(a => a.kind === 'runway2'));
-  { const d0 = sim.day; while (sim.day === d0) sim.step(0.25); const d1 = sim.day; while (sim.day === d1 && sim.t % 1440 < 1425) sim.step(0.25); }
+  // v0.88: the pair works segregated: landings on the runway further from the stands, take-offs on the nearer
+  const land = {}, off = {}; const seenL = new Set(), seenT = new Set(); const far = sim.d.runways.reduce((m, r) => (r.rw.a.y < m.rw.a.y ? r : m)), near = sim.d.runways.find(r => r !== far);
+  { const d0 = sim.day; while (sim.day === d0) sim.step(0.25); const d1 = sim.day; while (sim.day === d1 && sim.t % 1440 < 1425) { sim.step(0.25);
+      for (const f of sim.flights) { if (!f.rw) continue; if (f.state === 'roll' && !seenL.has(f.id)) { seenL.add(f.id); land[f.rw.rw.id] = (land[f.rw.rw.id] || 0) + 1; } if (f.state === 'takeoff' && !seenT.has(f.id)) { seenT.add(f.id); off[f.rw.rw.id] = (off[f.rw.rw.id] || 0) + 1; } } } }
+  console.log('   the pair, next day: landings ' + (land[far.rw.id] || 0) + ' on the outer runway and ' + (land[near.rw.id] || 0) + ' on the inner | take-offs ' + (off[near.rw.id] || 0) + ' on the inner and ' + (off[far.rw.id] || 0) + ' on the outer');
+  check('nine in ten landings are on the outer runway and nine in ten take-offs on the inner', (land[far.rw.id] || 0) >= 0.9 * seenL.size && (off[near.rw.id] || 0) >= 0.9 * seenT.size && seenL.size > 20 && seenT.size > 20);
   console.log('   the next day: turned away for the runway', sim.plan.rejectedRunway, '(was ' + turned0 + ') | cancelled', sim.stats.cancelled ?? 0, '| stand-offs', sim.stats.ground.standoffs, 'tows', sim.stats.ground.tows);
   check('and the next day fewer flights are turned away for the runway', sim.plan.rejectedRunway < turned0); }
 console.log(bad ? bad + ' CHECK(S) FAILED' : 'all checks passed');

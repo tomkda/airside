@@ -595,11 +595,15 @@ export class Sim {
   /** Runways this flight may use now: long enough, open in this wind, and connected to its gate. */
   rwyOK(f: Flight) { return (r: RunwayInfo) => r.cls >= f.cls && f.gate.rwys[f.cls].has(r.rw.id) && runwayUsable(r, this.wind); }
 
-  bookRunway(earliest: number, ok: (r: RunwayInfo) => boolean): { rw: RunwayInfo; t: number } | null {
+  bookRunway(earliest: number, ok: (r: RunwayInfo) => boolean, gate?: Pt): { rw: RunwayInfo; t: number } | null {
     const rs = this.d.runways.filter(ok);
     if (!rs.length) return null;
     let best = rs[0], bt = Infinity;
-    for (const r of rs) { const tt = Math.max(earliest, this.rwFree.get(r.rw.id) ?? 0); if (tt < bt) { bt = tt; best = r; } }
+    // v0.88: with a pair of parallel runways arrivals take the one further from their stand (departures already take the
+    // nearer: the pair works segregated, landings outside and take-offs inside), unless it is `GROUND.segregate` min busier
+    const off = (r: RunwayInfo) => (gate ? segDist(gate, r.rw.a, r.rw.b) : 0);
+    const pair = gate && rs.length > 1 && rs.every(r => Math.abs(r.dir.x * rs[0].dir.x + r.dir.y * rs[0].dir.y) > 0.996); const far = pair ? rs.reduce((m, r) => (off(r) > off(m) + 1 ? r : m)) : null;
+    for (const r of rs) { const tt = Math.max(earliest, this.rwFree.get(r.rw.id) ?? 0) + (far && r !== far ? GROUND.segregate : 0); if (tt < bt) { bt = tt; best = r; } }
     return { rw: best, t: this.bookOn(best, earliest) };
   }
 
@@ -638,7 +642,7 @@ export class Sim {
           if (t >= f.schedArr - 3) { f.state = 'hold'; f.holdSince = t; }
           break;
         case 'hold': {
-          const slot = this.bookRunway(Math.max(t + 3, f.schedArr), this.rwyOK(f));
+          const slot = this.bookRunway(Math.max(t + 3, f.schedArr), this.rwyOK(f), f.gate.door);
           if (slot) this.beginApproach(f, slot.rw, slot.t);
           else if (t - f.holdSince > 75) this.cancel(f, 'diverted: no usable runway connected to its gate');
           break;
