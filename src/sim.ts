@@ -7,6 +7,7 @@ import { runwayExits } from './airfield';
 import { World, Derived, Zone, Gate, RunwayInfo, Wind, Route, Terminal, Shop, Flow, derive, runwayUsable, unitsOf, Frame } from './world';
 import { wayLen, isRingRef, ringRef } from './ways';
 import type { Head } from './frontage';
+import { FACE_ID, EAR_ID } from './frontage';
 import { toLocal, clampInto, frameOf, polyArea } from './shapes';
 import { flowBins, newFlow, tenantsOf } from './commerce';
 import { Goal, checkGoals } from './goals';
@@ -219,6 +220,8 @@ export class Sim {
   private roadCache = new Map<number, DJ>();
   private headCache = new Map<number, { n: number; first: boolean } | null>();
   private deckCache = new Map<number, { up: number; down: number } | null>();
+  private kerbCache = new Map<number, { inN: number; outN: number; road: number } | null>();
+  private avoidCache = new Map<string, DJ>();
   private noted = new Set<string>();
   private pending: { at: number; party: Party }[] = [];
   private openArr = new Map<number, Party>();
@@ -268,7 +271,7 @@ export class Sim {
   }
   relayout() {
     this.d = derive(this.world);
-    this.airCache.clear(); this.roadCache.clear(); this.headCache.clear(); this.deckCache.clear(); this.shopLoad.clear(); this.walkCache.clear();
+    this.airCache.clear(); this.roadCache.clear(); this.headCache.clear(); this.deckCache.clear(); this.kerbCache.clear(); this.avoidCache.clear(); this.shopLoad.clear(); this.walkCache.clear();
     for (const f of this.flights) f.route = undefined;   // (v0.58: the airfield's nodes are new ones)
     this.roadLoad = new Float32Array(this.d.road.edges.length);
     // v0.11: how much of its length each road edge can use. Traffic stops and starts at a crossroads or T, so an
@@ -1440,6 +1443,42 @@ export class Sim {
     }
     return h;
   }
+  /** v0.85: which end of its road a ground-level kerb is driven in by and which out by, so that cars pass it with the
+   *  kerb on their right (they keep right): the road's nodes nearest its two ends. Null for a kerb with a turnaround
+   *  (v0.72), on a chain of chords along a curved wall, or on a road with one end only in the network. */
+  kerbEnds(curb: Zone | undefined): { inN: number; outN: number; road: number } | null {
+    if (!curb || curb.type !== 'curb' || curb.auto?.deck === 'dep' || curb.auto?.road === undefined) return null;
+    let k = this.kerbCache.get(curb.id);
+    if (k === undefined) {
+      k = null; const road = curb.auto.road; const w = this.world.ways.find(q => q.id === road && q.kind === 'road') ?? this.d.autoRoads.find(q => q.id === road);
+      if (w && !(road >= FACE_ID && road < EAR_ID) && !this.d.heads.some(h => h.face.includes(road))) {
+        const net = this.d.road; const c = { x: curb.x + curb.w / 2, y: curb.y + curb.h / 2 };
+        const ab = { x: w.b.x - w.a.x, y: w.b.y - w.a.y }; const L2 = ab.x * ab.x + ab.y * ab.y || 1; const t = Math.max(0, Math.min(1, ((c.x - w.a.x) * ab.x + (c.y - w.a.y) * ab.y) / L2));
+        const out = { x: w.a.x + ab.x * t - c.x, y: w.a.y + ab.y * t - c.y };   // from the kerb out to its road
+        const aToB = -ab.y * out.x + ab.x * out.y < 0;   // driving a to b, the building is on the right
+        const on = new Set<number>(); for (const e of net.edges) if (e.ref === road) { on.add(e.u); on.add(e.v); }
+        const near = (p: Pt) => { let b = -1; for (const n of on) if (b < 0 || dist(net.nodes[n], p) < dist(net.nodes[b], p)) b = n; return b; };
+        const na = near(w.a), nb = near(w.b);
+        if (na >= 0 && nb >= 0 && na !== nb) k = aToB ? { inN: na, outN: nb, road } : { inN: nb, outN: na, road };
+      }
+      this.kerbCache.set(curb.id, k);
+    }
+    return k;
+  }
+  /** The shortest road route that keeps off one road if it can (that road costs fifty times its length). */
+  roadAvoiding(from: number, to: number, road: number): { pts: Pt[]; eids: number[] } | null {
+    if (from < 0 || to < 0) return null; const key = to + '|' + road; let dj = this.avoidCache.get(key);
+    if (!dj) { const ramps = this.d.rampRefs; dj = dijkstra(this.d.road, [{ n: to, c: 0 }], undefined, e => (e.len / (e.kind === 'hwy' ? 1.6 : e.lanes >= 4 ? 1.25 : 1)) * (ramps.has(e.ref) ? 8 : e.ref === road ? 50 : 1), -1); this.avoidCache.set(key, dj); }
+    if (!isFinite(dj.dist[from])) return null; const tr = trace(this.d.road, dj, from);
+    return { pts: tr.nodes.map(n => this.d.road.nodes[n]), eids: tr.eids };
+  }
+  /** A route to a kerb by its way in, or from it by its way out: only if the leg that does not serve the kerb keeps off
+   *  the kerb's own road (else the car would pass the kerb on the wrong side and turn in the road). */
+  kerbRoute(from: number, via: number, to: number, road: number, inbound: boolean): { pts: Pt[]; eids: number[] } | null {
+    const a = inbound ? this.roadAvoiding(from, via, road) : this.roadRoute(from, via), b = inbound ? this.roadRoute(via, to) : this.roadAvoiding(via, to, road); if (!a || !b) return null;
+    const E = this.d.road.edges; const off = inbound ? a : b; if (off.eids.some(e => e >= 0 && E[e].ref === road)) return null;
+    return { pts: [...a.pts, ...b.pts.slice(1)], eids: [...a.eids, ...b.eids] };
+  }
   /** A road route from one node to another by way of a third. */
   roadVia(from: number, via: number, to: number, deck = false): { pts: Pt[]; eids: number[] } | null {
     const a = this.roadRoute(from, via, deck), b = this.roadRoute(via, to, deck);
@@ -1497,10 +1536,10 @@ export class Sim {
   driveTo(party: Party, curb: Proc, pick: boolean): boolean {
     const o = this.hwyEnd();
     let best: { pts: Pt[]; eids: number[] } | null = null, bn = -1;
-    const deck = curb.zone.auto?.deck === 'dep'; const hd = this.headOf(curb.zone); const dh = this.deckHeads(curb.zone);
+    const deck = curb.zone.auto?.deck === 'dep'; const hd = this.headOf(curb.zone); const dh = this.deckHeads(curb.zone); const ke = hd ? null : this.kerbEnds(curb.zone);
     for (const n of this.d.attach.get(curb.zone.id) ?? []) {
       // (v0.72: where the kerb is on the right only on the way back from the forecourt's turnaround, go round it first)
-      const r0 = (hd?.first ? this.roadVia(o, hd.n, n) : dh && dh.up >= 0 ? this.roadVia(o, dh.up, n, true) : null) ?? this.roadRoute(o, n, deck); const r = r0 && this.trimHwy(r0);
+      const r0 = (hd?.first ? this.roadVia(o, hd.n, n) : dh && dh.up >= 0 ? this.roadVia(o, dh.up, n, true) : ke && n !== ke.inN ? this.kerbRoute(o, ke.inN, n, ke.road, true) : null) ?? this.roadRoute(o, n, deck); const r = r0 && this.trimHwy(r0);
       if (r && (!best || polyLen(r.pts) < polyLen(best.pts))) { best = r; bn = n; }
     }
     if (!best) return false;
@@ -1527,10 +1566,10 @@ export class Sim {
   exitRoute(from: Pt, zoneId: number, avoid: number): { pts: Pt[]; eids: number[] } {
     const dest = this.hwyEnd();
     let best: { pts: Pt[]; eids: number[] } | null = null, bc = Infinity;
-    const zn = this.d.zones.find(z => z.id === zoneId); const deck = zn?.auto?.deck === 'dep'; const hd = zn?.type === 'curb' ? this.headOf(zn) : null; const dh = zn?.type === 'curb' ? this.deckHeads(zn) : null;
+    const zn = this.d.zones.find(z => z.id === zoneId); const deck = zn?.auto?.deck === 'dep'; const hd = zn?.type === 'curb' ? this.headOf(zn) : null; const dh = zn?.type === 'curb' ? this.deckHeads(zn) : null; const ke = hd ? null : this.kerbEnds(zn);
     for (const n of this.d.attach.get(zoneId) ?? []) {
       // (v0.72: and where it was on the right on the way in, turn at the far end to leave)
-      const r = (hd && !hd.first ? this.roadVia(n, hd.n, dest) : dh && dh.down >= 0 ? this.roadVia(n, dh.down, dest, true) : null) ?? this.roadRoute(n, dest, deck);
+      const r = (hd && !hd.first ? this.roadVia(n, hd.n, dest) : dh && dh.down >= 0 ? this.roadVia(n, dh.down, dest, true) : ke && n !== ke.outN ? this.kerbRoute(n, ke.outN, dest, ke.road, false) : null) ?? this.roadRoute(n, dest, deck);
       if (!r) continue;
       const c = polyLen(r.pts) + dist(from, r.pts[0]) + (n === avoid ? 120 : 0);
       if (c < bc) { bc = c; best = r; }
