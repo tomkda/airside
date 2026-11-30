@@ -149,6 +149,11 @@ export const CLASSES: AcClass[] = [
   { cls: 2, key: 'NB', name: 'Narrow-body', example: 'A320', seats: 180, length: 38, span: 36, minRunway: 2100, rwyWidth: 45, gateSpacing: 48, apronDepth: 95, turn: 45, minRoll: 1100 },
   { cls: 3, key: 'SJ', name: 'Super-jumbo', example: 'A380', seats: 520, length: 73, span: 80, minRunway: 3000, rwyWidth: 60, gateSpacing: 84, apronDepth: 130, turn: 95, minRoll: 1700 },
 ];
+/** v0.93: who parks. `share` of departing parties leave a car if there is a stall (the sim's own figure since v0.10; a
+ *  guess, not a survey: US originating passengers who drive and park run from about a fifth to a half by airport),
+ *  `party` the mean party (55% alone, 30% in twos, 15% in threes), and the lot the advisor proposes: `min`–`max`
+ *  stalls, `full` parties turned away in a day before it says the lot is too small. */
+export const PARK = { share: 0.35, party: 1.6, min: 150, max: 1200, full: 20 } as const;
 /** Largest class a runway of this length can serve, or -1. */
 /** (v0.92: a metre's grace, since a runway drawn at an angle ends on a whole metre and may come out at 2,099.7 m) */
 export const rwyClass = (len: number): Cls | -1 => (len >= 2999 ? 3 : len >= 2099 ? 2 : len >= 1599 ? 1 : len >= 1199 ? 0 : -1);

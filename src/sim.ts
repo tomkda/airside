@@ -2,7 +2,7 @@
 // Time unit: minutes of the day. One sim "day" stands in for several calendar days.
 // Everything moves on networks: aircraft on taxiways, cars on roads, people through doors, cores and sidewalks.
 import { Pt, add, mul, dist, polyLen, along, rng, clamp, center, segDist } from './geom';
-import { BAGS, BANK, Bank, GROUND, CLASSES, AcClass, Cls, AIRLINES, Airline, Level, SITE, TUNE, ZONES, ZoneType, ShopType, COMMERCE, GROWTH, UNLOCKS, Unlock, UnlockId, WEATHER, WeatherKind, Offer, Deal, ROADS, MOVER, YIELD } from './config';
+import { BAGS, PARK, BANK, Bank, GROUND, CLASSES, AcClass, Cls, AIRLINES, Airline, Level, SITE, TUNE, ZONES, ZoneType, ShopType, COMMERCE, GROWTH, UNLOCKS, Unlock, UnlockId, WEATHER, WeatherKind, Offer, Deal, ROADS, MOVER, YIELD } from './config';
 import { runwayExits } from './airfield';
 import { World, Derived, Zone, Gate, RunwayInfo, Wind, Route, Terminal, Shop, Flow, derive, runwayUsable, unitsOf, Frame } from './world';
 import { wayLen, waySegs, isRingRef, ringRef } from './ways';
@@ -944,7 +944,7 @@ export class Sim {
   makeDepParty(f: Flight, size: number, at: number) {
     const party: Party = { id: this.ids++, dep: true, mode: 'curb', pax: [], atCurb: 0, flight: f };
     const lotCap = this.lotCapacity();
-    if (lotCap > 0 && this.r() < 0.35) {
+    if (lotCap > 0 && this.r() < PARK.share) {
       if (this.lotUsed < lotCap) { party.mode = 'park'; this.lotUsed++; }
       else this.stats.lotFull++;
     }
@@ -968,7 +968,7 @@ export class Sim {
       const size = this.r() < 0.55 ? 1 : this.r() < 0.67 ? 2 : 3;
       party = { id: this.ids++, dep: false, mode: 'curb', pax: [], atCurb: size, flight: f };
       const lot = this.pickLot(this.lotsByRoad());
-      if (lot && this.lotUsed > 0 && this.r() < 0.35) { party.mode = 'park'; party.lot = lot; this.lotUsed--; }
+      if (lot && this.lotUsed > 0 && this.r() < PARK.share) { party.mode = 'park'; party.lot = lot; this.lotUsed--; }
       else {
         // other ways out, where they exist: an app-hailed ride from the rideshare lot, a rental car, the bus
         const ride = this.facility('rideshare'), rental = this.facility('rental'), bus = this.facility('bus');

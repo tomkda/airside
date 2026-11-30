@@ -44,6 +44,21 @@ const path = require('path');
       let n = 0; while (out.length < 3 && n++ < 40000) sim.step(0.25); sim.onDayEnd = old; return out; });
     console.log('  three days: departing', days.map(q => q.pax).join(', '), '| missed', days.map(q => q.missed).join(', '), '| stranded', days.map(q => q.stranded).join(', '));
     check('it flies from its second day, with over a thousand departing and nobody stranded', days[1].pax > 1000 && days[2].pax > 1000 && days.every(q => q.stranded === 0));
+    // v0.93: the advisor notices there is no car park and builds one beside the forecourt in a click
+    await p.evaluate(() => { const g = window.__game; g.ui.setTool('select'); g.ren.selected = null; g.ui.tab = 'ops'; document.body.classList.add('panel-open'); g.ui.refresh(true); });
+    const before = await p.evaluate(() => { const g = window.__game, d = g.sim.d; return { lots: d.zones.filter(z => z.type === 'parking').length, kerbs: d.zones.filter(z => z.auto).length, fore: d.autoRoads.filter(w => w.fore).length, money: g.sim.money }; });
+    const btn = await p.evaluate(() => { const g = window.__game; g.ui.tab = 'ops'; g.ui.refresh(true); const b2 = [...document.querySelectorAll('[data-advrun]')].find(q => q.dataset.advrun.startsWith('park|')); if (!b2) return null; const t = b2.textContent; b2.click(); return t; });
+    await p.waitForTimeout(300);
+    const after = await p.evaluate(() => { const g = window.__game, d = g.sim.d; const lot = d.zones.find(z => z.type === 'parking'); return { lots: d.zones.filter(z => z.type === 'parking').length, kerbs: d.zones.filter(z => z.auto).length, fore: d.autoRoads.filter(w => w.fore).length, money: g.sim.money, road: lot ? d.roadOK.has(lot.id) : false, stalls: lot ? d.units.get(lot.id)?.count : 0, open: d.terminals[0].active, lot: lot && [lot.x, lot.y, lot.w, lot.h] }; });
+    console.log('  the car park card:', btn ? btn.trim() : 'none', '| lot', JSON.stringify(after.lot), after.stalls, 'stalls');
+    check('the advisor offers a car park and one click builds it, reached by road, for its price', !!btn && before.lots === 0 && after.lots === 1 && after.road && after.stalls >= 150 && after.money < before.money);
+    check('the forecourt is as it was and the terminal still open', after.open && after.kerbs === before.kerbs && after.fore === before.fore);
+    const day4 = await p.evaluate(() => { const sim = window.__game.sim; const out = []; const old = sim.onDayEnd; sim.onDayEnd = r => { out.push({ pax: r.stats.paxDep, stranded: r.stats.stranded, parking: Math.round(r.stats.rev.parking), full: r.stats.lotFull }); old && old(r); };
+      let n = 0; while (out.length < 2 && n++ < 30000) sim.step(0.25); sim.onDayEnd = old; return out; });
+    console.log('  two more days: departing', day4.map(q => q.pax).join(', '), '| parking fees $' + day4.map(q => q.parking).join(', $'), '| turned away from the lot', day4.map(q => q.full).join(', '), '| stranded', day4.map(q => q.stranded).join(', '));
+    check('cars park in it and pay, with nobody stranded', day4[1].parking > 0 && day4.every(q => q.stranded === 0));
+    const gone = await p.evaluate(() => { const g = window.__game; g.ui.tab = 'ops'; g.ui.refresh(true); return ![...document.querySelectorAll('[data-advrun]')].some(q => q.dataset.advrun.startsWith('park|')); });
+    check('the card is gone once the lot is built', gone);
     check('no page error', errs.length === 0); if (errs.length) console.log('  ' + errs.slice(0, 3).join(' | '));
     await p.close();
   }

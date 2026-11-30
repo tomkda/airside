@@ -86,6 +86,13 @@ const show = (name, list) => console.log(name + ':', list.length ? list.map(a =>
   while (sim.day === d0 && sim.t % 1440 < 1425) { sim.step(0.25); for (const f of sim.flights) if (f.rw && f.state === 'roll' && !seen.has(f.id)) { seen.add(f.id); land[f.rw.rw.id] = (land[f.rw.rw.id] || 0) + 1; } }
   const g = sim.stats.ground; console.log('a pair whose outer runway has one way off: landings on the outer runway ' + (land[far.rw.id] || 0) + ' of ' + seen.size + ' | taxi ' + (g.taxi / Math.max(1, g.moves)).toFixed(1) + ' min a movement | stand-offs ' + g.standoffs);
   check('where the outer runway is a long taxi from the stands, landings stay on the inner one', seen.size > 15 && (land[far.rw.id] || 0) <= seen.size * 0.2 && g.taxi / Math.max(1, g.moves) < 5); }
+// v0.93: the car park. None: a lot is advised, sized by the day; a small one that fills: a deck or a second lot
+{ const w = sampleWorld(); w.zones = w.zones.filter(z => z.type !== 'parking'); const sim = day(w); const A = advise(sim); show('the sample with no car park', A);
+  const c = A.find(a => a.kind === 'park'); console.log('   ' + (c ? c.title + ': ' + c.n + ' stalls advised after ' + sim.history[sim.history.length - 1].stats.paxDep + ' departing' : 'no card'));
+  check('with no car park the advisor proposes one of 150 to 1,200 stalls', !!c && c.key === 'park' && c.n >= 150 && c.n <= 1200); }
+{ const w = sampleWorld(); const lot = w.zones.find(z => z.type === 'parking'); lot.w = 60; lot.h = 60; const sim = day(w); const A = advise(sim); show('the sample with a 60 m car park', A);
+  const c = A.find(a => a.kind === 'park'); const st = sim.history[sim.history.length - 1].stats; console.log('   parties turned away from the lot:', st.lotFull);
+  check('with a car park that turned twenty parties away it says the lot is full, and names the lot', !!c && c.key === 'parkfull' && c.zone === lot.id && st.lotFull >= 20); }
 console.log(bad ? bad + ' CHECK(S) FAILED' : 'all checks passed');
 if (bad) process.exit(1);
 `;
