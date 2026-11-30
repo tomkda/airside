@@ -234,8 +234,28 @@ export class Renderer3D {
     const sc = scenery(sim.world, d);
 
     // ---- ground: the open country, the airport's graded land, runway strips, the lake, the city
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(SITE.width * 3, SITE.height * 3), new THREE.MeshLambertMaterial({ color: '#D9CDAE' }));
-    ground.rotation.x = -Math.PI / 2; ground.position.set(SITE.width / 2, 0, SITE.height / 2); ground.receiveShadow = true; add3(ground);
+    // v0.94: the site is a model on a baseboard. The board is the site and a rim round it, `BOARD.thick` deep: four
+    // courses like the edge of plywood under a top sheet, standing on a table that runs off into the haze. On the south rim, as on a
+    // presentation model: the airport's name, a north point and a scale bar of one kilometre.
+    const bw = SITE.width + 2 * BOARD.rim, bh = SITE.height + 2 * BOARD.rim;
+    // (the ground is the top face of the board's top sheet, not a plane of its own laid on it: seen from kilometres
+    //  off, two faces a hand's breadth apart flicker)
+    const ground = new THREE.Mesh(new THREE.BoxGeometry(bw, BOARD.sheet, bh), new THREE.MeshLambertMaterial({ color: '#D9CDAE' }));
+    ground.position.set(SITE.width / 2, -BOARD.sheet / 2, SITE.height / 2); ground.receiveShadow = true; add3(ground);
+    const table = new THREE.Mesh(new THREE.PlaneGeometry(SITE.width * 16, SITE.width * 16), new THREE.MeshLambertMaterial({ color: '#DAD4C6' }));
+    table.rotation.x = -Math.PI / 2; table.position.set(SITE.width / 2, -BOARD.thick, SITE.height / 2); table.receiveShadow = true; add3(table);
+    const course = (BOARD.thick - BOARD.sheet) / 4;
+    add3(instancedBoxes([0, 1, 2, 3].map((i): Box => ({ x: -BOARD.rim, y: -BOARD.rim, w: bw, h: bh, z0: -BOARD.thick + i * course, z1: -BOARD.thick + (i + 1) * course, c: i % 2 ? '#C9B992' : '#B5A47E' })), true));
+    add3(lineLoop([{ x: 0, y: 0 }, { x: SITE.width, y: 0 }, { x: SITE.width, y: SITE.height }, { x: 0, y: SITE.height }], 0.05, '#A99C7C'));
+    { const ink = '#6E6249'; const zc = SITE.height + BOARD.rim / 2;
+      const label = (txt: string, x: number, h: number, cw: number) => { const m = new THREE.Mesh(new THREE.PlaneGeometry((h * cw) / 160, h), new THREE.MeshBasicMaterial({ map: textTexture(txt, cw, 160, 112, ink, 'left'), transparent: true, depthWrite: false }));
+        m.rotation.x = -Math.PI / 2; m.position.set(x + (h * cw) / 320, 0.08, zc); m.renderOrder = 2; add3(m); };
+      label(`${SITE.code}   ${SITE.name.toUpperCase()}`, 120, 150, 2048);
+      // the scale bar: a kilometre in quarters, and the north point beside it (north is up the board: -y in plan)
+      const x0 = SITE.width - 1500; for (let i = 0; i < 4; i++) add3(flatRect({ x: x0 + i * 250, y: zc - 14, w: 250, h: 28 }, 0.02, i % 2 ? '#E9E1CB' : ink));
+      add3(lineLoop([{ x: x0, y: zc - 14 }, { x: x0 + 1000, y: zc - 14 }, { x: x0 + 1000, y: zc + 14 }, { x: x0, y: zc + 14 }], 0.07, ink));
+      label('1 KM', x0 + 1040, 90, 512);
+      const nx = x0 - 220; add3(flatShape([{ x: nx, y: zc - 95 }, { x: nx - 46, y: zc + 80 }, { x: nx, y: zc + 44 }, { x: nx + 46, y: zc + 80 }], 0.06, ink)); }
     add3(flatRect(SITE.buildable, 0.01, '#D6CBAD'));
     add3(flatShape(SITE.lake, 0.03, '#C9CDC4'));
     add3(lineLoop(SITE.lake, 0.06, '#AFB2A6'));
@@ -858,6 +878,8 @@ export class Renderer3D {
 
 // ------------------------------------------------------------ geometry helpers
 /** `rot` turns the box about (px, py), or about its own centre (v0.17: turned zones and their parts). */
+/** v0.94: the model's baseboard: a rim this wide round the site, and the board this deep (m, at the model's scale). */
+const BOARD = { rim: 340, thick: 160, sheet: 16 } as const;
 interface Box extends Rect { z0: number; z1: number; c: string; rot?: number; px?: number; py?: number; /** (a course of a vault: no outline of its own) */ plain?: boolean }
 /** v0.61: what `massing` needs to know beyond the box: its style, which of its walls another building stands against (in its own frame: north, south, west, east), and for one length of a bent pier where it starts along the whole and how long the whole is. */
 interface Ctx { S: Style; touch?: { n?: boolean; s?: boolean; w?: boolean; e?: boolean }; off?: number; total?: number }
