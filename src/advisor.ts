@@ -2,7 +2,7 @@
 // of service) and says what is holding the airport back, worst first, each with the one upgrade that would lift it.
 // Pure: it reads the sim and decides nothing about cost or room; ui.ts works those out and lays the upgrade.
 import { TUNE, ZONES, LOS, BANK, BAGS, CLASSES, WEATHER } from './config';
-import { runwayExits, rapidExit, exitFactor } from './airfield';
+import { runwayExits, rapidExit, exitFactor, secondRunway } from './airfield';
 import type { Sim } from './sim';
 import type { Zone } from './world';
 import { Pt } from './geom';
@@ -10,7 +10,7 @@ import { losDay } from './los';
 import { heart } from './shapes';
 import { wayMid } from './ways';
 
-export type AdviceKind = 'stands' | 'extend' | 'parallel' | 'staff' | 'desks' | 'grow' | 'exit' | 'info';
+export type AdviceKind = 'stands' | 'extend' | 'parallel' | 'staff' | 'desks' | 'grow' | 'exit' | 'runway2' | 'info';
 export interface Advice {
   /** stable while the cause stands, so a button finds it again */
   key: string; kind: AdviceKind; title: string; why: string;
@@ -51,7 +51,11 @@ export function advise(sim: Sim): Advice[] {
       out.push({ key: 'exit' + r.rw.id, kind: 'exit', runway: r.rw.id, at: { x: (r.rw.a.x + r.rw.b.x) / 2, y: (r.rw.a.y + r.rw.b.y) / 2 }, weight: p.rejectedRunway * 8 + 1,
         title: `A rapid exit for Runway ${r.labels[0]}/${r.labels[1]}`, why: `${plural(p.rejectedRunway, 'flight')} today found no slot in the peak hours. Landing ${X.fromA ? r.labels[0] : r.labels[1]}, the runway has ${X.n ? plural(X.n, 'exit') : 'no exit'} between ${Math.round(X.lo).toLocaleString()} and ${Math.round(X.hi).toLocaleString()} m from the threshold, where ${CLASSES[X.cls].example}s have slowed enough to turn off: it takes ${now} movements an hour${wx < 1 ? ` (${Math.floor(now * wx)} in today's ${WEATHER[sim.weather].label.toLowerCase()})` : ''}, and one more exit there makes it ${then}.` }); }
     const rw = d.runways[0];
-    if (!short) out.push({ key: 'runway', kind: 'info', at: rw ? { x: (rw.rw.a.x + rw.rw.b.x) / 2, y: (rw.rw.a.y + rw.rw.b.y) / 2 } : undefined, weight: p.rejectedRunway * 8,
+    // v0.87: where a parallel runway can be laid in one step, that is the upgrade; else the advice stays advice
+    const r2 = !short && rw ? secondRunway(sim.world, d, rw, d.aprons) : null;
+    if (!short && rw && r2 && !('why' in r2)) out.push({ key: 'runway2', kind: 'runway2', runway: rw.rw.id, at: { x: (r2.a.x + r2.b.x) / 2, y: (r2.a.y + r2.b.y) / 2 }, weight: p.rejectedRunway * 8,
+      title: 'A second runway', why: `${plural(p.rejectedRunway, 'flight')} today found no slot in the peak hours, and Runway ${rw.labels[0]}/${rw.labels[1]} has every exit that counts. A second runway parallel to it, ${r2.sep} m away (far enough for the two to work independently), with a taxiway from each end round the end of this one, brings a second runway's whole rate.` });
+    else if (!short) out.push({ key: 'runway', kind: 'info', at: rw ? { x: (rw.rw.a.x + rw.rw.b.x) / 2, y: (rw.rw.a.y + rw.rw.b.y) / 2 } : undefined, weight: p.rejectedRunway * 8,
       title: 'A second runway', why: `${plural(p.rejectedRunway, 'flight')} today found no slot in the peak hours: one runway takes about a movement every ${TUNE.separationMin} minutes. A second, parallel and ${TUNE.dependentSpacing} m or more away, doubles that; closer, or crossing, adds less.` });
   }
   if (p.rejectedAircraft > 0) out.push({ key: 'aircraft', kind: 'info', weight: p.rejectedAircraft * 6, title: 'Larger aircraft',
