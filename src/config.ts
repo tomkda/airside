@@ -150,7 +150,8 @@ export const CLASSES: AcClass[] = [
   { cls: 3, key: 'SJ', name: 'Super-jumbo', example: 'A380', seats: 520, length: 73, span: 80, minRunway: 3000, rwyWidth: 60, gateSpacing: 84, apronDepth: 130, turn: 95, minRoll: 1700 },
 ];
 /** Largest class a runway of this length can serve, or -1. */
-export const rwyClass = (len: number): Cls | -1 => (len >= 3000 ? 3 : len >= 2100 ? 2 : len >= 1600 ? 1 : len >= 1200 ? 0 : -1);
+/** (v0.92: a metre's grace, since a runway drawn at an angle ends on a whole metre and may come out at 2,099.7 m) */
+export const rwyClass = (len: number): Cls | -1 => (len >= 2999 ? 3 : len >= 2099 ? 2 : len >= 1599 ? 1 : len >= 1199 ? 0 : -1);
 
 /** Self-laid aprons (v0.19): a concourse face with no taxiway alongside lays its own stands, taxilane and a link to the airfield.
  *  Stand depth is the nose-in gap to the face, the aircraft, then the taxilane's clearance to an object:
@@ -260,6 +261,10 @@ export const TUNE = {
   premiumShare: 0.14,
   // economy
   startMoney: 420_000_000,
+  // v0.92: about what is left to pay for on an empty site once the runway is down: the starter terminal on a
+  // 460 × 300 m site ($217.5M), a road to it from the highway (about $12M), and a parallel taxiway with its links
+  // (about $13,300 a metre of runway). The runway tool warns when a runway would leave less than this.
+  openingTerminal: 230_000_000, openingTaxiPerM: 13_300,
   runwayCostPerM2: 930,          // $ per m² of runway pavement
   wagePerDay: 310,
   paxFee: 9,

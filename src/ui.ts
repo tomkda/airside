@@ -913,7 +913,7 @@ export class UI {
       const ok = chk.ok && (!plan || plan.ok) && this.sim.canAfford(cost);
       this.ren.ghost = { kind: 'zone', rect: r, ok, parts: plan?.parts?.filter(q => q.type !== 'claim').map(q => q.rect) };
       const sideName = { n: 'north', e: 'east', s: 'south', w: 'west' };
-      this.hint(!chk.ok ? chk.reason! : plan && !plan.ok ? plan.reason! : !ok ? `Not enough money: ${money(cost)}`
+      this.hint(!chk.ok ? chk.reason! : plan && !plan.ok ? plan.reason! : !ok ? `Not enough money: ${money(cost)} · you have ${money(this.sim.money)} · a smaller site costs less, or choose Empty site and build a module at a time`
         : plan?.parts ? `New terminal · ${n0(r.w)} × ${n0(r.h)} m · concourse on the ${sideName[plan.air]} edge (facing the airfield), security, and the hall on the far side · ${money(cost)}`
         : this.opt.layout ? `New terminal site · ${n0(r.w)} × ${n0(r.h)} m · too small for a full layout yet (${PLAN_MIN.along + 2 * SITES.pad} × ${PLAN_MIN.deep + 2 * SITES.pad} m): release for an empty site`
         : `New terminal site · ${n0(r.w)} × ${n0(r.h)} m · release to allocate (free) · then lay out its modules inside`, !ok);
@@ -964,7 +964,11 @@ export class UI {
       const len = dist(a, b); const c = rwyClass(len);
       const cls = c < 0 ? 'too short for airline service' : `up to ${CLASSES[c].example} · ${runwayWidth(len)} m wide`;
       const cov = this.coverageWith(designators(a, b));
-      this.hint(chk.ok ? (ok ? `Runway ${designators(a, b)} · ${n0(len)} m · ${cls} · wind coverage ${Math.round(cov * 100)}% · ${money(cost)}` : `Not enough money: ${money(cost)}`) : chk.reason!, !ok);
+      // v0.92: on an empty site, what the runway leaves for the rest of a first airport
+      const first = this.sim.moneyOn && !this.world.runways.length && !this.world.zones.length; const left = this.sim.money - cost;
+      const need = TUNE.openingTerminal + TUNE.openingTaxiPerM * len; const thin = first && ok && left < need;
+      const leaves = !first ? '' : thin ? ` · leaves ${money(left)}, too little for a taxiway, a terminal and a road (about ${money(need)}): a shorter runway can be lengthened later` : ` · leaves ${money(left)}`;
+      this.hint(chk.ok ? (ok ? `Runway ${designators(a, b)} · ${n0(len)} m · ${cls} · wind coverage ${Math.round(cov * 100)}% · ${money(cost)}${leaves}` : `Not enough money: ${money(cost)}`) : chk.reason!, !ok || thin);
       return;
     }
     if (dr.mode === 'way') {
@@ -2205,7 +2209,7 @@ export class UI {
       const xw = crosswind(r.heading, s.wind);
       const cov = windSamples().filter(w => runwayUsable(r, w)).length / windSamples().length;
       const usable = runwayUsable(r, s.wind);
-      const ladder = CLASSES.map(c => `<li class="${r.length >= c.minRunway ? 'yes' : 'no'}"><b>${c.example}</b><span>${c.minRunway.toLocaleString()} m</span></li>`).join('');
+      const ladder = CLASSES.map(c => `<li class="${r.cls >= c.cls ? 'yes' : 'no'}"><b>${c.example}</b><span>${c.minRunway.toLocaleString()} m</span></li>`).join('');
       const X = runwayExits(s.d, r); const per = 60 / TUNE.separationMin; const more = r.cls >= 0 && X.n < X.full ? rapidExit(this.world, s.d, r, s.d.aprons) : null;
       const exits = r.cls < 0 ? '' : `<h3>Exits</h3>
         <dl class="kv">
