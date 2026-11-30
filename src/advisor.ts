@@ -1,7 +1,7 @@
 // v0.59: the advisor. It reads the day (the schedule's turned-away flights, the airfield's holds, each module's level
 // of service) and says what is holding the airport back, worst first, each with the one upgrade that would lift it.
 // Pure: it reads the sim and decides nothing about cost or room; ui.ts works those out and lays the upgrade.
-import { TUNE, ZONES, LOS, BANK, BAGS, CLASSES, WEATHER, PARK, SITE } from './config';
+import { TUNE, ZONES, LOS, BANK, BAGS, CLASSES, WEATHER, PARK, SITE, GROWTH, UNLOCKS } from './config';
 import { runwayExits, rapidExit, exitFactor, secondRunway } from './airfield';
 import type { Sim } from './sim';
 import type { Zone } from './world';
@@ -10,12 +10,14 @@ import { losDay } from './los';
 import { heart } from './shapes';
 import { wayMid } from './ways';
 
-export type AdviceKind = 'stands' | 'extend' | 'parallel' | 'staff' | 'desks' | 'grow' | 'exit' | 'runway2' | 'park' | 'info';
+export type AdviceKind = 'stands' | 'extend' | 'parallel' | 'staff' | 'desks' | 'grow' | 'exit' | 'runway2' | 'park' | 'access' | 'info';
 export interface Advice {
   /** stable while the cause stands, so a button finds it again */
   key: string; kind: AdviceKind; title: string; why: string;
   /** what it bears on, and where to look */
   zone?: number; way?: number; runway?: number; at?: Pt;
+  /** v0.97: the landside facility an `access` card would build */
+  what?: 'bus' | 'rideshare' | 'rental' | 'hotel';
   /** stands to build, staff to hire (0: only its dial is raised), desks to fit; `need` the desks the module should have staffed */
   n?: number; need?: number; pool?: 'agents' | 'screeners' | 'officers' | 'handlers';
   weight: number;
@@ -38,6 +40,22 @@ export function advise(sim: Sim): Advice[] {
         const more = Math.round(Math.min(PARK.max, Math.max(PARK.min, st.lotFull * 1.5)) / 10) * 10;
         out.push({ key: 'parkfull', kind: 'park', zone: big.id, n: more, at: heart(big), weight: 35 + Math.min(40, st.lotFull / 5), title: 'Car park full',
           why: `${plural(st.lotFull, 'party', 'parties')} found no stall among ${sim.lotCapacity().toLocaleString()} and were driven to the kerb instead: fees lost, and more cars at the kerb. A deck on the largest lot, or a second lot of about ${more} stalls, takes them.` }); } } }
+  // ---- v0.97: room to grow. Nothing was turned away, so the airport serves all the demand it draws: what would draw
+  // more is access. Each landside facility that is unlocked and not yet built, cheapest first, two at most
+  { const st = sim.stats.paxDep >= 400 ? sim.stats : sim.history[sim.history.length - 1]?.stats;
+    const hall = d.terminals.filter(T => T.active).flatMap(T => T.zones).find(z => z.type === 'checkin');
+    if (st && st.paxDep >= 400 && hall && !p.rejectedGates && !p.rejectedRunway) { const B = GROWTH.boost; const pc = (x: number) => Math.round(x * 100);
+      const says = {
+        bus: `City buses would bring about ${pc(B.bus)}% more passengers, and carry about ${pc(GROWTH.busShare)}% of them to the door with no car at the kerb.`,
+        rideshare: `App-hailed cars would collect about ${pc(GROWTH.rideShare)}% of arriving parties from a lot of their own, off the arrivals kerb, paying $${GROWTH.rideFee} a pick-up, and about ${pc(B.rideshare)}% more passengers would come.`,
+        rental: `About ${pc(GROWTH.rentalShare)}% of arriving parties would rent a car, each paying a $${GROWTH.rentalFee} concession, and about ${pc(B.rental)}% more passengers would come.`,
+        hotel: `One departing passenger in ${Math.round(1 / GROWTH.hotelGuests)} would take a room, $${GROWTH.hotelTake} a night to the airport, and about ${pc(B.hotel)}% more passengers would come.`,
+      } as const;
+      let k = 0;
+      for (const t of ['bus', 'rideshare', 'rental', 'hotel'] as const) { if (k >= 2 || !sim.has(t) || d.zones.some(z => z.type === t)) continue; k++;
+        const at = UNLOCKS.find(u => u.id === t)?.at ?? 0;
+        out.push({ key: 'access' + t, kind: 'access', what: t, zone: hall.id, at: heart(hall), weight: 24 - k, title: `Room to grow: ${ZONES[t].label.toLowerCase()}`,
+          why: `Nothing was turned away today: the airport flies all the demand it draws, so more must be drawn. ${says[t]} It ${sim.moneyOn ? `has been open to build since ${at.toLocaleString()} departures a day and ` : ''}lays its own drive and sidewalk.` }); } } }
   // ---- flights turned away for want of a gate
   if (p.rejectedGates > 0) {
     // (places on a building of an open terminal: stands elsewhere would be no use to the schedule)

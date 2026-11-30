@@ -104,6 +104,11 @@ const show = (name, list) => console.log(name + ':', list.length ? list.map(a =>
   console.log('   cancelled', st.cancelled, '| lost to crosswind', st.windLost ?? 0);
   check('flights cancelled while the wind was across the runway are counted and the advisor says so', (st.windLost ?? 0) >= 1 && !!c && c.kind === 'info');
   const calm = advise(day(sampleWorld())); check('on an ordinary day there is no such card', !calm.some(a => a.key === 'wind')); }
+// v0.97: room to grow. With nothing turned away and a bus station unlocked but not built, the advisor proposes it; built, it does not
+{ const sim = day(sampleWorld(), q => { q.unlocked.add('bus'); }); const A = advise(sim); show('the sample with the bus station unlocked', A);
+  const c = A.find(a => a.kind === 'access'); check('an unlocked facility that is not built is proposed as room to grow, once nothing is turned away', !!c && c.what === 'bus' && c.key === 'accessbus' && (sim.plan.rejectedGates || 0) === 0);
+  const w = sampleWorld(); w.zones.push({ id: w.nextId++, type: 'bus', level: 0, x: 2800, y: 2960, w: 60, h: 20, tier: 0 });
+  const B = advise(day(w, q => { q.unlocked.add('bus'); })); check('with the bus station built there is no such card, and with nothing unlocked none either', !B.some(a => a.kind === 'access') && !advise(day(sampleWorld())).some(a => a.kind === 'access')); }
 console.log(bad ? bad + ' CHECK(S) FAILED' : 'all checks passed');
 if (bad) process.exit(1);
 `;

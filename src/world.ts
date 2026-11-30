@@ -1535,17 +1535,19 @@ export function parallelTaxi(world: World, w: Way, aprons: Apron[]): { ways: (Wa
       const E = w[end], d = end === 'a' ? da : db; const h = c ? null : host(E); const E2 = end === 'a' ? a : b;
       const x = h ? meet(E2, d, h.a, norm(sub(h.b, h.a))) : null;
       if (h && x && dist(x, E2) < sep * 4 && projT(x, h.a, h.b) > -0.001 && projT(x, h.a, h.b) < 1.001) { if (end === 'a') a = x; else b = x; continue; }
+      // (v0.97: an end whose host stops short of the new line is a free end too: without a link the parallel joined
+      //  nothing there, and gates that took it for their taxiway had no way to a runway)
       const l = canPlaceWay(world, 'taxi', E, E2, aprons, undefined, w.cls);
-      if (l.ok && !h) { ways.push({ a: { ...E }, b: { ...E2 }, cls: w.cls }); links++; }
-      else if (!h) { ok = false; why = l.reason ?? why; }
+      if (l.ok) { ways.push({ a: { ...E }, b: { ...E2 }, cls: w.cls }); links++; }
+      else { ok = false; why = l.reason ?? why; }
     }
-    if (!ok && !links) continue;
+    if (!ok) continue;   // (v0.97: every free end must be linked)
     // one already there (all along this line) is not laid again
     const on = (p: Pt) => others.some(q => segDist(p, q.a, q.b) < 5);
     const lay: Way = { ...w, a, b, c } as Way; if (!c) delete lay.c;
     // (judged along its middle: its ends may well stand on the links it meets)
     const P = wayPts(lay), tot = polyLen(P);
-    if ([0.15, 0.3, 0.5, 0.7, 0.85].every(t => on(along(P, t * tot).p))) { why = 'it already has a parallel on that side'; has = true; continue; }
+    if ([0.15, 0.3, 0.5, 0.7, 0.85].every(t => on(along(P, t * tot).p))) return { why: 'it already has a parallel', has: true };   // (v0.97: one is enough: the other side is not tried, where it would run between the taxiway and its stands)
     // (never through stands, its own or anyone's: they would give way to it and the gates would go)
     if (P.some((q, i) => i > 0 && aprons.some(ap => rectSegDist(ap.rect, P[i - 1], q) === 0))) { why = 'it would run through the stands on that side'; continue; }
     const main = canPlaceWay(world, 'taxi', a, b, aprons, c, w.cls); if (!main.ok) { why = main.reason ?? why; continue; }

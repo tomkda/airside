@@ -2553,6 +2553,16 @@ export class UI {
       const x = secondRunway(this.world, s.d, r, s.d.aprons); if ('why' in x) return { why: x.why };
       return { label: 'Lay it', cost: x.cost, run: () => this.layRunway2(r.rw.id) };
     }
+    if (a.kind === 'access' && a.what) { const t = a.what;
+      // v0.97: a landside facility at a workable size, on the nearest clear ground on the hall's kerb side
+      const hall = z && z.type === 'checkin' ? z : s.d.terminals.filter(T => T.active).flatMap(T => T.zones).find(q => q.type === 'checkin'); if (!hall || !s.has(t)) return null;
+      const size = { bus: { w: 60, h: 20 }, rideshare: { w: 80, h: 40 }, rental: { w: 120, h: 80 }, hotel: { w: 60, h: 40 } }[t];
+      const r = this.parkPlace(hall, 0, t, size); if (!r) return { why: `no clear ground within reach of the hall: place one with the ${ZONES[t].short} tool` };
+      const cost = area(r) * ZONES[t].costPerM2;
+      return { label: 'Build it', cost, run: () => { if (!s.canAfford(cost)) { this.toast(`That costs ${money(cost)}`, 'bad'); return; }
+        s.spend(cost); const id = this.world.nextId++; this.world.zones.push({ id, type: t, level: 0, ...r, tier: 0 }); this.changed();
+        this.ren.float(`− ${money(cost)}`, center4(r), PAL_BAD); this.toast(`${ZONES[t].label} built${s.d.served.has(id) ? ', with its own drive and sidewalk' : ''}: about ${Math.round(GROWTH.boost[t] * 100)}% more passengers from tomorrow`); } };
+    }
     if (a.kind === 'park') {
       // v0.93: a deck on a lot that fills, where decks are unlocked and it has fewer than the most; else a new lot
       if (z && z.type === 'parking' && s.has('garage') && (z.floors ?? 1) < GROWTH.maxDecks) { const cost = floorArea(z) * GROWTH.deckCostPerM2;
@@ -2676,31 +2686,32 @@ export class UI {
   /** v0.93: ground for a car park of about `stalls` beside a hall's forecourt: out on the hall's kerb side, the nearest
    *  clear rectangle that lays no hand on the forecourt (the same curbs and generated roads on a trial layout), keeps
    *  the terminal open and is reached by road. Null if none of the first few clear places passes. */
-  parkPlace(hall: Zone, stalls: number): Rect | null {
+  parkPlace(hall: Zone, stalls: number, type: ZoneType = 'parking', size?: { w: number; h: number }): Rect | null {
     const d = this.sim.d; const fam = [hall.id, hall.pair ?? -1];
     const kerb = d.zones.filter(q => q.type === 'curb' && q.auto && fam.includes(q.auto.module)); if (!kerb.length) return null;
     const hc = heart(hall); const kc = kerb.map(q => center4(zoneBox(q))).reduce((t, q) => ({ x: t.x + q.x / kerb.length, y: t.y + q.y / kerb.length }), { x: 0, y: 0 });
     const v = sub(kc, hc); const out: Pt = Math.abs(v.x) > Math.abs(v.y) ? { x: Math.sign(v.x), y: 0 } : { x: 0, y: Math.sign(v.y) }; const al: Pt = { x: Math.abs(out.y), y: Math.abs(out.x) };
     const hb = zoneBox(hall); const long = al.x ? hb.w : hb.h, deep = al.x ? hb.h : hb.w;
-    let W = Math.round(clamp(long, 120, 260) / 4) * 4; const H = Math.max(ZONES.parking.minH, Math.ceil((stalls * ZONES.parking.m2PerUnit) / W / 4) * 4);
+    let W = Math.round(clamp(long, 120, 260) / 4) * 4; let H = Math.max(ZONES.parking.minH, Math.ceil((stalls * ZONES.parking.m2PerUnit) / W / 4) * 4);
     if (H === ZONES.parking.minH) W = Math.max(ZONES.parking.minW, Math.ceil((stalls * ZONES.parking.m2PerUnit) / H / 4) * 4);   // (v0.94: a small lot is shorter, not 2.5 times what was asked)
     // what a lot must keep clear of: every generated road and walk, the decks and their ramps, turnarounds, footbridges
     const segs: [Pt, Pt][] = [...d.autoRoads.flatMap(w => waySegs(w)), ...d.autoWalks.flatMap(w => waySegs(w)), ...d.decks.flatMap(k => k.pts.slice(1).map((q, i): [Pt, Pt] => [k.pts[i], q])), ...d.footbridges.map((f): [Pt, Pt] => [f.a, f.b])];
     const clear = (r: Rect) => { const g = { x: r.x - 14, y: r.y - 14, w: r.w + 28, h: r.h + 28 };
       if (segs.some(([p, q]) => { const n = Math.max(1, Math.ceil(dist(p, q) / 6)); for (let i = 0; i <= n; i++) if (inRect(lerpPt(p, q, i / n), g)) return true; return false; })) return false;
       return !d.rounds.some(o => { const R = roundDef(o).icd / 2 + 14; return o.x > r.x - R && o.x < r.x + r.w + R && o.y > r.y - R && o.y < r.y + r.h + R; }); };
+    if (size) { W = size.w; H = size.h; }   // (v0.97: any landside facility, at its own size)
     const cands: { r: Rect; c: number }[] = [];
     for (let gap = 70; gap <= 420; gap += 20) for (const sh of [0, 60, -60, 120, -120, 180, -180, 240, -240, 320, -320]) {
       const c = { x: hc.x + out.x * (deep / 2 + gap + H / 2) + al.x * sh, y: hc.y + out.y * (deep / 2 + gap + H / 2) + al.y * sh };
       const w = al.x ? W : H, h = al.x ? H : W; const r = { x: Math.round(c.x - w / 2), y: Math.round(c.y - h / 2), w, h };
-      if (canPlaceZone(this.world, r, 'parking', 0, -1, this.aprons).ok && clear(r)) cands.push({ r, c: gap + Math.abs(sh) * 0.6 }); }
+      if (canPlaceZone(this.world, r, type, 0, -1, this.aprons).ok && clear(r)) cands.push({ r, c: gap + Math.abs(sh) * 0.6 }); }
     cands.sort((p, q) => p.c - q.c);
     const T0 = d.termOf.get(hall.id); const sig = (x: Derived) => x.zones.filter(q => q.auto).map(q => q.id).sort().join() + '|' + x.autoRoads.filter(w => w.fore).map(w => w.id).sort().join();
     const s0 = sig(d); const bad0 = d.issues.filter(i => i.level !== 'info').length;
-    for (const { r } of cands.slice(0, 6)) { const id = this.world.nextId; const z: Zone = { id, type: 'parking', level: 0, ...r, tier: 0 };
+    for (const { r } of cands.slice(0, 6)) { const id = this.world.nextId; const z: Zone = { id, type, level: 0, ...r, tier: 0 };
       this.world.zones.push(z);
       try { const x = derive(this.world); const T = x.termOf.get(hall.id);
-        if (T?.active && !!T0?.active === true && sig(x) === s0 && x.roadOK.has(id) && x.issues.filter(i => i.level !== 'info').length <= bad0) return r; }
+        if (T?.active && !!T0?.active === true && sig(x) === s0 && (type === 'parking' ? x.roadOK.has(id) : x.served.has(id)) && x.issues.filter(i => i.level !== 'info').length <= bad0) return r; }
       finally { this.world.zones.pop(); } }
     return null;
   }

@@ -3,7 +3,8 @@
 import { build } from 'esbuild';
 import { mkdtempSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
 const entry = `
-import { derive, parallelTaxi } from './src/world';
+import { derive, parallelTaxi, newWorld } from './src/world';
+import { planTerminal } from './src/terminalplan';
 import { sampleWorld } from './src/sample';
 import { Sim } from './src/sim';
 import { GROUND } from './src/config';
@@ -103,6 +104,22 @@ check('the day names where they stood', !!worst && worst[1].min > 1);
   const w2 = sampleWorld(); for (const x of [2800, 3050]) w2.ways.push({ id: w2.nextId++, kind: 'taxi', a: { x, y: 2300 }, b: { x, y: 2260 }, cls: 2, lanes: 0 });
   const d2 = derive(w2); const X2 = runwayExits(d2, d2.runways[0]); console.log('   with two 40 m stubs into the grass:', X2.n, 'exits counted |', cap(w2), 'an hour');
   check('a stub that ends in the grass does not count', X2.n === 2 && cap(w2) === 30); }
+// v0.97: a new airport's own taxiway (a runway, its parallel 200 m off, a starter terminal whose stands lay themselves).
+// The first click lays a parallel on the runway side; a second lays nothing. It used to lay one on the terminal side,
+// joined to nothing, which the gates took for their taxiway: the terminal closed for good.
+{ const w = newWorld(); const id = () => w.nextId++;
+  w.runways.push({ id: id(), a: { x: 2600, y: 1400 }, b: { x: 4700, y: 1400 } });
+  for (const [a, b] of [[[2600, 1600], [4700, 1600]], [[2600, 1400], [2600, 1600]], [[4700, 1400], [4700, 1600]], [[3300, 1400], [3300, 1600]], [[4000, 1400], [4000, 1600]]]) w.ways.push({ id: id(), kind: 'taxi', a: { x: a[0], y: a[1] }, b: { x: b[0], y: b[1] }, cls: 2, lanes: 0 });
+  const site = { id: id(), x: 3400, y: 1760, w: 460, h: 300 }; w.sites.push(site); const parts = planTerminal(site, 'n'); const ids = parts.map(() => id());
+  parts.forEach((q, i) => { const z = { id: ids[i], type: q.type, level: q.level, ...q.rect, tier: 0, site: site.id }; if (q.type === 'concourse') z.cls = 2; if (q.type === 'checkin') { z.units = 20; z.pair = ids[parts.findIndex(o => o.type === 'claim')]; } if (q.type === 'claim') z.pair = ids[parts.findIndex(o => o.type === 'checkin')]; w.zones.push(z); });
+  w.ways.push({ id: id(), kind: 'road', a: { x: 3640, y: 5700 }, b: { x: 3640, y: 2250 }, cls: 0, lanes: 2 });
+  const A = w.ways.find(q => q.kind === 'taxi' && q.a.y === 1600 && q.b.y === 1600); let d = derive(w); const g0 = d.gates.length; const out = [];
+  for (let k = 1; k <= 2; k++) { const par = parallelTaxi(w, A, d.aprons); if ('why' in par) { out.push('refused (' + par.why + ')'); continue; }
+    out.push('laid at y ' + Math.round(par.ways[par.ways.length - 1].a.y)); for (const q of par.ways) w.ways.push({ id: id(), kind: 'taxi', a: q.a, b: q.b, cls: q.cls ?? 2, lanes: 0 }); d = derive(w); }
+  const T = d.terminals[0]; const reach = d.gates.filter(g => d.gateUsable(g, g.cls)).length;
+  console.log('a new airport, its taxiway clicked twice: ' + out.join(', then ') + ' | Terminal 1 ' + (T.active ? 'open' : 'CLOSED') + ', ' + reach + ' of ' + g0 + ' gates reach the runway');
+  check('a first click lays a parallel on the runway side of a new airport and a second lays nothing', /laid at y 15/.test(out[0]) && /refused/.test(out[1]));
+  check('the terminal stays open with every gate reaching the runway', T.active && d.gates.length === g0 && reach === g0); }
 console.log(bad ? bad + ' CHECK(S) FAILED' : 'all checks passed');
 if (bad) process.exit(1);
 `;
