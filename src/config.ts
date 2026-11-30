@@ -514,7 +514,10 @@ export const GROUND = { segregate: 3, gap: 40, reach: 32, standoff: 2.5, gateHol
  *  that misses its flight costs `claim` to send on (SITA's Baggage IT Insights puts the industry's cost of a mishandled
  *  bag at about US$100). These are from memory of those sources, not checked against them. `depth` is the bag room's
  *  floor below ground, as the section draws it. */
-export const BAGS = { perDesk: 30, sys: 9, tug: 250, detour: 1.3, load: 4, close: 6, claim: 100, depth: 5 };
+export const BAGS = { perDesk: 30, sys: 9, tug: 250, detour: 1.3, load: 4, close: 6, claim: 100, depth: 5,
+  /** v0.90: a flight waits up to `wait` minutes past its time for bags that are that close to making it; a passenger
+   *  whose bag is left behind loses `sore` points of satisfaction */
+  wait: 5, sore: 20 };
 export const BANK = { n: 8, window: 50, connect: 40, stagger: 2, share: 0.35, maxIn: 0.6, days: 14, bonus: 3_000_000, mct: 28,
   slots: [{ name: 'Morning', hour: 7 }, { name: 'Midday', hour: 12.5 }, { name: 'Evening', hour: 17.5 }] };
 export interface Bank { id: number; airline: string; hour: number; n: number; until: number }
