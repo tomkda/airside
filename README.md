@@ -37,7 +37,15 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v0.85)
+## What's in the alpha (v0.86)
+
+- **Departing bags and the bag room (v0.86):** checked bags used to vanish at the desk. Each one now goes down to a bag room under its check-in hall, is screened and sorted there (9 minutes), rides a tug to its stand (about 15 km/h, so a stand further from the hall is a longer ride) and is loaded (4 minutes), and must be in the hold 6 minutes before departure. That gives every hall a **bag cut-off**: 21 minutes before departure on the sample, more where the stands are far away. A bag checked later than that misses its flight and costs $100 to send on.
+  - The sample loses none of its 1,750 bags in its first week and four of about 2,000 in its second. With eight desks instead of forty, passengers reach the desk too late and about 130 bags a day are left behind.
+  - The check-in hall's inspector shows the bag room's rate (30 bags an hour for each desk fitted), the cut-off and what it is made of, and the day's bags; the day's report shows the cost; the advisor has a card when over 1% miss, saying whether the queue, the distance or late passengers are the cause.
+  - The section draws the bag room below ground under the hall.
+  - Flights do not wait for bags, and passengers are not yet upset by a lost one, so the only figures that moved in any sim are profits, by $100 for each bag lost (the sample's second week is $400 a day lower).
+
+  ![The bag room in the section, and the hall's bag lines](docs/shots/v086-bag-room.png)
 
 - **Kerb-side arrival (v0.85):** cars keep right, so a kerb is on a driver's right in one direction only, but cars for the ground-level kerb took the shortest way and about one in five drew up on the far side of the road. On a forecourt or frontage road with a way in at each end they now come in by the end that puts the kerb on their right and leave by the other, without driving along the kerb's own road to get there. On four layouts tried (the sample's forecourt, a road drawn through, a drawn frontage with corners, a road running past 230 m off) every car now arrives kerb-side, where four in five did, for at most 100 m more driving on average. A kerb with a turnaround (v0.72) and the departures deck (whose direction its ramps set) are as before. Like every change to when cars reach the kerb, this moved every sim's figures a little: see the note under Healthy results in CLAUDE.md.
 
@@ -570,6 +578,7 @@ The sim never reads the renderer, and the renderer never writes the sim. That sp
 
 - A taxilane's way round obstacles (v0.37) turns at the corners of their bounding boxes, so round a bent pier or a free area it can be longer than it needs to be; it cannot go round the lake or a roundabout, or reach a taxiway more than 400 m from the stands.
 - Construction is instant; no build time or disruption yet.
+- Departing bags (v0.86): a flight does not wait for its bags and a passenger whose bag is left behind is no less satisfied; the bag room is never the bottleneck itself (it is sized with the desks); tugs are not drawn and take no road; connecting bags are not carried; baggage handlers are not needed to load.
 - Overflow (v0.79): the people who do not fit are counted on the next room's floor but do not get in anyone's way (walking speed and the hall's own queues are unchanged); a queue's room is a share of its module's depth (42%), not its drawn barriers; a queue that overflows out of doors is counted nowhere.
 - Architecture (v0.61): four styles, per terminal; a vault is built of stepped courses, not a true curve; hubs and free-drawn buildings take a style's materials and eaves but keep their flat roofs; landside buildings (v0.83) take the nearest terminal's colours, fins and bands but not its roof form, and a surface car park has none.
 - v0.60 also fixed an old fault at bag claim: a passenger whose bag was one more than the flight's estimate waited at the belt for good and kept the belt from being reused, so by mid-morning the sample's carousels jammed. Every bag checked is now carried.
