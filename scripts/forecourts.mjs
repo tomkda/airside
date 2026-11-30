@@ -108,6 +108,12 @@ for (const gap of [40, 150, 250, 400, 560]) { const w = sampleWorld(); through(w
   else check('two halls ' + gap + ' m apart have a deck each, clear of each other, each with a ramp up and a ramp down, and no ramp drawn twice', main.length === 2 && apart && flat === 0 && d.decks.length === 2 && ramps.filter(q => q.rg.up).length === 2 && ramps.filter(q => !q.rg.up).length === 2);
   if (gap === 150 || gap === 400) { const sim = new Sim(w, 7); sim.relayout(); let st = 0, ms = 0, px = 0; sim.onDayEnd = r => { st += r.stats.stranded; ms += r.stats.missed; px += r.stats.paxDep ?? 0; }; sim.startDay(); while (sim.day < 1) sim.step(0.25);
     console.log('   a day on it: missed', ms, 'stranded', st); check('a day beside a second hall ' + gap + ' m along the road flies with nobody stranded', !!sim.d.terminals.find(q => q.active) && st === 0 && ms <= 20); } }
+// v0.94 (review): a neighbouring hall that stands too far back for this road to front takes nothing from this hall's ramps
+{ const w = sampleWorld(); through(w, 2900, 900, 3900); const x = 2880 - 150 - 330; w.sites.push({ id: 969, x: x - 20, y: 2660, w: 370, h: 180 });
+  w.zones.push({ id: 970, type: 'checkin', level: 1, x, y: 2715, w: 330, h: 60, tier: 0, pair: 971, site: 969 }, { id: 971, type: 'claim', level: 0, x, y: 2715, w: 330, h: 60, tier: 0, pair: 970, site: 969 });
+  const d = derive(w); const mine = d.decks.filter(k => !k.branch && k.road === 15); const flat = mine.filter(k => k.flat).length;
+  console.log('a second hall set back 57 m from the road, 150 m along:', mine.length, 'deck(s) on the road,', flat, 'with an end and no ramp');
+  check('a hall the road does not front leaves the first hall a ramp at each end of its deck', mine.length === 1 && flat === 0); }
 // (v0.84: and the two other faults of that review)
 { const cross = (a, b, c, d) => { const o = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x); return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0; };
   // a second hall just past the end of a road the first hall ran on: its forecourt does not cross the added stretch or stand on the turnaround

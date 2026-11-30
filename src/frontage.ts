@@ -620,8 +620,9 @@ export function autoForecourt(world: World, aprons: Rect[], highwayY: number, si
           // v0.91: another hall further along this road: each takes half the stretch between them for its ramp. Where
           // that is too little for either, neither has one there and one deck runs past both (see `autoFrontage`).
           let shared = Infinity;
-          if (!fc.lines) for (const z of world.zones) { if (fam.includes(z) || (z.type !== 'checkin' && z.type !== 'claim')) continue;
-            const ps = zonePts(z); if (Math.min(...ps.map(p => Math.abs(dot(sub(p, H0), oE)))) > FRONTAGE.maxGap + h + 14) continue;
+          // (v0.94: only a check-in hall this road would grow a kerb for: on this hall's side of it, within `maxGap` of its edge)
+          if (!fc.lines) for (const z of world.zones) { if (fam.includes(z) || z.type !== 'checkin') continue;
+            const ps = zonePts(z); const near = Math.max(...ps.map(p => dot(sub(p, H0), oE))); if (near > -h || near < -(FRONTAGE.maxGap + h + 1)) continue;
             const s0 = Math.min(...ps.map(p => dot(sub(p, H0), u))); if (s0 > 0 && s0 < past) shared = Math.min(shared, s0); }
           const lone = shared === Infinity; const lim = lone ? past : shared / 2 - 12;
           let avail = lim - ring - (ring ? RAMP.clear : 6) - SLIP.land;

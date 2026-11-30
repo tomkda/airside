@@ -2681,7 +2681,8 @@ export class UI {
     const hc = heart(hall); const kc = kerb.map(q => center4(zoneBox(q))).reduce((t, q) => ({ x: t.x + q.x / kerb.length, y: t.y + q.y / kerb.length }), { x: 0, y: 0 });
     const v = sub(kc, hc); const out: Pt = Math.abs(v.x) > Math.abs(v.y) ? { x: Math.sign(v.x), y: 0 } : { x: 0, y: Math.sign(v.y) }; const al: Pt = { x: Math.abs(out.y), y: Math.abs(out.x) };
     const hb = zoneBox(hall); const long = al.x ? hb.w : hb.h, deep = al.x ? hb.h : hb.w;
-    const W = Math.round(clamp(long, 120, 260) / 4) * 4; const H = Math.max(ZONES.parking.minH, Math.ceil((stalls * ZONES.parking.m2PerUnit) / W / 4) * 4);
+    let W = Math.round(clamp(long, 120, 260) / 4) * 4; const H = Math.max(ZONES.parking.minH, Math.ceil((stalls * ZONES.parking.m2PerUnit) / W / 4) * 4);
+    if (H === ZONES.parking.minH) W = Math.max(ZONES.parking.minW, Math.ceil((stalls * ZONES.parking.m2PerUnit) / H / 4) * 4);   // (v0.94: a small lot is shorter, not 2.5 times what was asked)
     // what a lot must keep clear of: every generated road and walk, the decks and their ramps, turnarounds, footbridges
     const segs: [Pt, Pt][] = [...d.autoRoads.flatMap(w => waySegs(w)), ...d.autoWalks.flatMap(w => waySegs(w)), ...d.decks.flatMap(k => k.pts.slice(1).map((q, i): [Pt, Pt] => [k.pts[i], q])), ...d.footbridges.map((f): [Pt, Pt] => [f.a, f.b])];
     const clear = (r: Rect) => { const g = { x: r.x - 14, y: r.y - 14, w: r.w + 28, h: r.h + 28 };

@@ -88,11 +88,11 @@ export function glowTexture(color = '#FFE2A8') {
 }
 
 /** Painted text (runway designators), white on transparent. */
-export function textTexture(text: string, w = 256, h = 256, px = 180) {
+export function textTexture(text: string, w = 256, h = 256, px = 180, color = '#F2EEE4', align: 'center' | 'left' = 'center') {
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
   const g = cv.getContext('2d')!;
-  g.font = `800 ${px}px Archivo, "Helvetica Neue", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillStyle = '#F2EEE4'; g.fillText(text, w / 2, h / 2);
+  g.font = `800 ${px}px Archivo, "Helvetica Neue", Arial, sans-serif`; g.textAlign = align; g.textBaseline = 'middle';
+  g.fillStyle = color; g.fillText(text, align === 'left' ? 0 : w / 2, h / 2);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }

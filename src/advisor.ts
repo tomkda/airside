@@ -33,7 +33,8 @@ export function advise(sim: Sim): Advice[] {
       const want = Math.round(Math.min(PARK.max, Math.max(PARK.min, PARK.share * parties)) / 10) * 10;
       if (!lots.length) out.push({ key: 'park', kind: 'park', zone: hall.id, n: want, at: heart(hall), weight: 45, title: 'No car park',
         why: `${st.paxDep.toLocaleString()} passengers left from here and every one was driven to the kerb, as every arriving one is driven away from it. About a third of parties leave a car if there is a stall, and pay for it. A surface lot of about ${want} stalls beside the forecourt lays its own drive and its own sidewalk to the hall.` });
-      else if (st.lotFull >= PARK.full) { const big = [...lots].sort((p2, q) => q.w * q.h * (q.floors ?? 1) - p2.w * p2.h * (p2.floors ?? 1))[0];
+      // (v0.94: not from yesterday's count once stalls have been added since)
+      else if (st.lotFull >= PARK.full && sim.lotCapacity() <= (st.lotCap ?? Infinity)) { const big = [...lots].sort((p2, q) => q.w * q.h * (q.floors ?? 1) - p2.w * p2.h * (p2.floors ?? 1))[0];
         const more = Math.round(Math.min(PARK.max, Math.max(PARK.min, st.lotFull * 1.5)) / 10) * 10;
         out.push({ key: 'parkfull', kind: 'park', zone: big.id, n: more, at: heart(big), weight: 35 + Math.min(40, st.lotFull / 5), title: 'Car park full',
           why: `${plural(st.lotFull, 'party', 'parties')} found no stall among ${sim.lotCapacity().toLocaleString()} and were driven to the kerb instead: fees lost, and more cars at the kerb. A deck on the largest lot, or a second lot of about ${more} stalls, takes them.` }); } } }

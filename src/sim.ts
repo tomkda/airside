@@ -85,7 +85,7 @@ export interface DayStats {
   rev: { slots: number; pax: number; shops: number; food: number; lounges: number; dutyfree: number; rent: number; parking: number; curb: number; hotel: number; rental: number; rideshare: number };
   cost: { staff: number; upkeep: number; /** v0.86: bags sent on after their flights */ bags: number };
   /** v0.86: bags checked for departing flights, and those that missed them */ bagsDep: number; bagsLate: number; /** v0.90: bags a flight waited for */ bagsHeld: number;
-  lotFull: number;
+  lotFull: number; /** v0.94: the stalls there were when a party was last turned away */ lotCap?: number;
   /** v0.58: the airfield's day: aircraft movements that taxied, their taxi minutes, minutes held for other aircraft, held on stand, and head-on stand-offs. */
   /** v0.60: passengers who changed aircraft here, and those whose onward flight left without them */
   xfer: number; xferMissed: number;
@@ -946,7 +946,7 @@ export class Sim {
     const lotCap = this.lotCapacity();
     if (lotCap > 0 && this.r() < PARK.share) {
       if (this.lotUsed < lotCap) { party.mode = 'park'; this.lotUsed++; }
-      else this.stats.lotFull++;
+      else { this.stats.lotFull++; this.stats.lotCap = lotCap; }
     }
     if (party.mode === 'curb' && this.facility('bus') && this.r() < GROWTH.busShare) party.mode = 'bus';
     for (let i = 0; i < size; i++) party.pax.push(this.newPax(f, party, true));
@@ -1385,7 +1385,7 @@ export class Sim {
       while (c >= 1 && q.length) { const b = q.shift()!; c--; const ride = this.bagRide(proc, b.f); if (ride > B.farMin) B.farMin = ride;
         const cut = Math.max(b.f.schedDep, b.f.readyT || 0, b.f.bagHold ?? 0) - BAGS.close /* (v0.89: when the aircraft will leave, if it is running late; v0.90: or waiting for bags) */; const gone = b.f.state === 'cancelled';
         const ready = (flush ? Infinity : Math.max(this.t, b.t + BAGS.sys)) + ride + BAGS.load;
-        if (!gone && ready > cut) { B.late++; this.stats.bagsLate++; if (b.t + BAGS.sys + ride + BAGS.load <= cut) B.lateQueue++;
+        if (!gone && ready > cut + 1e-6) { B.late++; this.stats.bagsLate++; if (b.t + BAGS.sys + ride + BAGS.load <= cut) B.lateQueue++;
           // (v0.90: and its owner minds: now if still on the way, or off the day's tally if already counted)
           if (b.p) { if (b.p.stage !== 'done') b.p.sat = Math.max(0, b.p.sat - BAGS.sore); else this.stats.satSum = Math.max(0, this.stats.satSum - Math.min(BAGS.sore, b.p.sat)); } } }
       this.bagCredit.set(id, q.length ? c : Math.min(c, 4)); }

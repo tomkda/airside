@@ -37,7 +37,17 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v0.93)
+## What's in the alpha (v0.94)
+
+- **The model on its baseboard (v0.94):** in the 3D view the ground used to run off flat into the haze. The site is now a presentation model: it sits on a board with a rim round it, the board's edge showing four courses like plywood under a top sheet, standing on a table. On the south rim are the airport's name, a north point and a scale bar of one kilometre. Nothing but the 3D view changes.
+
+  ![The model on its baseboard](docs/shots/v094-baseboard.png)
+
+- **A third review, and its fixes (v0.94):** a reader went through v0.90 to v0.93 and found four faults, all fixed, the first two with tests:
+  - the "Car park full" card came back the morning after the lot was enlarged, still quoting yesterday's count and offering to spend again;
+  - a neighbouring hall standing too far back for the road to front it still took away the first hall's ramp at that end (v0.91);
+  - the car park the advisor built could be 2.5 times the size its card named, when the lot was small;
+  - a bag its flight had waited for could, at two times of day, be judged late by a rounding error.
 
 - **The advisor and the car park (v0.93):** the starter terminal has no car park, and nothing said so. Now the advisor reads the day for it:
   - **No car park:** once 400 passengers have left in a day with no lot on the airport, a card says so and offers one, sized by the day (about a third of departing parties park if there is a stall). One click builds it on the nearest clear ground on the hall's kerb side, usually inside the forecourt, and it lays its own drive, sidewalk and footbridge. The place is tried on a copy of the layout first: it must leave the forecourt, kerbs and ramps exactly as they were.
@@ -621,6 +631,7 @@ The sim never reads the renderer, and the renderer never writes the sim. That sp
 
 - A taxilane's way round obstacles (v0.37) turns at the corners of their bounding boxes, so round a bent pier or a free area it can be longer than it needs to be; it cannot go round the lake or a roundabout, or reach a taxiway more than 400 m from the stands.
 - Construction is instant; no build time or disruption yet.
+- The baseboard (v0.94): roads stop at the site's edge and do not run out across the rim; the board is the same by night, with no light of its own; the scale bar's label is not laid out for a rim narrower than it.
 - The opening (v0.92): the runway tool warns of a runway that leaves too little, but nothing can be borrowed, and a first airport is left with under $100M. The advisor's car park (v0.93) is always an upright rectangle on the kerb side of an open terminal's first hall; it does not look elsewhere, and it sizes a second lot by the parties turned away, not by what the first one lacks. A single runway off the prevailing wind loses a flight to crosswind now and then, and the game does not say that is why.
 - Halls in a row (v0.91): only along a straight road drawn by hand, with the halls on the same side of it; a row along a curved road, or halls facing each other across a road, still work their ramps out one by one. A shared deck has a way up and a way down at each end, so one of each pair is a branch.
 - Departing bags (v0.86, v0.90): a flight waits five minutes at most, for bags only that close; the bag room is never the bottleneck itself (it is sized with the desks); tugs are not drawn and take no road; connecting bags are not carried; baggage handlers are not needed to load.

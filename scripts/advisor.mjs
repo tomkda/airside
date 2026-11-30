@@ -92,7 +92,10 @@ const show = (name, list) => console.log(name + ':', list.length ? list.map(a =>
   check('with no car park the advisor proposes one of 150 to 1,200 stalls', !!c && c.key === 'park' && c.n >= 150 && c.n <= 1200); }
 { const w = sampleWorld(); const lot = w.zones.find(z => z.type === 'parking'); lot.w = 60; lot.h = 60; const sim = day(w); const A = advise(sim); show('the sample with a 60 m car park', A);
   const c = A.find(a => a.kind === 'park'); const st = sim.history[sim.history.length - 1].stats; console.log('   parties turned away from the lot:', st.lotFull);
-  check('with a car park that turned twenty parties away it says the lot is full, and names the lot', !!c && c.key === 'parkfull' && c.zone === lot.id && st.lotFull >= 20); }
+  check('with a car park that turned twenty parties away it says the lot is full, and names the lot', !!c && c.key === 'parkfull' && c.zone === lot.id && st.lotFull >= 20);
+  // (v0.94, review: once the lot is enlarged, yesterday's count does not bring the card back the next morning)
+  lot.w = 300; lot.h = 180; sim.relayout(); for (let i = 0; i < 4 * 60 * 6; i++) sim.step(0.25); const B = advise(sim);
+  check('enlarged overnight, the full-car-park card is gone at six the next morning', !B.some(a => a.key === 'parkfull')); }
 console.log(bad ? bad + ' CHECK(S) FAILED' : 'all checks passed');
 if (bad) process.exit(1);
 `;
