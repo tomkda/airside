@@ -78,6 +78,14 @@ const show = (name, list) => console.log(name + ':', list.length ? list.map(a =>
   check('nine in ten landings are on the outer runway and nine in ten take-offs on the inner', (land[far.rw.id] || 0) >= 0.9 * seenL.size && (off[near.rw.id] || 0) >= 0.9 * seenT.size && seenL.size > 20 && seenT.size > 20);
   console.log('   the next day: turned away for the runway', sim.plan.rejectedRunway, '(was ' + turned0 + ') | cancelled', sim.stats.cancelled ?? 0, '| stand-offs', sim.stats.ground.standoffs, 'tows', sim.stats.ground.tows);
   check('and the next day fewer flights are turned away for the runway', sim.plan.rejectedRunway < turned0); }
+// 9 (v0.89). the pair is not worked segregated at the price of a long taxi: with the outer runway's west end-around gone,
+// landing aircraft would have to back-taxi its length, so they land on the inner runway
+{ const w = sampleWorld(); const sim = new Sim(w, 7); sim.relayout(); const x = secondRunway(w, sim.d, sim.d.runways[0], sim.d.aprons);
+  w.runways.push({ id: w.nextId++, a: x.a, b: x.b }); for (const l of x.links) if (l.a.x > 3000 || l.b.x > 3000) w.ways.push({ id: w.nextId++, kind: 'taxi', a: l.a, b: l.b, cls: l.cls, lanes: 0 });
+  sim.relayout(); const far = sim.d.runways.reduce((m, r) => (r.rw.a.y < m.rw.a.y ? r : m)); const land = {}; const seen = new Set(); sim.startDay(); const d0 = sim.day;
+  while (sim.day === d0 && sim.t % 1440 < 1425) { sim.step(0.25); for (const f of sim.flights) if (f.rw && f.state === 'roll' && !seen.has(f.id)) { seen.add(f.id); land[f.rw.rw.id] = (land[f.rw.rw.id] || 0) + 1; } }
+  const g = sim.stats.ground; console.log('a pair whose outer runway has one way off: landings on the outer runway ' + (land[far.rw.id] || 0) + ' of ' + seen.size + ' | taxi ' + (g.taxi / Math.max(1, g.moves)).toFixed(1) + ' min a movement | stand-offs ' + g.standoffs);
+  check('where the outer runway is a long taxi from the stands, landings stay on the inner one', seen.size > 15 && (land[far.rw.id] || 0) <= seen.size * 0.2 && g.taxi / Math.max(1, g.moves) < 5); }
 console.log(bad ? bad + ' CHECK(S) FAILED' : 'all checks passed');
 if (bad) process.exit(1);
 `;

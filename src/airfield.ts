@@ -110,10 +110,11 @@ export function secondRunway(world: World, d: Derived, r: RunwayInfo, aprons: Ap
   if (world.runways.some(o => o.id !== r.rw.id && Math.abs(dot(norm(sub(o.b, o.a)), rd)) > 0.996)) return { why: 'it already has a parallel runway' };
   // which side the terminals are on (so the new runway goes the other way first)
   const ts = world.zones.filter(z => ZONES[z.type].terminal); const side = ts.reduce((t, z) => t + dot(sub({ x: z.x + z.w / 2, y: z.y + z.h / 2 }, r.rw.a), n), 0) > 0 ? -1 : 1;
-  const cls = Math.max(2, r.cls) >= 3 ? 3 : 2; let why = 'no room';
+  const cls = Math.max(2, r.cls) >= 3 ? 3 : 2; let why = 'no room', first = true;
   for (const sg of [side, -side]) {
     const a = add(r.rw.a, mul(n, sg * sep)), b = add(r.rw.b, mul(n, sg * sep));
-    const ok = canPlaceRunway(world, a, b); if (!ok.ok) { why = ok.reason ?? why; continue; }
+    const keep = (r2: string | undefined) => { if (first) { why = r2 ?? why; first = false; } };   // (v0.89: the reason given is the preferred side's)
+    const ok = canPlaceRunway(world, a, b); if (!ok.ok) { keep(ok.reason); continue; }
     // each end: round the end of this runway (an end-around taxiway, `END_AROUND` m beyond the threshold, so no aircraft
     // crosses the runway) to the far end of the taxiway that already leaves that end on the terminals' side; where there
     // is none, or it cannot be placed, straight to the runway's own end
@@ -122,13 +123,19 @@ export function secondRunway(world: World, d: Derived, r: RunwayInfo, aprons: Ap
       const t = world.ways.find(w => w.kind === 'taxi' && !w.c && [[w.a, w.b], [w.b, w.a]].some(([p, q]) => dist(p, old) < 16 && dot(sub(q, old), n) * -sg > 30));
       const C = t ? (dist(t.a, old) < 16 ? t.b : t.a) : null; const J = add(old, mul(o, END_AROUND));
       const round: WaySpec[] = C ? [{ a: nu, b: J, cls }, { a: J, b: C, cls }] : [];
-      if (round.length && round.every(l => canPlaceWay(world, 'taxi', l.a, l.b, aprons, undefined, cls).ok)) { links.push(...round); continue; }
+      // (v0.89: only where that taxiway leaves the end square or outward, so the way round keeps clear of the runway's
+      //  end and crosses no other taxiway)
+      const clearEnd = !!C && dot(sub(C, old), o) >= -1 && segDist(old, J, C) >= r.width / 2 + 60 && !world.ways.some(w => w.kind === 'taxi' && w !== t && !w.c && cross(J, C, w.a, w.b));
+      if (round.length && clearEnd && round.every(l => canPlaceWay(world, 'taxi', l.a, l.b, aprons, undefined, cls).ok)) { links.push(...round); continue; }
       const direct = canPlaceWay(world, 'taxi', nu, old, aprons, undefined, cls); if (!direct.ok) { bad = direct.reason ?? 'no room for its taxiways'; break; }
       links.push({ a: nu, b: old, cls });
     }
-    if (bad) { why = bad; continue; }
+    if (bad) { keep(bad); continue; }
     const len = links.reduce((t, l) => t + dist(l.a, l.b), 0);
     return { a, b, links, sep, cost: runwayCost(a, b) + len * TAXI_CLASSES[cls >= 3 ? 1 : 0].costPerM };
   }
   return { why };
 }
+
+/** Do two segments properly cross? */
+function cross(a: Pt, b: Pt, c: Pt, d: Pt): boolean { const o = (p: Pt, q: Pt, r: Pt) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x); return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0; }

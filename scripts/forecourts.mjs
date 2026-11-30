@@ -9,6 +9,7 @@ import { Sim } from './src/sim';
 import { derive } from './src/world';
 import { sampleWorld } from './src/sample';
 import { planTerminal } from './src/terminalplan';
+import { waySegs } from './src/ways';
 let failed = 0; const check = (name, ok) => { if (!ok) { failed++; console.log('   FAIL: ' + name); } };
 const R = (w, id) => w.ways.find(q => q.id === id);
 const bare = w => { w.rounds = []; w.zones = w.zones.filter(z => z.type !== 'parking'); };
@@ -111,7 +112,7 @@ const kerbSide = (name, edit, off) => { const w = sampleWorld(); edit(w); const 
   let n = 0, right = 0, len = 0; const sp = sim.spawnCar.bind(sim);
   sim.spawnCar = (party, pick, pts, eids, stage, curb, entry) => { if (stage === 'in' && curb && curb.zone.level === 0 && pts.length > 2) { const e = pts[pts.length - 1], p = pts[pts.length - 2]; const z = curb.zone; const c = { x: z.x + z.w / 2, y: z.y + z.h / 2 };
       // (which way along its road the car is going as it reaches the kerb, and whether the building is then on its right)
-      const rd = w.ways.find(q => q.id === z.auto.road) ?? sim.d.autoRoads.find(q => q.id === z.auto.road); const ax = { x: rd.b.x - rd.a.x, y: rd.b.y - rd.a.y }; const sg = (e.x - p.x) * ax.x + (e.y - p.y) * ax.y >= 0 ? 1 : -1;
+      const rd = w.ways.find(q => q.id === z.auto.road) ?? sim.d.autoRoads.find(q => q.id === z.auto.road); const sg0 = waySegs(rd).reduce((m, q) => (Math.hypot((q[0].x + q[1].x) / 2 - c.x, (q[0].y + q[1].y) / 2 - c.y) < Math.hypot((m[0].x + m[1].x) / 2 - c.x, (m[0].y + m[1].y) / 2 - c.y) ? q : m)); const ax = { x: sg0[1].x - sg0[0].x, y: sg0[1].y - sg0[0].y }; const sg = (e.x - p.x) * ax.x + (e.y - p.y) * ax.y >= 0 ? 1 : -1;
       const dx = ax.x * sg, dy = ax.y * sg; n++; if (-dy * (c.x - e.x) + dx * (c.y - e.y) > 0) right++; for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); }
     return sp(party, pick, pts, eids, stage, curb, entry); };
   let st = 0, ms = 0; sim.onDayEnd = r => { st += r.stats.stranded; ms += r.stats.missed; }; sim.startDay(); while (sim.day < 1) sim.step(0.25);
@@ -119,6 +120,15 @@ const kerbSide = (name, edit, off) => { const w = sampleWorld(); edit(w); const 
 for (const i of [0, 4, 2, 9]) { const [name, edit] = layouts[i]; const b = kerbSide(name, edit, true), a = kerbSide(name, edit, false);
   console.log('   ' + name + ': cars reaching the ground kerb with it on their right', a.right, 'of', a.n, '(it was', b.right, 'of', b.n + ') | mean drive', a.km.toFixed(2), 'km (was', b.km.toFixed(2) + ') | missed', a.ms, 'stranded', a.st);
   check(name + ': nineteen in twenty cars for the ground kerb arrive with it on their right, and nobody is stranded', a.n > 300 && a.right >= a.n * 0.95 && a.st === 0); }
+// v0.89 (from a second review): a one-way frontage road is driven its own way, by the short route; and beside a road that
+// curves towards the hall the side is read from the road by the kerb, not from the line between its ends
+{ const oneWay = w => { through(w, 2900); R(w, 15).oneway = true; }; const b = kerbSide('one-way', oneWay, true), a = kerbSide('one-way', oneWay, false);
+  console.log('   a one-way road drawn through along the face: mean drive ' + a.km.toFixed(2) + ' km (' + b.km.toFixed(2) + ' by the short way) | kerb on the right ' + a.right + ' of ' + a.n + ' | stranded ' + a.st);
+  check('on a one-way frontage road cars take the short way, as before', Math.abs(a.km - b.km) < 0.01 && a.st === 0 && a.n > 300);
+  const bowl = w => { bare(w); R(w, 15).a = { x: 1550, y: 2700 }; R(w, 15).b = { x: 4550, y: 2700 }; R(w, 15).c = { x: 3050, y: 3100 }; R(w, 14).a = { x: 1550, y: 5700 }; R(w, 14).b = { x: 1550, y: 2700 }; R(w, 16).a = { x: 4550, y: 2700 }; R(w, 16).b = { x: 4550, y: 5700 }; };
+  const c = kerbSide('bowl', bowl, false), c0 = kerbSide('bowl', bowl, true);
+  console.log('   a road that curves in towards the hall from ends behind it: kerb on the right ' + c.right + ' of ' + c.n + ' (it was ' + c0.right + ' of ' + c0.n + ') | mean drive ' + c.km.toFixed(2) + ' km (' + c0.km.toFixed(2) + ' by the short way) | stranded ' + c.st);
+  check('beside a road that curves in towards the hall, no car is sent round to arrive on the wrong side', c.n > 300 && c.right >= c0.right && c.st === 0 && (c.right >= c.n * 0.95 || Math.abs(c.km - c0.km) < 0.01)); }
 // v0.81: a terminal facing each way (its airside to the north, east, south, west), on bare ground: a road drawn through
 // along the hall's landside face, and one running past 110 m off it
 for (const air of ['n', 'e', 's', 'w']) for (const off of [27, 110]) {
