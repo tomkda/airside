@@ -1,7 +1,7 @@
 // v0.59: the advisor. It reads the day (the schedule's turned-away flights, the airfield's holds, each module's level
 // of service) and says what is holding the airport back, worst first, each with the one upgrade that would lift it.
 // Pure: it reads the sim and decides nothing about cost or room; ui.ts works those out and lays the upgrade.
-import { TUNE, ZONES, LOS, BANK, BAGS, CLASSES, WEATHER, PARK } from './config';
+import { TUNE, ZONES, LOS, BANK, BAGS, CLASSES, WEATHER, PARK, SITE } from './config';
 import { runwayExits, rapidExit, exitFactor, secondRunway } from './airfield';
 import type { Sim } from './sim';
 import type { Zone } from './world';
@@ -81,6 +81,10 @@ export function advise(sim: Sim): Advice[] {
     out.push({ key: 'depbags' + z.id, kind: 'info', zone: z.id, weight: 30 + Math.min(50, B.late / 5), title: 'Bags missing their flights',
       why: `${B.late} of ${B.checked} checked bags missed their flights. A bag needs ${need} minutes from the desk to the hold (${BAGS.sys} in the bag room under Check-in, ${Math.ceil(B.farMin)} by tug to the furthest stand, ${BAGS.load} to load, and the hold closes ${BAGS.close} before departure)${L && (L.wait ?? 0) > 15 ? `, and the check-in queue was ${Math.round(L.wait ?? 0)} minutes long: staff more desks, so that bags are checked sooner` : B.farMin > 5 ? ': the stands are a long ride from the hall' : ': passengers reached the desks too late'}.` }); }
 
+    // v0.95: flights lost to crosswind, said as such
+    { const sw = (sim.stats.windLost ?? 0) > 0 ? sim.stats : sim.history[sim.history.length - 1]?.stats; const n = sw?.windLost ?? 0;
+      if (n > 0) out.push({ key: 'wind', kind: 'info', weight: 40 + Math.min(40, n * 10), title: 'Flights lost to crosswind',
+        why: `${plural(n, 'flight was', 'flights were')} cancelled because the wind blew across ${d.runways.length > 1 ? 'every runway' : 'the runway'} at more than ${TUNE.crosswindLimit} knots for over an hour, and their passengers missed. The ${d.runways.length > 1 ? 'runways cover' : 'runway covers'} ${Math.round(d.coverage * 100)}% of the winds here (the prevailing wind is from ${SITE.windFrom}°). A runway on another heading covers the rest: the Runway tool shows the coverage as you draw.` }); }
     if (p.bankTooFar > 0) { const T = d.terminals.filter(q => q.active).map(q => ({ q, m: sim.terminalMct(q) })).sort((x, y) => y.m.min - x.m.min)[0];
       out.push({ key: 'mct', kind: 'info', weight: 50 + Math.min(40, p.bankTooFar / 10), title: 'Gates too far apart to connect',
         why: `${p.bankTooFar} connection${p.bankTooFar === 1 ? ' was' : 's were'} not sold today: the walk between the two gates would not fit between the flights.${T ? ` ${T.q.name} needs ${Math.round(T.m.min)} minutes for a change between its furthest gates (${Math.round(T.m.walk)} of them walking); a bank leaves ${BANK.window + BANK.connect} at most.` : ''} Keep a bank's gates together, shorten the way between them (a concourse over 300 m gets moving walkways, a satellite its people mover), or build stands nearer the middle.` }); }

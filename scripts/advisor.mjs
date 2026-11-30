@@ -96,6 +96,14 @@ const show = (name, list) => console.log(name + ':', list.length ? list.map(a =>
   // (v0.94, review: once the lot is enlarged, yesterday's count does not bring the card back the next morning)
   lot.w = 300; lot.h = 180; sim.relayout(); for (let i = 0; i < 4 * 60 * 6; i++) sim.step(0.25); const B = advise(sim);
   check('enlarged overnight, the full-car-park card is gone at six the next morning', !B.some(a => a.key === 'parkfull')); }
+// v0.95: a north wind of 35 knots across the sample's east-west runway from eight till eleven: the flights it costs are named as lost to crosswind
+{ const sim = new Sim(sampleWorld(), 7); sim.relayout(); sim.startDay(); const d0 = sim.day;
+  const blow = sim.updateWind.bind(sim); sim.updateWind = () => { blow(); const h = (sim.t % 1440) / 60; if (h >= 8 && h < 11) sim.wind = { from: 0, kt: 35 }; };
+  while (sim.day === d0) sim.step(0.25);
+  const st = sim.history[sim.history.length - 1].stats; const A = advise(sim); show('three hours of wind across the runway', A); const c = A.find(a => a.key === 'wind');
+  console.log('   cancelled', st.cancelled, '| lost to crosswind', st.windLost ?? 0);
+  check('flights cancelled while the wind was across the runway are counted and the advisor says so', (st.windLost ?? 0) >= 1 && !!c && c.kind === 'info');
+  const calm = advise(day(sampleWorld())); check('on an ordinary day there is no such card', !calm.some(a => a.key === 'wind')); }
 console.log(bad ? bad + ' CHECK(S) FAILED' : 'all checks passed');
 if (bad) process.exit(1);
 `;
