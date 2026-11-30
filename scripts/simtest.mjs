@@ -9,6 +9,7 @@ import * as LOSM from './src/los';
 import * as CFG from './src/config';
 import { Sim } from './src/sim';
 import { sampleWorld } from './src/sample';
+import { advise } from './src/advisor';
 const sim = new Sim(sampleWorld(), 7);
 console.log('issues:', sim.d.issues.map(i => i.level + ': ' + i.text));
 console.log('terminals:', sim.d.terminals.map(t => t.name + ' ' + (t.active ? 'OPEN' : 'CLOSED ' + t.problems.join('; ')) + ' gates ' + t.gates + ' shops ' + t.shops));
@@ -50,6 +51,13 @@ console.log('log:', sim.log.slice(0, 6));
     const hall = w2.zones.find(z => z.type === 'checkin'); const S2 = losFrom(s2, s2z, s2.losLast.get(s2z.id)), H = losFrom(s2, hall, s2.losLast.get(hall.id)); const room = s2.queueRoom(s2.procs.get(s2z.id));
     console.log('a 16 m security checkpoint: ' + S2.peakQ + ' in its queue at the peak, ' + room + ' fit in line inside, ' + (S2.spill ?? 0) + ' stood ' + (S2.into === hall.id ? 'in the check-in hall' : 'elsewhere') + ' | the hall: ' + (H.guests ?? 0) + ' of the security queue on its floor, ' + H.space.toFixed(1) + ' m2 each with them, ' + (H.own ? (isFinite(H.own.space) ? H.own.space.toFixed(1) : 'inf') : '-') + ' without (' + LOS.names[H.band] + ', ' + (H.own ? LOS.names[H.own.band] : '-') + ' on its own)');
     check('the queue that does not fit in a small security checkpoint stands in the check-in hall, and is counted on the hall floor', S2.spill > 0 && Math.abs(S2.peakQ - S2.spill - room) <= 10 && S2.into === hall.id && H.guests > 0 && H.from === s2z.id && !!H.own && H.space < H.own.space && H.band >= H.own.band); }
+  // v0.86: departing bags. On the sample every checked bag makes its flight; with eight desks passengers reach the desk too late and bags are left behind
+  { const B = CFG.BAGS; const one = (desks) => { const w3 = sampleWorld(); const hall = w3.zones.find(z => z.type === 'checkin'); if (desks) hall.units = desks; const s3 = new Sim(w3, 7); s3.relayout(); let rep = null; s3.onDayEnd = r => { rep = r; }; s3.startDay(); const dd = s3.day; while (s3.day === dd) s3.step(0.25); return { s3, hall, st: rep.stats, bag: s3.bagLast.get(hall.id), profit: rep.profit }; };
+    const a = one(0), b = one(8); const pa = a.s3.procs.get(a.hall.id); const gs = a.s3.d.gates; const rides = gs.map(g => a.s3.bagRide(pa, { gate: g }));
+    console.log('departing bags: the sample checks ' + a.st.bagsDep + ' and ' + a.st.bagsLate + ' miss | its bag room sorts ' + a.s3.bagRate(pa) + ' an hour, busiest hour ' + Math.max(...a.bag.in) + ' | tug ride ' + Math.min(...rides).toFixed(1) + ' to ' + Math.max(...rides).toFixed(1) + ' min | with 8 desks: ' + b.st.bagsLate + ' of ' + b.st.bagsDep + ' miss, costing $' + b.st.cost.bags + ' (' + b.st.missed + ' passengers missed too)');
+    check('on the sample every checked bag makes its flight, and about six in ten departing passengers checked one', a.st.bagsDep > 1000 && a.st.bagsLate === 0 && a.st.cost.bags === 0 && a.st.bagsDep > a.st.paxDep * 0.5 && a.st.bagsDep < a.st.paxDep * 0.75);
+    check('the bag room is sized with the desks and a stand further from the hall is a longer ride', a.s3.bagRate(pa) === pa.maxServers * B.perDesk && Math.max(...rides) > Math.min(...rides) + 0.5 && Math.abs(a.bag.farMin - Math.max(...rides.filter((_, i) => true))) < 2);
+    check('with eight desks bags checked too late miss their flights, each is charged for, and the advisor says why', b.st.bagsLate > 30 && b.st.cost.bags === b.st.bagsLate * B.claim && b.bag.late === b.st.bagsLate && advise(b.s3).some(q => q.key === 'depbags' + b.hall.id && /missed their flights/.test(q.why)) && !advise(a.s3).some(q => q.key.startsWith('depbags'))); }
   delete sec.staff; sim.relayout(); check('with the dial off it takes its share again', sim.procs.get(sec.id).servers === open0);
   // turned down while people are being served: they go back to the head of the line, nobody is left at a closed lane
   { const d1 = sim.day; while (sim.day === d1 && !(sim.procs.get(sec.id).busy.filter(Boolean).length >= 3)) sim.step(0.25);

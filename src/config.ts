@@ -506,6 +506,15 @@ export const GROUND = { gap: 40, reach: 32, standoff: 2.5, gateHold: 6, oppCost:
 /** v0.70: `mct`: the minimum connecting time less the walk: off the aircraft, and at the next gate before its doors
  *  close (airlines publish 30–45 min for a domestic change at a hub, walk included; here 28 min and the walk between
  *  the two gates on top; game tuning within that range). */
+/** v0.86: departing bags. A checked bag is sorted in the bag room under its check-in hall, which takes `perDesk` bags an
+ *  hour for each desk fitted (a desk checks in 40 to 60 passengers an hour, about six in ten of them with a bag: the room
+ *  is sized with its desks); it is `sys` minutes in the system (screening and sorting: IATA's ADRM plans for an in-system
+ *  time of the order of ten minutes), rides a tug to its stand at `tug` m/min (about 15 km/h on the apron, over `detour`
+ *  times the straight distance) and takes `load` minutes to load. The hold closes `close` minutes before departure. A bag
+ *  that misses its flight costs `claim` to send on (SITA's Baggage IT Insights puts the industry's cost of a mishandled
+ *  bag at about US$100). These are from memory of those sources, not checked against them. `depth` is the bag room's
+ *  floor below ground, as the section draws it. */
+export const BAGS = { perDesk: 30, sys: 9, tug: 250, detour: 1.3, load: 4, close: 6, claim: 100, depth: 5 };
 export const BANK = { n: 8, window: 50, connect: 40, stagger: 2, share: 0.35, maxIn: 0.6, days: 14, bonus: 3_000_000, mct: 28,
   slots: [{ name: 'Morning', hour: 7 }, { name: 'Midday', hour: 12.5 }, { name: 'Evening', hour: 17.5 }] };
 export interface Bank { id: number; airline: string; hour: number; n: number; until: number }

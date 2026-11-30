@@ -25,7 +25,7 @@ import { runwayExits, rapidExit, exitFactor } from './airfield';
 import { FORE, FACE_ID, FORECOURTS, RAMP_ID, EAR_ID, HEAD_ID } from './frontage';
 import type { RampGeo } from './world';
 import { sectionOf, sectionAlong, Section } from './section';
-import { EXITS } from './config';
+import { EXITS, BAGS } from './config';
 import { carryStands, inZone, zonesOverlap, zoneBox, centreOf, shaped, polyArea, zonePts, Grip, Geom, GripLimits, geomOf, setGeom, gripsOf, regrip, arcOf, heart, endWidths, frameOf } from './shapes';
 import { parallelTaxi, canTurn, derive, Derived, gripsFor, canPlaceTurned, TURNABLE, BENDS, PlaceCheck } from './world';
 import { holdScenery } from './scenery';
@@ -2402,6 +2402,7 @@ export class UI {
           <span class="muted">of ${u.max} that fit</span></dd>` : ''}
         ${stats}
         ${this.losHTML(z)}
+        ${this.bagRoomHTML(z)}
         ${this.forecourtHTML(z)}
       </dl>
       ${clsSeg}
@@ -2694,6 +2695,16 @@ export class UI {
       <span class="muted small">${per.toFixed(1)} min held per movement · taxi ${(g.taxi / g.moves).toFixed(1)} min · ${g.standoffs} stand-off${g.standoffs === 1 ? '' : 's'} ${g.tows ? ` · ${g.tows} towed clear after a long hold` : ''} · ${g.gate.toFixed(0)} min held on stand${worst && (worst[1].min > 1 || worst[1].so) ? ` · worst: taxiway ${esc(s.d.taxiLetter.get(worst[0]) ?? '')} (${worst[1].min.toFixed(0)} min)` : ''}</span></li></ul>`;
   }
   /** v0.57: a module's level of service: the day's band, the two counts behind it, and what would lift it. */
+  /** v0.86: the bag room under a check-in hall: what a departing bag needs, and how the day went. */
+  bagRoomHTML(z: Zone) {
+    if (z.type !== 'checkin') return ''; const s = this.sim; const p = s.procs.get(z.id); if (!p) return '';
+    const a = s.bagDay.get(z.id), b = s.bagLast.get(z.id); const B = b ?? a; const far = Math.max(a?.farMin ?? 0, b?.farMin ?? 0);
+    const gates = s.d.gates.filter(g => s.d.termOf.get(g.zone.id) === s.d.termOf.get(z.id)); const ride = far || gates.reduce((m, g) => Math.max(m, (dist({ x: z.x + z.w / 2, y: z.y + z.h / 2 }, g.door) * BAGS.detour) / BAGS.tug), 0);
+    const need = Math.ceil(BAGS.sys + ride + BAGS.load + BAGS.close);
+    return `<dt>Bag room</dt><dd>below the hall · sorts ${n0(s.bagRate(p))} bags an hour <span class="muted small">· ${BAGS.perDesk} for each desk fitted</span></dd>
+      <dt>Bag cut-off</dt><dd>${need} min before departure <span class="muted small">· ${BAGS.sys} in the room, ${Math.ceil(ride)} by tug to the furthest stand, ${BAGS.load} to load, hold closes ${BAGS.close} before</span></dd>
+      ${B ? `<dt>Bags</dt><dd class="${B.late ? 'bad' : ''}">${B.late} of ${n0(B.checked)} missed their flights <span class="muted small">· ${b ? 'last day' : 'today so far'} · busiest hour ${Math.max(...B.in)}${B.late ? ` · each costs ${money(BAGS.claim)} to send on` : ''}</span></dd>` : ''}`;
+  }
   /** A module's name as the panels give it. */
   zoneName(id: number): string { const q = this.sim.d.zones.find(o => o.id === id); return q ? ZONES[q.type].label : 'another module'; }
   losHTML(z: Zone) {
@@ -2877,7 +2888,7 @@ export class UI {
       const pct = clamp(avg / (tol * 2), 0, 1) * 100, mx = clamp(w.max / (tol * 2), 0, 1) * 100;
       return `<div class="wait"><span>${label}</span><div class="track"><i style="left:50%" class="tol"></i><b style="width:${pct}%" class="${avg > tol ? 'over' : ''}"></b><em style="left:${mx}%"></em></div><span class="num">${avg.toFixed(1)} · ${w.max.toFixed(0)} max</span></div>`;
     };
-    const rev = st.rev; const revT = revTotal(rev); const cost = st.cost.staff + st.cost.upkeep;
+    const rev = st.rev; const revT = revTotal(rev); const cost = st.cost.staff + st.cost.upkeep + (st.cost.bags ?? 0);
     return `
       ${this.goalsHTML()}
       <h2>${r.label}</h2>
@@ -2895,7 +2906,7 @@ export class UI {
       <dl class="kv money">
         <dt>Slot fees</dt><dd>${money(rev.slots)}</dd><dt>Passenger charges</dt><dd>${money(rev.pax)}</dd>
         <dt>Shops</dt><dd>${money(rev.shops)}</dd><dt>Restaurants</dt><dd>${money(rev.food)}</dd><dt>Lounges</dt><dd>${money(rev.lounges)}</dd>${rev.hotel ? `<dt>Hotel</dt><dd>${money(rev.hotel)}</dd>` : ''}${rev.rental ? `<dt>Rental cars</dt><dd>${money(rev.rental)}</dd>` : ''}${rev.rideshare ? `<dt>Rideshare fees</dt><dd>${money(rev.rideshare)}</dd>` : ''}${rev.dutyfree ? `<dt>Duty free</dt><dd>${money(rev.dutyfree)}</dd>` : ""}${rev.rent ? `<dt>Rent guarantees</dt><dd>${money(rev.rent)}</dd>` : ""}<dt>Parking</dt><dd>${money(rev.parking)}</dd><dt>Curb access</dt><dd>${money(rev.curb)}</dd>
-        <dt>Staff</dt><dd>−${money(st.cost.staff)}</dd><dt>Upkeep</dt><dd>−${money(st.cost.upkeep)}</dd>
+        <dt>Staff</dt><dd>−${money(st.cost.staff)}</dd><dt>Upkeep</dt><dd>−${money(st.cost.upkeep)}</dd>${st.cost.bags ? `<dt>Bags sent on (${st.bagsLate})</dt><dd>−${money(st.cost.bags)}</dd>` : ''}
         <dt><b>Profit</b></dt><dd><b class="${r.profit < 0 ? 'bad' : ''}">${money(revT - cost)}</b></dd>
       </dl>
       <h3>Satisfaction and profit over time</h3>
@@ -3100,6 +3111,10 @@ function sectionSVG(sec: Section, W: number, H: number): string {
     rect(x0, base, x1, base + 4, q.kind === 'runway' ? '#2a2f3a' : q.kind === 'taxi' ? '#8a857a' : q.kind === 'walk' ? '#cfc8b8' : '#6b665d', 'none', 0);
     if (NAME[q.kind] && x1 - x0 > 9) text((x0 + x1) / 2, base + 15, NAME[q.kind], 7.5, 'middle', 'rgba(40,36,30,0.75)', 600);
     if (q.kind === 'road') for (const o of [-q.w / 4, q.w / 4]) rect(X(q.s + o - 0.9), Y(1.5), X(q.s + o + 0.9), base, '#8d5a46', 'none', 0); }
+  // v0.86: the bag room, below ground under each check-in hall, with its sorter and a tug road out to the apron
+  for (const q of sec.slabs) if (q.type === 'checkin') { const x0 = X(q.s0), x1 = X(q.s1), yb = Y(-BAGS.depth);
+    rect(x0, base, x1, yb, '#c4bcaa'); for (let s = q.s0 + 6; s < q.s1 - 4; s += 9) rect(X(s), Y(-BAGS.depth + 1.5), X(s + 5), Y(-BAGS.depth + 0.6), '#5d574c', 'none', 0);
+    if (x1 - x0 > 40) text((x0 + x1) / 2, (base + yb) / 2 + 3, 'BAG ROOM', 7.5); }
   // modules, ground level first
   const FILL: Partial<Record<ZoneType, string>> = { checkin: '#ddd5c4', claim: '#d2cab9', security: '#cdc5b3', passport: '#cdc5b3', concourse: '#e6dfcf', hotel: '#d8d0bf', rental: '#d8d0bf', bus: '#d8d0bf', train: '#d8d0bf' };
   const tall = sec.slabs.filter(q => q.type !== 'curb' && q.type !== 'parking' && q.type !== 'rideshare');
