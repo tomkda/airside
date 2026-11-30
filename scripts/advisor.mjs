@@ -6,6 +6,7 @@ import { derive } from './src/world';
 import { sampleWorld } from './src/sample';
 import { Sim } from './src/sim';
 import { advise } from './src/advisor';
+import { rapidExit, secondRunway } from './src/airfield';
 let bad = 0;
 const check = (what, ok) => { if (!ok) { bad++; console.log('   FAIL: ' + what); } };
 const day = (w, prep) => { const sim = new Sim(w, 7); sim.relayout(); if (prep) prep(sim); sim.startDay(); const d0 = sim.day; while (sim.day === d0) sim.step(0.25); return sim; };
@@ -57,7 +58,21 @@ const show = (name, list) => console.log(name + ':', list.length ? list.map(a =>
   const A = advise(sim); show('no exit in the stretch, two banks in one hour and fog (day ' + k + ')', A);
   console.log('   turned away for the runway', sim.plan.rejectedRunway, '| gates', sim.plan.rejectedGates);
   const ex = A.find(a => a.kind === 'exit');
-  check('flights turned away for the runway bring the advice to add a rapid exit, not a second runway', sim.plan.rejectedRunway > 0 && !!ex && ex.runway === sim.d.runways[0].rw.id && !A.some(a => a.key === 'runway')); }
+  check('flights turned away for the runway bring the advice to add a rapid exit, not a second runway', sim.plan.rejectedRunway > 0 && !!ex && ex.runway === sim.d.runways[0].rw.id && !A.some(a => a.key === 'runway' || a.kind === 'runway2'));
+  // 8 (v0.87). with every exit that counts laid, the advice is a second runway, and it can be laid in one step
+  let laid = 0; for (;;) { const x = rapidExit(w, sim.d, sim.d.runways[0], sim.d.aprons); if ('why' in x || laid > 6) break; w.ways.push({ id: w.nextId++, kind: 'taxi', a: x.way.a, b: x.way.b, cls: x.way.cls, lanes: 0 }); sim.relayout(); laid++; }
+  const A2 = advise(sim); const r2 = A2.find(a => a.kind === 'runway2'); show('the same with ' + laid + ' exits laid', A2);
+  check('with every exit laid the advice is a second runway that can be laid in one step', laid >= 1 && !!r2 && r2.runway === sim.d.runways[0].rw.id && !A2.some(a => a.kind === 'exit'));
+  const cap0 = sim.capacityPerHour(sim.d.runways), turned0 = sim.plan.rejectedRunway; const x = secondRunway(w, sim.d, sim.d.runways[0], sim.d.aprons);
+  if (!('why' in x)) { w.runways.push({ id: w.nextId++, a: x.a, b: x.b }); for (const l of x.links) w.ways.push({ id: w.nextId++, kind: 'taxi', a: l.a, b: l.b, cls: l.cls, lanes: 0 }); sim.relayout(); }
+  const cap1 = sim.capacityPerHour(sim.d.runways); const again = secondRunway(w, sim.d, sim.d.runways[0], sim.d.aprons);
+  console.log('   a second runway:', 'why' in x ? x.why : 'laid ' + x.sep + ' m off with ' + x.links.length + ' links, $' + Math.round(x.cost / 1e6) + 'M | the airfield takes ' + cap1 + ' an hour (was ' + cap0 + ') | a second ask: ' + ('why' in again ? again.why : 'laid again'));
+  check('it is laid parallel 760 m off on the side away from the terminal, with taxiways from each end, and a second ask is refused', !('why' in x) && x.sep === 760 && x.a.y < 2300 && x.links.length === 4 && sim.d.runways.length === 2 && 'why' in again);
+  check('its taxiways go round the ends of the first runway, 110 m beyond each threshold, so no taxi route crosses a runway', !('why' in x) && x.links.filter(l => Math.abs(l.b.y - 2300) < 1 && (l.b.x < 1900 - 100 || l.b.x > 4500 + 100)).length === 2 && sim.d.hotspots.length === 0);
+  check('the airfield then takes at least half as much again an hour, and both runways reach the gates', cap1 >= cap0 * 1.5 && sim.d.runways.every(r => r.cls >= 0) && !advise(sim).some(a => a.kind === 'runway2'));
+  { const d0 = sim.day; while (sim.day === d0) sim.step(0.25); const d1 = sim.day; while (sim.day === d1 && sim.t % 1440 < 1425) sim.step(0.25); }
+  console.log('   the next day: turned away for the runway', sim.plan.rejectedRunway, '(was ' + turned0 + ') | cancelled', sim.stats.cancelled ?? 0, '| stand-offs', sim.stats.ground.standoffs, 'tows', sim.stats.ground.tows);
+  check('and the next day fewer flights are turned away for the runway', sim.plan.rejectedRunway < turned0); }
 console.log(bad ? bad + ' CHECK(S) FAILED' : 'all checks passed');
 if (bad) process.exit(1);
 `;

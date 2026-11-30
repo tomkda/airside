@@ -21,7 +21,7 @@ const cutShape = (k: Cut) => ({ ...polyBox(k.pts), poly: k.pts });
 import { AREA, CURVE_MIN } from './config';
 import { Los, losKind, losDay, losNow, losFix } from './los';
 import { Advice, advise } from './advisor';
-import { runwayExits, rapidExit, exitFactor } from './airfield';
+import { runwayExits, rapidExit, secondRunway, exitFactor } from './airfield';
 import { FORE, FACE_ID, FORECOURTS, RAMP_ID, EAR_ID, HEAD_ID } from './frontage';
 import type { RampGeo } from './world';
 import { sectionOf, sectionAlong, Section } from './section';
@@ -2214,6 +2214,7 @@ export class UI {
           <dt>Movements an hour</dt><dd>${Math.floor(per * X.factor)}${more && !('why' in more) ? ` · ${Math.floor(per * exitFactor(X.n + 1, X.full))} with one more` : X.n >= X.full ? ' · the most one runway takes' : ''}</dd>
         </dl>
         ${more ? ('why' in more ? `<p class="muted small">No exit can be added in one step: ${esc(more.why)}.</p>` : `<button class="btn" data-act="rwExit">Add ${more.rapid ? 'a rapid exit' : 'an exit'} · ${money(more.cost)}</button>`) : ''}
+        ${(() => { const x2 = secondRunway(this.world, s.d, r, s.d.aprons); return x2 && !('why' in x2) ? `<button class="btn" data-act="rw2">Add a parallel runway ${x2.sep} m away · ${money(x2.cost)}</button>` : ''; })()}
         <p class="muted small">An aircraft that finds an exit where it has slowed clears the runway for the next; one that rolls on to the end holds it. Exits count when they are in the stretch and ${EXITS.apart} m apart (FAA AC 150/5060-5).</p>`;
       return `
         <h2><span class="des">${r.labels[0]}<i>/</i>${r.labels[1]}</span> Runway</h2>
@@ -2542,6 +2543,11 @@ export class UI {
       const par = parallelTaxi(this.world, w, s.d.aprons); if ('why' in par) return par.has ? null : { why: par.why.toLowerCase() };
       return { label: 'Lay it', cost: par.len * TAXI_CLASSES[w.cls >= 3 ? 1 : 0].costPerM, run: () => this.layParallel(w) };
     }
+    if (a.kind === 'runway2') {
+      const r = s.d.runways.find(q => q.rw.id === a.runway); if (!r) return null;
+      const x = secondRunway(this.world, s.d, r, s.d.aprons); if ('why' in x) return { why: x.why };
+      return { label: 'Lay it', cost: x.cost, run: () => this.layRunway2(r.rw.id) };
+    }
     if (a.kind === 'exit') {
       const r = s.d.runways.find(q => q.rw.id === a.runway); if (!r) return null;
       const x = rapidExit(this.world, s.d, r, s.d.aprons); if ('why' in x) return { why: x.why };
@@ -2648,6 +2654,16 @@ export class UI {
     this.world.ways.push({ id: this.world.nextId++, kind: 'taxi', a: x.way.a, b: x.way.b, cls: x.way.cls, lanes: 0 });
     this.changed(); const r1 = s.d.runways.find(q => q.rw.id === id) ?? r; const X = runwayExits(s.d, r1);
     this.toast(`${x.rapid ? 'Rapid exit' : 'Exit'} laid ${Math.round(x.s).toLocaleString()} m from the threshold: the runway now takes ${Math.floor(60 / TUNE.separationMin * X.factor)} movements an hour`);
+  }
+  /** v0.87: a second runway beside this one, with a taxiway from each end to it. */
+  layRunway2(id: number) {
+    const s = this.sim; const r = s.d.runways.find(q => q.rw.id === id); if (!r) return;
+    const x = secondRunway(this.world, s.d, r, s.d.aprons); if ('why' in x) { this.toast(`No second runway laid: ${x.why}`, 'warn'); return; }
+    if (!s.canAfford(x.cost)) { this.toast(`That costs ${money(x.cost)}`, 'bad'); return; }
+    s.spend(x.cost); const before = s.capacityPerHour(s.d.runways);
+    this.world.runways.push({ id: this.world.nextId++, a: x.a, b: x.b });
+    for (const l of x.links) this.world.ways.push({ id: this.world.nextId++, kind: 'taxi', a: l.a, b: l.b, cls: l.cls, lanes: 0 });
+    this.changed(); this.toast(`Second runway laid ${x.sep} m away: the airfield now takes ${s.capacityPerHour(s.d.runways)} movements an hour (it took ${before})`);
   }
   layParallel(w: Way) {
     const par = parallelTaxi(this.world, w, this.sim.d.aprons); if ('why' in par) { this.toast(`No room for a parallel taxiway: ${par.why}`, 'warn'); return; }
@@ -3030,6 +3046,8 @@ export class UI {
       if (c > cur && !pay((c - cur) * floorArea(z) * 350)) return;
       z.cls = c; z.units = undefined; this.changed();
       { const n = s.d.units.get(z.id)?.count ?? 0, idle = this.idleStands(z).length; this.toast(`Concourse sized for ${CLASSES[c].example}: ${n} gate${n === 1 ? '' : 's'}${idle ? ` · ${idle} smaller stand${idle > 1 ? 's' : ''} no longer fit: build stands of the new size` : ''}`); }
+    } else if (a === 'rw2' && this.ren.selected?.kind === 'runway') {
+      const id = this.ren.selected.id; this.layRunway2(id); this.ren.selected = { kind: 'runway', id }; this.refresh(true);
     } else if (a === 'rwExit' && this.ren.selected?.kind === 'runway') {
       const id = this.ren.selected.id; this.layExit(id); this.ren.selected = { kind: 'runway', id }; this.refresh(true);
     } else if (a === 'taxiPar' && w && w.kind === 'taxi') {

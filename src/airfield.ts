@@ -1,7 +1,7 @@
 // v0.63: what a runway's exits do for it. Pure: read by the sim (capacity), the advisor and the UI.
-import { Cls, EXITS, TAXI_CLASSES } from './config';
+import { Cls, EXITS, TAXI_CLASSES, TUNE, ZONES } from './config';
 import { Pt, add, mul, sub, dot, norm, dist, segDist, rectSegDist } from './geom';
-import { Derived, RunwayInfo, World, WaySpec, Apron, canPlaceWay, landsFromA } from './world';
+import { Derived, RunwayInfo, World, WaySpec, Apron, canPlaceWay, canPlaceRunway, runwayCost, landsFromA } from './world';
 import { chordWays } from './ways';
 
 export interface ExitInfo {
@@ -94,6 +94,41 @@ export function rapidExit(world: World, d: Derived, r: RunwayInfo, aprons: Apron
     const ok = canPlaceWay(world, 'taxi', a, b, aprons, undefined, w.cls);
     if (!ok.ok) { why = ok.reason ?? why; continue; }
     return { way: { a, b, cls: w.cls }, s, rapid, cost: dist(a, b) * TAXI_CLASSES[w.cls >= 3 ? 1 : 0].costPerM };
+  }
+  return { why };
+}
+
+/** v0.87: how far beyond a runway's end an end-around taxiway passes (m): clear of the pavement and its end safety area
+ *  (ICAO Annex 14 asks for a runway end safety area of at least 90 m beyond the strip's end; from memory). */
+const END_AROUND = 110;
+/** v0.87: a second runway beside this one, in one step: parallel, as long, `TUNE.dependentSpacing` off (the least at
+ *  which the two work independently, so each brings its whole rate), on the side away from the terminals if it can be
+ *  placed there, else the other; and a taxiway from each of its ends to the same end of this runway, where this runway's
+ *  own links take aircraft on. Refused, with the reason, where neither side has room. */
+export function secondRunway(world: World, d: Derived, r: RunwayInfo, aprons: Apron[]): { a: Pt; b: Pt; links: WaySpec[]; cost: number; sep: number } | { why: string } {
+  const rd = norm(sub(r.rw.b, r.rw.a)); const n = { x: -rd.y, y: rd.x }; const sep = TUNE.dependentSpacing;
+  if (world.runways.some(o => o.id !== r.rw.id && Math.abs(dot(norm(sub(o.b, o.a)), rd)) > 0.996)) return { why: 'it already has a parallel runway' };
+  // which side the terminals are on (so the new runway goes the other way first)
+  const ts = world.zones.filter(z => ZONES[z.type].terminal); const side = ts.reduce((t, z) => t + dot(sub({ x: z.x + z.w / 2, y: z.y + z.h / 2 }, r.rw.a), n), 0) > 0 ? -1 : 1;
+  const cls = Math.max(2, r.cls) >= 3 ? 3 : 2; let why = 'no room';
+  for (const sg of [side, -side]) {
+    const a = add(r.rw.a, mul(n, sg * sep)), b = add(r.rw.b, mul(n, sg * sep));
+    const ok = canPlaceRunway(world, a, b); if (!ok.ok) { why = ok.reason ?? why; continue; }
+    // each end: round the end of this runway (an end-around taxiway, `END_AROUND` m beyond the threshold, so no aircraft
+    // crosses the runway) to the far end of the taxiway that already leaves that end on the terminals' side; where there
+    // is none, or it cannot be placed, straight to the runway's own end
+    const links: WaySpec[] = []; let bad: string | undefined;
+    for (const [nu, old, o] of [[a, r.rw.a, mul(rd, -1)], [b, r.rw.b, rd]] as [Pt, Pt, Pt][]) {
+      const t = world.ways.find(w => w.kind === 'taxi' && !w.c && [[w.a, w.b], [w.b, w.a]].some(([p, q]) => dist(p, old) < 16 && dot(sub(q, old), n) * -sg > 30));
+      const C = t ? (dist(t.a, old) < 16 ? t.b : t.a) : null; const J = add(old, mul(o, END_AROUND));
+      const round: WaySpec[] = C ? [{ a: nu, b: J, cls }, { a: J, b: C, cls }] : [];
+      if (round.length && round.every(l => canPlaceWay(world, 'taxi', l.a, l.b, aprons, undefined, cls).ok)) { links.push(...round); continue; }
+      const direct = canPlaceWay(world, 'taxi', nu, old, aprons, undefined, cls); if (!direct.ok) { bad = direct.reason ?? 'no room for its taxiways'; break; }
+      links.push({ a: nu, b: old, cls });
+    }
+    if (bad) { why = bad; continue; }
+    const len = links.reduce((t, l) => t + dist(l.a, l.b), 0);
+    return { a, b, links, sep, cost: runwayCost(a, b) + len * TAXI_CLASSES[cls >= 3 ? 1 : 0].costPerM };
   }
   return { why };
 }
