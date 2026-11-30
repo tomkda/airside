@@ -106,6 +106,19 @@ for (const gap of [150, 250]) { const w = sampleWorld(); through(w, 2900, 1500, 
   const d = derive(w); const near = d.heads.filter(h => Math.abs(h.x - 3470) < 52 && h.y > 2690 && h.y < 2940).length;
   console.log('a taxiway stub ending beside the run-on:', d.heads.length, 'turnaround(s),', near, 'within reach of the taxiway');
   check('no turnaround is laid on or beside a taxiway', near === 0); }
+// v0.85: cars for the ground kerb come in by the end that puts the kerb on their right, and leave by the other
+const kerbSide = (name, edit, off) => { const w = sampleWorld(); edit(w); const sim = new Sim(w, 7); sim.relayout(); if (off) sim.kerbEnds = () => null;
+  let n = 0, right = 0, len = 0; const sp = sim.spawnCar.bind(sim);
+  sim.spawnCar = (party, pick, pts, eids, stage, curb, entry) => { if (stage === 'in' && curb && curb.zone.level === 0 && pts.length > 2) { const e = pts[pts.length - 1], p = pts[pts.length - 2]; const z = curb.zone; const c = { x: z.x + z.w / 2, y: z.y + z.h / 2 };
+      // (which way along its road the car is going as it reaches the kerb, and whether the building is then on its right)
+      const rd = w.ways.find(q => q.id === z.auto.road) ?? sim.d.autoRoads.find(q => q.id === z.auto.road); const ax = { x: rd.b.x - rd.a.x, y: rd.b.y - rd.a.y }; const sg = (e.x - p.x) * ax.x + (e.y - p.y) * ax.y >= 0 ? 1 : -1;
+      const dx = ax.x * sg, dy = ax.y * sg; n++; if (-dy * (c.x - e.x) + dx * (c.y - e.y) > 0) right++; for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); }
+    return sp(party, pick, pts, eids, stage, curb, entry); };
+  let st = 0, ms = 0; sim.onDayEnd = r => { st += r.stats.stranded; ms += r.stats.missed; }; sim.startDay(); while (sim.day < 1) sim.step(0.25);
+  return { n, right, km: len / Math.max(1, n) / 1000, st, ms }; };
+for (const i of [0, 4, 2, 9]) { const [name, edit] = layouts[i]; const b = kerbSide(name, edit, true), a = kerbSide(name, edit, false);
+  console.log('   ' + name + ': cars reaching the ground kerb with it on their right', a.right, 'of', a.n, '(it was', b.right, 'of', b.n + ') | mean drive', a.km.toFixed(2), 'km (was', b.km.toFixed(2) + ') | missed', a.ms, 'stranded', a.st);
+  check(name + ': nineteen in twenty cars for the ground kerb arrive with it on their right, and nobody is stranded', a.n > 300 && a.right >= a.n * 0.95 && a.st === 0); }
 // v0.81: a terminal facing each way (its airside to the north, east, south, west), on bare ground: a road drawn through
 // along the hall's landside face, and one running past 110 m off it
 for (const air of ['n', 'e', 's', 'w']) for (const off of [27, 110]) {

@@ -2627,14 +2627,15 @@ export class UI {
       // (v0.84: a turnaround at the road's own dead end is not a road run on)
       const nx = hs.filter(h => h.link !== undefined).length, nt = hs.length - nx; const ends = (k: number) => (k === 2 ? 'each end' : 'one end');
       const ran = (nx ? ` The road stopped too soon for a ramp, so the hall ran it on to a turnaround at ${ends(nx)}.` : '') + (nt ? ` The road ends dead at ${ends(nt)}, so the hall laid a turnaround there.` : '')
-        + (hs.length ? ' Cars for the deck go round the turnaround by the way up, climb the ramp, and leave by the ramp and turnaround at the other end.' : '');
+        + (hs.length ? ' Cars for the deck go round the turnaround by the way up, climb the ramp, and leave by the ramp and turnaround at the other end.' : ' Cars for the ground kerb come in by the end that puts it on their right and leave by the other.');
       return `<h3>Forecourt</h3><dl class="kv"><dt>Frontage road</dt><dd>Drawn by hand${nx ? ', run on by the hall' : nt ? ', with a turnaround' : ''}</dd></dl><p class="muted small">${say}${ran} A ramp is laid where the road runs straight on about 140 m past the hall, or meets a road that turns away from the building 46 to 150 m past it.</p>`;
     }
     const F = FORECOURTS[f.scheme];
     // v0.72: and its turnaround, if only one road reaches it
     const hd = this.sim.d.heads.find(h => h.face.includes(f.id) || ids.some(id => h.id === HEAD_ID + id * 4));
     const turn = hd ? `<dt>Ground road</dt><dd>Turnaround at its far end</dd>` : '';
-    const how = hd ? ` Cars keep right, so the kerb is on a driver's right in one direction only: ${hd.first ? 'they drive past to the turnaround and come back along the kerb' : 'they pull in on the way and go round the turnaround to leave'}.` : '';
+    const how = hd ? ` Cars keep right, so the kerb is on a driver's right in one direction only: ${hd.first ? 'they drive past to the turnaround and come back along the kerb' : 'they pull in on the way and go round the turnaround to leave'}.`
+      : ' Cars keep right, so cars for the ground kerb come in by the end that puts it on their right and leave by the other.';   // (v0.85)
     return `<h3>Forecourt</h3><dl class="kv"><dt>Way up to the deck</dt><dd>${F.name}</dd>${turn}</dl><p class="muted small">Laid by the hall itself: ${F.why}.${how} It is laid again whenever the roads or the ground around it change.</p>`;
   }
   /** v0.63: one more exit for a runway, where landing aircraft can take it. */
