@@ -37,7 +37,17 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v0.94)
+## What's in the alpha (v0.95)
+
+- **Halls across the road (v0.95):** two halls facing each other over one drawn road each drew their own deck on top of the other's, and face to face neither got a ramp at all. They are now one row, as halls side by side have been since v0.91:
+  - **one deck** runs between them, with a departures kerb on each side;
+  - **one pair of ramps** stands beyond their outer ends. Where two halls end level, the older one lays the ramp there; where one reaches further, the ramp is that one's;
+  - 900 m apart along the road they have a deck each again.
+  - `forecourts.mjs` checks four positions and flies a day on two of them with nobody missed or stranded.
+
+  ![Two halls across one road](docs/shots/v095-across-the-road-3d.png)
+
+- **Lost to crosswind (v0.95):** a single runway off the prevailing wind loses the odd flight when the wind swings across it, and the game never said why. Flights cancelled while the wind was across every runway are now counted, and the advisor says so: how many, the crosswind limit, how much of the wind the runways cover, and that a runway on another heading covers the rest.
 
 - **The model on its baseboard (v0.94):** in the 3D view the ground used to run off flat into the haze. The site is now a presentation model: it sits on a board with a rim round it, the board's edge showing four courses like plywood under a top sheet, standing on a table. On the south rim are the airport's name, a north point and a scale bar of one kilometre. Nothing but the 3D view changes.
 
@@ -632,8 +642,8 @@ The sim never reads the renderer, and the renderer never writes the sim. That sp
 - A taxilane's way round obstacles (v0.37) turns at the corners of their bounding boxes, so round a bent pier or a free area it can be longer than it needs to be; it cannot go round the lake or a roundabout, or reach a taxiway more than 400 m from the stands.
 - Construction is instant; no build time or disruption yet.
 - The baseboard (v0.94): roads stop at the site's edge and do not run out across the rim; the board is the same by night, with no light of its own; the scale bar's label is not laid out for a rim narrower than it.
-- The opening (v0.92): the runway tool warns of a runway that leaves too little, but nothing can be borrowed, and a first airport is left with under $100M. The advisor's car park (v0.93) is always an upright rectangle on the kerb side of an open terminal's first hall; it does not look elsewhere, and it sizes a second lot by the parties turned away, not by what the first one lacks. A single runway off the prevailing wind loses a flight to crosswind now and then, and the game does not say that is why.
-- Halls in a row (v0.91): only along a straight road drawn by hand, with the halls on the same side of it; a row along a curved road, or halls facing each other across a road, still work their ramps out one by one. A shared deck has a way up and a way down at each end, so one of each pair is a branch.
+- The opening (v0.92): the runway tool warns of a runway that leaves too little, but nothing can be borrowed, and a first airport is left with under $100M. The advisor's car park (v0.93) is always an upright rectangle on the kerb side of an open terminal's first hall; it does not look elsewhere, and it sizes a second lot by the parties turned away, not by what the first one lacks. The crosswind card (v0.95) only explains; it lays no crosswind runway.
+- Halls in a row (v0.91, v0.95): only along a straight road drawn by hand, on either side of it; a row along a curved road, or of bent or turned halls, still works its ramps out one by one. A shared deck has a way up and a way down at each end, so one of each pair is a branch.
 - Departing bags (v0.86, v0.90): a flight waits five minutes at most, for bags only that close; the bag room is never the bottleneck itself (it is sized with the desks); tugs are not drawn and take no road; connecting bags are not carried; baggage handlers are not needed to load.
 - Overflow (v0.79): the people who do not fit are counted on the next room's floor but do not get in anyone's way (walking speed and the hall's own queues are unchanged); a queue's room is a share of its module's depth (42%), not its drawn barriers; a queue that overflows out of doors is counted nowhere.
 - Architecture (v0.61): four styles, per terminal; a vault is built of stepped courses, not a true curve; hubs and free-drawn buildings take a style's materials and eaves but keep their flat roofs; landside buildings (v0.83) take the nearest terminal's colours, fins and bands but not its roof form, and a surface car park has none.

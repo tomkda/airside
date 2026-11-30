@@ -85,6 +85,7 @@ export interface DayStats {
   rev: { slots: number; pax: number; shops: number; food: number; lounges: number; dutyfree: number; rent: number; parking: number; curb: number; hotel: number; rental: number; rideshare: number };
   cost: { staff: number; upkeep: number; /** v0.86: bags sent on after their flights */ bags: number };
   /** v0.86: bags checked for departing flights, and those that missed them */ bagsDep: number; bagsLate: number; /** v0.90: bags a flight waited for */ bagsHeld: number;
+  /** v0.95: flights cancelled while the wind was across every runway */ windLost?: number;
   lotFull: number; /** v0.94: the stalls there were when a party was last turned away */ lotCap?: number;
   /** v0.58: the airfield's day: aircraft movements that taxied, their taxi minutes, minutes held for other aircraft, held on stand, and head-on stand-offs. */
   /** v0.60: passengers who changed aircraft here, and those whose onward flight left without them */
@@ -896,6 +897,8 @@ export class Sim {
     if (f.state === 'cancelled' || f.state === 'gone') return;
     f.state = 'cancelled';
     this.stats.cancelled++;
+    // (v0.95: lost to the wind: held or diverted for want of a usable runway while it blew across every one)
+    if (/no usable runway/.test(why) && this.d.runways.length && !this.d.runways.some(r => runwayUsable(r, this.wind))) this.stats.windLost = (this.stats.windLost ?? 0) + 1;
     for (const p of this.pax) if (p.flight === f && p.dep && p.stage !== 'done') this.miss(p);
     this.gateBusy.forEach((v, k) => { if (v === f) this.gateBusy.set(k, null); });
     this.note(`${f.code} cancelled: ${why}`, 'bad');

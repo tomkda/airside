@@ -108,6 +108,18 @@ for (const gap of [40, 150, 250, 400, 560]) { const w = sampleWorld(); through(w
   else check('two halls ' + gap + ' m apart have a deck each, clear of each other, each with a ramp up and a ramp down, and no ramp drawn twice', main.length === 2 && apart && flat === 0 && d.decks.length === 2 && ramps.filter(q => q.rg.up).length === 2 && ramps.filter(q => !q.rg.up).length === 2);
   if (gap === 150 || gap === 400) { const sim = new Sim(w, 7); sim.relayout(); let st = 0, ms = 0, px = 0; sim.onDayEnd = r => { st += r.stats.stranded; ms += r.stats.missed; px += r.stats.paxDep ?? 0; }; sim.startDay(); while (sim.day < 1) sim.step(0.25);
     console.log('   a day on it: missed', ms, 'stranded', st); check('a day beside a second hall ' + gap + ' m along the road flies with nobody stranded', !!sim.d.terminals.find(q => q.active) && st === 0 && ms <= 20); } }
+// v0.95: halls facing each other across one drawn road share its deck and one pair of ramps beyond their outer ends
+for (const dx of [0, -200, -500, -900]) { const w = sampleWorld(); through(w, 2900, 900, 3900); const x = 2880 + dx, y = 2930;
+  w.sites.push({ id: 969, x: x - 20, y: y - 20, w: 370, h: 180 });
+  w.zones.push({ id: 970, type: 'checkin', level: 1, x, y, w: 330, h: 60, tier: 0, pair: 971, site: 969 }, { id: 971, type: 'claim', level: 0, x, y, w: 330, h: 60, tier: 0, pair: 970, site: 969 });
+  const d = derive(w); const main = d.decks.filter(k => !k.branch); const ext = k => [Math.min(...k.pts.map(q => q.x)), Math.max(...k.pts.map(q => q.x))];
+  const ramps = d.autoRoads.filter(q => q.rg); const spans = main.map(ext).sort((p, q) => p[0] - q[0]); const flat = main.filter(k => k.flat).length; const kerbs = d.zones.filter(z => z.auto && z.auto.deck === 'dep').length;
+  const twice = ramps.some((p, i) => ramps.some((q, j) => j > i && p.rg.up === q.rg.up && Math.hypot(p.rg.N.x - q.rg.N.x, p.rg.N.y - q.rg.N.y) < 5));
+  console.log('a hall across the road, ' + (dx ? -dx + ' m along' : 'face to face') + ':', main.length, 'deck(s)', spans.map(q => q[0].toFixed(0) + '-' + q[1].toFixed(0)).join(' and ') + ',', ramps.length, 'ramps,', kerbs, 'departures kerbs,', flat, 'deck(s) with an end and no ramp');
+  if (dx > -900) check('halls across the road ' + -dx + ' m along share one deck past both, with a kerb each, a ramp up and down, none laid twice and no end without one', main.length === 1 && kerbs === 2 && flat === 0 && !twice && spans[0][0] < x - 20 && spans[0][1] > 3240 && ramps.some(q => q.rg.up) && ramps.some(q => !q.rg.up));
+  else check('halls across the road 900 m along have a deck each, clear of each other, with no end without a ramp', main.length === 2 && flat === 0 && spans[0][1] < spans[1][0] - 10 && d.decks.length === 2);
+  if (dx === 0 || dx === -200) { const sim = new Sim(w, 7); sim.relayout(); let st = 0, ms = 0; sim.onDayEnd = r => { st += r.stats.stranded; ms += r.stats.missed; }; sim.startDay(); while (sim.day < 1) sim.step(0.25);
+    console.log('   a day on it: missed', ms, 'stranded', st); check('a day with a hall across the road ' + -dx + ' m along flies with nobody stranded', !!sim.d.terminals.find(q => q.active) && st === 0 && ms <= 20); } }
 // v0.94 (review): a neighbouring hall that stands too far back for this road to front takes nothing from this hall's ramps
 { const w = sampleWorld(); through(w, 2900, 900, 3900); const x = 2880 - 150 - 330; w.sites.push({ id: 969, x: x - 20, y: 2660, w: 370, h: 180 });
   w.zones.push({ id: 970, type: 'checkin', level: 1, x, y: 2715, w: 330, h: 60, tier: 0, pair: 971, site: 969 }, { id: 971, type: 'claim', level: 0, x, y: 2715, w: 330, h: 60, tier: 0, pair: 970, site: 969 });
