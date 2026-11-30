@@ -496,7 +496,7 @@ export const LOS = {
  *  aircraft is about to use the other way as `oppCost` times its length plus `oppFlat` metres. Anything held
  *  `maxHold` minutes is towed through. `par` is the taxiway centre-line separation a parallel is laid at, by class
  *  (Annex 14 Table 3-1: 44 m Code C, 91 m Code F). `bands` grade the day's minutes held per movement. */
-export const GROUND = { gap: 40, reach: 32, standoff: 2.5, gateHold: 6, oppCost: 3, oppFlat: 400, maxHold: 8, par: [44, 44, 44, 91], bands: [0.5, 2, 5] };
+export const GROUND = { segregate: 3, gap: 40, reach: 32, standoff: 2.5, gateHold: 6, oppCost: 3, oppFlat: 400, maxHold: 8, par: [44, 44, 44, 91], bands: [0.5, 2, 5] };
 
 /** v0.60: a bank is a wave of one airline's flights that land inside one window, stand together and leave together,
  *  so that passengers can change from one to another. `window` minutes for the arrivals, `connect` minutes on the
