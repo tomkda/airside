@@ -2719,7 +2719,7 @@ export class UI {
     const need = Math.ceil(BAGS.sys + ride + BAGS.load + BAGS.close);
     return `<dt>Bag room</dt><dd>below the hall · sorts ${n0(s.bagRate(p))} bags an hour <span class="muted small">· ${BAGS.perDesk} for each desk fitted</span></dd>
       <dt>Bag cut-off</dt><dd>${need} min before departure <span class="muted small">· ${BAGS.sys} in the room, ${Math.ceil(ride)} by tug to the furthest stand, ${BAGS.load} to load, hold closes ${BAGS.close} before</span></dd>
-      ${B ? `<dt>Bags</dt><dd class="${B.late ? 'bad' : ''}">${B.late} of ${n0(B.checked)} missed their flights <span class="muted small">· ${b ? 'last day' : 'today so far'} · busiest hour ${Math.max(...B.in)}${B.late ? ` · each costs ${money(BAGS.claim)} to send on` : ''}</span></dd>` : ''}`;
+      ${B ? `<dt>Bags</dt><dd class="${B.late ? 'bad' : ''}">${B.late} of ${n0(B.checked)} missed their flights <span class="muted small">· ${b ? 'last day' : 'today so far'} · busiest hour ${Math.max(...B.in)}${B.late ? ` · each costs ${money(BAGS.claim)} to send on, and its owner is ${BAGS.sore} points less satisfied` : ''}${B.held ? ` · flights waited for ${B.held} more (up to ${BAGS.wait} min)` : ''}</span></dd>` : ''}`;
   }
   /** A module's name as the panels give it. */
   zoneName(id: number): string { const q = this.sim.d.zones.find(o => o.id === id); return q ? ZONES[q.type].label : 'another module'; }

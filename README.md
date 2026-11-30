@@ -37,7 +37,13 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v0.89)
+## What's in the alpha (v0.90)
+
+- **Bags that matter (v0.90):** a lost bag used to cost $100 and nothing else. Now:
+  - a flight **waits for bags that are nearly aboard**: if a bag checked late would be loaded within five minutes of the hold closing, the aircraft does not leave before it is in (a hold of five minutes at most, so it is not counted as a delayed flight). Late passengers get those minutes too;
+  - a passenger whose bag is left behind is **20 points less satisfied**, which feeds the day's satisfaction and, through it, demand.
+  - With eight desks on the sample, bags left behind fall from 131 to 110 a day and passengers missing from 93 to 81, because flights wait; the day's satisfaction is lower than the sample's. The sample itself, which loses no bags on its first day, is unchanged.
+  - The hall's inspector shows how many bags flights waited for.
 
 - **A second review, and its fixes (v0.89):** a second reader went through v0.85 to v0.88 and found nine faults; all are fixed, the two serious ones with tests in `forecourts.mjs` and a third in `advisor.mjs`:
   - on a **one-way frontage road** kerb-side arrival ignored the road's direction and sent cars up to 9 km round by the highway to arrive on the wrong side anyway; a one-way road is now driven its own way, by the short route;
@@ -595,7 +601,7 @@ The sim never reads the renderer, and the renderer never writes the sim. That sp
 
 - A taxilane's way round obstacles (v0.37) turns at the corners of their bounding boxes, so round a bent pier or a free area it can be longer than it needs to be; it cannot go round the lake or a roundabout, or reach a taxiway more than 400 m from the stands.
 - Construction is instant; no build time or disruption yet.
-- Departing bags (v0.86): a flight does not wait for its bags and a passenger whose bag is left behind is no less satisfied; the bag room is never the bottleneck itself (it is sized with the desks); tugs are not drawn and take no road; connecting bags are not carried; baggage handlers are not needed to load.
+- Departing bags (v0.86, v0.90): a flight waits five minutes at most, for bags only that close; the bag room is never the bottleneck itself (it is sized with the desks); tugs are not drawn and take no road; connecting bags are not carried; baggage handlers are not needed to load.
 - Overflow (v0.79): the people who do not fit are counted on the next room's floor but do not get in anyone's way (walking speed and the hall's own queues are unchanged); a queue's room is a share of its module's depth (42%), not its drawn barriers; a queue that overflows out of doors is counted nowhere.
 - Architecture (v0.61): four styles, per terminal; a vault is built of stepped courses, not a true curve; hubs and free-drawn buildings take a style's materials and eaves but keep their flat roofs; landside buildings (v0.83) take the nearest terminal's colours, fins and bands but not its roof form, and a surface car park has none.
 - v0.60 also fixed an old fault at bag claim: a passenger whose bag was one more than the flight's estimate waited at the belt for good and kept the belt from being reused, so by mid-morning the sample's carousels jammed. Every bag checked is now carried.

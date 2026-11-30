@@ -57,6 +57,7 @@ export interface Flight {
   x: number; y: number; ang: number; alt: number;
   bagsArr: number; bagsDone: number; claim?: Proc; carousel: number;
   boarded: number; deplaned: number; spawnedDep: boolean;
+  /** v0.90: it does not leave before this: bags it is waiting for */ bagHold?: number;
   /** v0.58: on the ground. `route` is the air nodes its taxi path runs through (the last `route.length` points of
    *  `path`); `held` it is standing for another aircraft, since `heldT`; `hold` minutes lost so far this leg;
    *  `pass` aircraft it has been cleared past; `faceT` since when it has faced one head-on; `freeT` towed until then;
@@ -70,7 +71,7 @@ type WaitKey = 'curb' | 'checkin' | 'security' | 'claim' | 'passport';
 /** v0.57: a module's day, for its level of service: the most people waiting at once, the longest wait (smoothed at a desk, the longest for a bag), and arrivals hour by hour. */
 /** v0.86: a bag room's day: bags checked, those that missed their flights (and how many of them only because the room was
  *  behind), the most waiting to be sorted at once, the bags checked each hour, and the longest tug ride to a stand. */
-export interface BagStat { checked: number; late: number; lateQueue: number; peakQ: number; in: number[]; farMin: number }
+export interface BagStat { checked: number; late: number; lateQueue: number; peakQ: number; in: number[]; farMin: number; /** v0.90: bags a flight waited for */ held: number }
 /** v0.89: the most a car goes out of its way to draw up with the kerb on its right (m). */
 const KERB_DETOUR = 1500;
 export interface LosStat { peakQ: number; peakWait: number; in: number[];
@@ -83,7 +84,7 @@ export interface DayStats {
   walkSum: number; walkN: number; flights: number; delayed: number; cancelled: number; delaySum: number;
   rev: { slots: number; pax: number; shops: number; food: number; lounges: number; dutyfree: number; rent: number; parking: number; curb: number; hotel: number; rental: number; rideshare: number };
   cost: { staff: number; upkeep: number; /** v0.86: bags sent on after their flights */ bags: number };
-  /** v0.86: bags checked for departing flights, and those that missed them */ bagsDep: number; bagsLate: number;
+  /** v0.86: bags checked for departing flights, and those that missed them */ bagsDep: number; bagsLate: number; /** v0.90: bags a flight waited for */ bagsHeld: number;
   lotFull: number;
   /** v0.58: the airfield's day: aircraft movements that taxied, their taxi minutes, minutes held for other aircraft, held on stand, and head-on stand-offs. */
   /** v0.60: passengers who changed aircraft here, and those whose onward flight left without them */
@@ -105,7 +106,7 @@ const emptyStats = (): DayStats => ({
   paxDep: 0, paxArr: 0, missed: 0, stranded: 0, satSum: 0, satN: 0,
   waits: { curb: { sum: 0, n: 0, max: 0 }, checkin: { sum: 0, n: 0, max: 0 }, security: { sum: 0, n: 0, max: 0 }, claim: { sum: 0, n: 0, max: 0 }, passport: { sum: 0, n: 0, max: 0 } },
   walkSum: 0, walkN: 0, flights: 0, delayed: 0, cancelled: 0, delaySum: 0,
-  rev: { slots: 0, pax: 0, shops: 0, food: 0, lounges: 0, dutyfree: 0, rent: 0, parking: 0, curb: 0, hotel: 0, rental: 0, rideshare: 0 }, cost: { staff: 0, upkeep: 0, bags: 0 }, bagsDep: 0, bagsLate: 0, lotFull: 0, xfer: 0, xferMissed: 0, ground: { moves: 0, taxi: 0, hold: 0, gate: 0, standoffs: 0, tows: 0 },
+  rev: { slots: 0, pax: 0, shops: 0, food: 0, lounges: 0, dutyfree: 0, rent: 0, parking: 0, curb: 0, hotel: 0, rental: 0, rideshare: 0 }, cost: { staff: 0, upkeep: 0, bags: 0 }, bagsDep: 0, bagsLate: 0, bagsHeld: 0, lotFull: 0, xfer: 0, xferMissed: 0, ground: { moves: 0, taxi: 0, hold: 0, gate: 0, standoffs: 0, tows: 0 },
 });
 
 /** All revenue lines for a day. rent is the top-up when a lot's sales share falls short of its minimum guarantee. */
@@ -233,7 +234,7 @@ export class Sim {
   private openArr = new Map<number, Party>();
   private bagCounter: Record<number, number> = {};
   /** v0.86: bags waiting to be sorted in each check-in hall's bag room, what it may sort this step, and its day */
-  private bagQ = new Map<number, { f: Flight; t: number }[]>(); private bagCredit = new Map<number, number>();
+  private bagQ = new Map<number, { f: Flight; t: number; p?: Pax }[]>(); private bagCredit = new Map<number, number>();
   bagDay = new Map<number, BagStat>(); bagLast = new Map<number, BagStat>();
   shopLoad = new Map<Shop, number>();
   shopDay = new Map<number, { visits: number; rev: number; own?: number }>();   // (own: visits to the building's own lots, not its food-court counters)
@@ -843,7 +844,8 @@ export class Sim {
     if (!f.claim && f.bagsArr > 0) this.assignCarousel(f);
     if (t >= f.readyT - 20) for (const p of this.pax) if (p.flight === f && p.dep && p.stage === 'dwell') this.board(p);
     const remaining = this.pax.some(p => p.flight === f && p.dep && p.stage !== 'done');
-    if (t >= f.readyT && (!remaining || t >= f.readyT + 2)) {
+    const go = Math.max(f.readyT, f.bagHold ?? 0);   // (v0.90: not before the bags it is waiting for are aboard)
+    if (t >= go && (!remaining || t >= go + 2)) {
       if (!f.released) {
         f.released = true;
         for (const p of this.pax) if (p.flight === f && p.dep && p.stage !== 'done') this.miss(p);
@@ -1360,14 +1362,18 @@ export class Sim {
   }
 
   // ---------------------------------------------------------------- departing bags (v0.86)
-  bagStat(id: number): BagStat { let b = this.bagDay.get(id); if (!b) { b = { checked: 0, late: 0, lateQueue: 0, peakQ: 0, in: new Array(24).fill(0), farMin: 0 }; this.bagDay.set(id, b); } return b; }
+  bagStat(id: number): BagStat { let b = this.bagDay.get(id); if (!b) { b = { checked: 0, late: 0, lateQueue: 0, peakQ: 0, in: new Array(24).fill(0), farMin: 0, held: 0 }; this.bagDay.set(id, b); } return b; }
   /** What a hall's bag room sorts an hour: `BAGS.perDesk` for each desk fitted. */
   bagRate(proc: Proc): number { return proc.maxServers * BAGS.perDesk; }
   /** Minutes from a hall's bag room to a stand by tug. */
   bagRide(proc: Proc, f: Flight): number { return (dist(center(proc.zone), f.gate.door) * BAGS.detour) / BAGS.tug; }
   /** A bag is checked: it joins its hall's bag room. */
-  bagIn(proc: Proc, f: Flight) {
-    const id = proc.zone.id; const q = this.bagQ.get(id) ?? []; q.push({ f, t: this.t }); this.bagQ.set(id, q);
+  bagIn(proc: Proc, f: Flight, p?: Pax) {
+    const id = proc.zone.id; const q = this.bagQ.get(id) ?? []; q.push({ f, t: this.t, p }); this.bagQ.set(id, q);
+    // v0.90: a bag that will be loaded within `BAGS.wait` minutes of the hold closing is waited for: the flight does not
+    // leave before it is aboard
+    { const e = this.t + BAGS.sys + this.bagRide(proc, f) + BAGS.load; const due = Math.max(f.schedDep, f.readyT || 0);
+      if (e > Math.max(due, f.bagHold ?? 0) - BAGS.close && e <= due - BAGS.close + BAGS.wait) { f.bagHold = Math.max(f.bagHold ?? 0, e + BAGS.close); this.stats.bagsHeld++; this.bagStat(id).held++; } }
     const B = this.bagStat(id); B.checked++; B.in[Math.floor(this.t / 60) % 24]++; if (q.length > B.peakQ) B.peakQ = q.length; this.stats.bagsDep++;
   }
   /** Each bag room sorts its bags in turn at its rate; a sorted bag is in the system `BAGS.sys` minutes from when it was
@@ -1377,9 +1383,11 @@ export class Sim {
       let c = Math.min(4, this.bagCredit.get(id) ?? 0) + (this.bagRate(proc) / 60) * dt; if (flush) c = Infinity;
       const B = this.bagStat(id);
       while (c >= 1 && q.length) { const b = q.shift()!; c--; const ride = this.bagRide(proc, b.f); if (ride > B.farMin) B.farMin = ride;
-        const cut = Math.max(b.f.schedDep, b.f.readyT || 0) - BAGS.close /* (v0.89: when the aircraft will leave, if it is running late) */; const gone = b.f.state === 'cancelled';
+        const cut = Math.max(b.f.schedDep, b.f.readyT || 0, b.f.bagHold ?? 0) - BAGS.close /* (v0.89: when the aircraft will leave, if it is running late; v0.90: or waiting for bags) */; const gone = b.f.state === 'cancelled';
         const ready = (flush ? Infinity : Math.max(this.t, b.t + BAGS.sys)) + ride + BAGS.load;
-        if (!gone && ready > cut) { B.late++; this.stats.bagsLate++; if (b.t + BAGS.sys + ride + BAGS.load <= cut) B.lateQueue++; } }
+        if (!gone && ready > cut) { B.late++; this.stats.bagsLate++; if (b.t + BAGS.sys + ride + BAGS.load <= cut) B.lateQueue++;
+          // (v0.90: and its owner minds: now if still on the way, or off the day's tally if already counted)
+          if (b.p) { if (b.p.stage !== 'done') b.p.sat = Math.max(0, b.p.sat - BAGS.sore); else this.stats.satSum = Math.max(0, this.stats.satSum - Math.min(BAGS.sore, b.p.sat)); } } }
       this.bagCredit.set(id, q.length ? c : Math.min(c, 4)); }
   }
 
@@ -1392,7 +1400,7 @@ export class Sim {
         const b = proc.busy[i];
         if (b && t >= b.serviceEnd) {
           proc.busy[i] = null; proc.served++; b.proc = undefined; b.steps.shift();
-          if (proc.type === 'checkin' && b.dep && b.bags) this.bagIn(proc, b.flight);
+          if (proc.type === 'checkin' && b.dep && b.bags) this.bagIn(proc, b.flight, b);
           if (proc.type === 'security' && b.steps[0] === 'gate' && b.flight.schedDep - 25 - t > 25 && this.r() < 0.85) b.steps.unshift('shop');
           if (proc.type === 'security' && this.dutyFreeFor(b)) b.steps.unshift('dutyfree');
           this.advance(b);
