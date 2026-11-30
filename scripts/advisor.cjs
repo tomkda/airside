@@ -116,6 +116,23 @@ const path = require('path');
   console.log('section drawer:', JSON.stringify(sx));
   check('the terminal inspector draws a section, marks its line on the plan, and puts it away again', sx.had && sx.open && sx.named && sx.line && sx.shut);
   check('a cut placed by hand is drawn in its place, and the terminal\'s own comes back at a click', sx.placed && sx.back);
+  // v0.93: a car park that fills. With decks unlocked the card adds one; a click, and the lot has two
+  { const q = await b.newPage({ viewport: { width: 1500, height: 900 } }); q.on('pageerror', e => console.log('ERR', e.message));
+    await q.goto('file://' + path.resolve(__dirname, '../dist/index.html')); await q.waitForTimeout(800);
+    const r = await q.evaluate(() => { const g = window.__game, w = g.sim.world; g.ctl.paused = true; g.ctl.loadSample();
+      const lot = g.sim.world.zones.find(z => z.type === 'parking'); lot.w = 60; lot.h = 60; g.ui.changed(); const d0 = g.sim.day; while (g.sim.day < d0 + 1) g.sim.step(0.25);
+      g.ui.tab = 'ops'; document.body.classList.add('panel-open'); g.ui.refresh(true);
+      const find = () => [...document.querySelectorAll('[data-advrun]')].find(e => e.dataset.advrun.startsWith('parkfull|'));
+      const b1 = find(); const t1 = b1 ? b1.textContent.trim() : ''; const lots0 = g.sim.world.zones.filter(z => z.type === 'parking').length; const m0 = g.sim.money; if (b1) b1.click();
+      const lots1 = g.sim.world.zones.filter(z => z.type === 'parking'); const newLot = lots1.find(z => z.id !== lot.id); const road = !!newLot && g.sim.d.roadOK.has(newLot.id); const paid = m0 - g.sim.money > 0;
+      // (and with decks unlocked, on a fresh day's record, the same card adds a deck instead)
+      g.sim.moneyOn = false; g.ui.undo(); g.ui.advDone.clear(); g.ui.advCache.clear(); g.ui.refresh(true); const b2 = find(); const t2 = b2 ? b2.textContent.trim() : ''; if (b2) b2.click();
+      const lotNow = g.sim.world.zones.find(z => z.id === lot.id);
+      return { t1, built: lots1.length - lots0, paid, road, t2, floors: lotNow.floors ?? 1, open: g.sim.d.terminals[0].active }; });
+    console.log('car park full:', JSON.stringify(r));
+    check('a full car park with decks locked is answered by a second lot, built at a click, paid for and reached by road', /Build it/.test(r.t1) && r.built === 1 && r.paid && r.road);
+    check('with decks unlocked the same card adds a deck to the lot', /Add a deck/.test(r.t2) && r.floors === 2 && r.open);
+    await q.close(); }
   console.log(fails ? fails + ' CHECK(S) FAILED' : 'all checks passed');
   await b.close(); process.exit(fails ? 1 : 0);
 })();

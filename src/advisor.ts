@@ -1,7 +1,7 @@
 // v0.59: the advisor. It reads the day (the schedule's turned-away flights, the airfield's holds, each module's level
 // of service) and says what is holding the airport back, worst first, each with the one upgrade that would lift it.
 // Pure: it reads the sim and decides nothing about cost or room; ui.ts works those out and lays the upgrade.
-import { TUNE, ZONES, LOS, BANK, BAGS, CLASSES, WEATHER } from './config';
+import { TUNE, ZONES, LOS, BANK, BAGS, CLASSES, WEATHER, PARK } from './config';
 import { runwayExits, rapidExit, exitFactor, secondRunway } from './airfield';
 import type { Sim } from './sim';
 import type { Zone } from './world';
@@ -10,7 +10,7 @@ import { losDay } from './los';
 import { heart } from './shapes';
 import { wayMid } from './ways';
 
-export type AdviceKind = 'stands' | 'extend' | 'parallel' | 'staff' | 'desks' | 'grow' | 'exit' | 'runway2' | 'info';
+export type AdviceKind = 'stands' | 'extend' | 'parallel' | 'staff' | 'desks' | 'grow' | 'exit' | 'runway2' | 'park' | 'info';
 export interface Advice {
   /** stable while the cause stands, so a button finds it again */
   key: string; kind: AdviceKind; title: string; why: string;
@@ -26,6 +26,17 @@ const straight = (z: Zone) => !z.poly && !z.sides && !z.bend && !z.taper && !z.t
 export function advise(sim: Sim): Advice[] {
   const out: Advice[] = []; const d = sim.d, p = sim.plan;
   const open = new Set(d.terminals.filter(T => T.active).flatMap(T => T.zones.map(z => z.id)));
+  // ---- v0.93: the car park. None at all, or one that turned parties away: `n` is the stalls a lot should have
+  { const st = sim.stats.paxDep >= 400 ? sim.stats : sim.history[sim.history.length - 1]?.stats;
+    const hall = d.terminals.filter(T => T.active).flatMap(T => T.zones).find(z => z.type === 'checkin');
+    if (st && st.paxDep >= 400 && hall) { const lots = d.zones.filter(z => z.type === 'parking'); const parties = st.paxDep / PARK.party;
+      const want = Math.round(Math.min(PARK.max, Math.max(PARK.min, PARK.share * parties)) / 10) * 10;
+      if (!lots.length) out.push({ key: 'park', kind: 'park', zone: hall.id, n: want, at: heart(hall), weight: 45, title: 'No car park',
+        why: `${st.paxDep.toLocaleString()} passengers left from here and every one was driven to the kerb, as every arriving one is driven away from it. About a third of parties leave a car if there is a stall, and pay for it. A surface lot of about ${want} stalls beside the forecourt lays its own drive and its own sidewalk to the hall.` });
+      else if (st.lotFull >= PARK.full) { const big = [...lots].sort((p2, q) => q.w * q.h * (q.floors ?? 1) - p2.w * p2.h * (p2.floors ?? 1))[0];
+        const more = Math.round(Math.min(PARK.max, Math.max(PARK.min, st.lotFull * 1.5)) / 10) * 10;
+        out.push({ key: 'parkfull', kind: 'park', zone: big.id, n: more, at: heart(big), weight: 35 + Math.min(40, st.lotFull / 5), title: 'Car park full',
+          why: `${plural(st.lotFull, 'party', 'parties')} found no stall among ${sim.lotCapacity().toLocaleString()} and were driven to the kerb instead: fees lost, and more cars at the kerb. A deck on the largest lot, or a second lot of about ${more} stalls, takes them.` }); } } }
   // ---- flights turned away for want of a gate
   if (p.rejectedGates > 0) {
     // (places on a building of an open terminal: stands elsewhere would be no use to the schedule)
