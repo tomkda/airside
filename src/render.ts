@@ -13,7 +13,7 @@ import { scenery } from './scenery';
 import { roadPlan } from './roads';
 import { carPoses, CAR_COLS } from './traffic';
 import { isRingRef, wayPts, wayMid , hwyDist } from './ways';
-import { lotPlan, loungePlan, corePlan, spinePlan, Furn } from './fitout';
+import { lotPlan, loungePlan, corePlan, spinePlan, gridOf, Furn } from './fitout';
 import { DECK } from './frontage';
 import { inJunction } from './shell';
 import { polyCentre, turn, centreOf, hallPts, shaped, gripsOf, Grip, zonePts, frameOf, bendPath, toWorld as shapeToWorld, heart, Shaped } from './shapes';
@@ -899,14 +899,8 @@ export class Renderer {
    *  The grid is the building's own frame, so it bends and tapers with it: bays of about 9 m along a concourse (a
    *  common terminal bay, 30 ft), with a row of columns at each wall and each side of the walk; halls span further. */
   structure(sim: Sim, zn: Zone, top: number, pass: 0 | 1) {
-    const z = this.cam.zoom; if (z < 1.5 || zn.sides || zn.poly || this.commerce) return;
-    if (!['concourse', 'checkin', 'claim', 'security', 'passport'].includes(zn.type)) return;
-    const g = this.ctx; const F = frameOf(zn); const horiz = F.w >= F.h; const L = horiz ? F.w : F.h, S = horiz ? F.h : F.w; const conc = zn.type === 'concourse';
-    const pt = (u: number, v: number) => shapeToWorld(zn, horiz ? { x: F.x + u, y: F.y + v } : { x: F.x + v, y: F.y + u });
-    const bay = conc ? 9 : 12; const n = Math.max(1, Math.round(L / bay)); const us: number[] = []; for (let i = 0; i <= n; i++) us.push(Math.max(0.6, Math.min(L - 0.6, i * L / n)));
-    let vs: number[];
-    if (conc) { const sw = sim.d.budgets.get(zn.id)?.spineW || 9; vs = S > sw + 10 ? [0.6, S / 2 - sw / 2 - 0.6, S / 2 + sw / 2 + 0.6, S - 0.6] : [0.6, S - 0.6]; }
-    else { const m = Math.max(1, Math.round(S / 20)); vs = []; for (let i = 0; i <= m; i++) vs.push(Math.max(0.6, Math.min(S - 0.6, i * S / m))); }
+    const z = this.cam.zoom; if (z < 1.5 || this.commerce) return;
+    const G = gridOf(zn, sim.d.budgets.get(zn.id)?.spineW || 9); if (!G) return; const g = this.ctx; const { us, vs, S, conc, pt } = G;
     if (pass === 0) { if (z > FIT_ZOOM && !conc) this.poly(this.rectPts(zn), 'rgba(246,240,228,0.42)', top);   // (v1.05: a hall's floor reads light up close, as a plan's public floor does)
       if (z > FIT_ZOOM) for (const u of us) this.line(pt(u, 0.6), pt(u, S - 0.6), 0.05, 'rgba(40,36,30,0.09)', top, 'butt', 0.6); return; }
     if (conc && z > FIT_ZOOM && (sim.d.shellOf.get(zn.id)?.ids.length ?? 1) < 2) {

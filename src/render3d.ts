@@ -19,7 +19,7 @@ import { roadPlan } from './roads';
 import { carPoses, CAR_COLS } from './traffic';
 import { inZone, turn, centreOf, shaped, hallPts, barPieces, zonePts , heart } from './shapes';
 import { aircraftGeo, treeGeo, towerGeo, poleGeo, glowTexture, textTexture, skyTexture, PlaneGeo } from './models3d';
-import { lotPlan, loungePlan, Furn } from './fitout';
+import { lotPlan, loungePlan, corePlan, spinePlan, walkwayPlan, gridOf, Furn } from './fitout';
 
 const UP = 0.05;   // lift flat things a little off the ground so they don't flicker
 /** v0.98: the flat layers (strip, taxiway, road, runway, their markings) are stacked centimetres apart; drawn, the
@@ -657,6 +657,13 @@ export class Renderer3D {
       if (own) see.push({ ...z, z0: L.z0 + 0.5, z1: L.z1 - 0.4, c });
       const f = d.frames.get(z.id);
       for (const it of f?.items ?? []) {
+        // v1.07: a restroom core as its rooms, a moving walkway with its balustrades, and what stands in the walk
+        if (it.k === 'wc' && it.pts.length === 4) { const cp = corePlan(z.id + 'wc' + Math.round(it.pts[0].x) + ',' + Math.round(it.pts[0].y), it.pts, heart(z));
+          if (cp.length) { const b = bbox(it.pts); fit.push({ ...b, z0: L.z0 + 0.5, z1: L.z0 + 0.56, c: '#E4E7E4', plain: true }); for (const q of cp) fit.push(furnBox(q, L.z0 + 0.56)); continue; } }
+        if (it.k === 'belt' && z.type === 'concourse' && it.pts.length === 4) { for (const q of walkwayPlan(it.pts)) fit.push(furnBox(q, L.z0 + 0.5)); continue; }
+        if (it.k === 'spine' && z.type === 'concourse' && it.pts.length === 2) { const [a, b] = it.pts; const Ls = Math.hypot(b.x - a.x, b.y - a.y) || 1; const sOf = (q: Pt) => ((q.x - a.x) * (b.x - a.x) + (q.y - a.y) * (b.y - a.y)) / Ls;
+          const skip = (f?.items ?? []).filter(q => q.k === 'belt' && q.pts.length === 4).map(q => { const ss = q.pts.map(sOf); return [Math.min(...ss), Math.max(...ss)] as [number, number]; });
+          for (const q of spinePlan(String(z.id), a, b, skip)) if (q.c !== 7) fit.push(furnBox(q, L.z0 + 0.5)); continue; }
         const h = ITEM_H[it.k]; if (!h || !it.closed) continue;
         const b = bbox(it.pts); fit.push({ ...b, z0: L.z0 + 0.5, z1: L.z0 + 0.5 + h, c: ITEM_COL[it.k] ?? '#5F574A', plain: true });
       }
@@ -671,6 +678,8 @@ export class Renderer3D {
         const doors = d.gates.filter(q => q.zone.id === z.id && q.door.x > hb.x - 3 && q.door.x < hb.x + hb.w + 3 && q.door.y > hb.y - 3 && q.door.y < hb.y + hb.h + 3).map(q => q.door);
         const ar = Math.abs(it.pts.reduce((t, q, i) => { const n = it.pts[(i + 1) % 4]; return t + q.x * n.y - n.x * q.y; }, 0)) / 2;
         for (const q of loungePlan(z.id + ':' + Math.round(it.pts[0].x) + ',' + Math.round(it.pts[0].y), it.pts, heart(z), doors, Math.round(ar / 1.7))) if (q.c !== 5) fit.push(furnBox(q, L.z0 + 0.5)); }
+      // (v1.07: the columns of its structural grid, standing to the height the walls are cut at)
+      { const G = gridOf(z, d.budgets.get(z.id)?.spineW || 9); if (G && G.us.length * G.vs.length < 1200) for (const u of G.us) for (const v of G.vs) { const q = G.pt(u, v); fit.push({ x: q.x - 0.35, y: q.y - 0.35, w: 0.7, h: 0.7, z0: L.z0 + 0.5, z1: L.z1 - 0.4, c: '#F1ECE0', plain: true }); } }
       for (const k of d.cores) if (inRectPt(k, z)) fit.push({ x: k.x - 6, y: k.y - 6, w: 12, h: 12, z0: 0, z1: L.z1 - 0.6, c: '#7C725F' });
     }
     add3(instancedBoxes([...solid, ...misc, ...fit], true));
