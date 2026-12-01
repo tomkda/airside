@@ -37,7 +37,15 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v1.11)
+## What's in the alpha (v1.12)
+
+- **People use what is drawn (v1.12):** up close in the plan, and in an opened terminal in the 3D view, passengers **sit in the seats**.
+  - Someone waiting at a gate takes a seat on the beams of that gate's lounge. The lounge fills seat by seat as its flight's passengers arrive and empties when boarding is called. Anyone it has no seat for stands.
+  - Someone in a café, restaurant or lounge sits at one of its chairs, stools or armchairs. In a shop people stand and look.
+  - Each passenger keeps one seat for as long as they wait.
+  - Drawing only: the sim's passengers do not move, and no figure changed. At the sample's busiest moment all 562 people waiting at gates are seated and 63 more are at a table or bar.
+
+  ![A gate lounge filling](docs/shots/v112-seated.png)
 
 - **Stands come with the building (v1.11):** the first step of a change of direction (the building is the game; the airfield and the roads look after themselves).
   - Draw a concourse, a pier, a hub or a satellite and it has its **stands, aprons and gates at once**. Nothing is built one by one, nothing is charged for them, and no taxiway has to be drawn or lined up: each building lays its own taxilane and finds its own way to the runway.
@@ -779,6 +787,7 @@ The sim never reads the renderer, and the renderer never writes the sim. That sp
 - Routes (v1.06): one share for the whole airport, not route by route or airline by airline; the staff a new airport opens with is still the full schedule's.
 - The halls (v1.05): drawn as equipment in the plan only; the halls themselves are still mostly empty floor (no seating, trolley racks, ticket desks or offices round their edges).
 - Drawn as a plan (v1.03): lots differ in frontage since v1.04 but all run the band's full depth, with no corner units or set-back fronts; check-in, security and claim have the grid but their own fit-out is as before; the halls' equipment in 3D is still plain blocks; passengers walk through the things in the middle of the walk.
+- Sitting (v1.12): a passenger appears in their seat the moment they arrive, with no walk to it; queues, the walk and the moving walkways are as before; a seat means nothing to the sim (a lounge with no seats left costs nobody anything yet).
 - Floor plans (v1.02): the furniture is a picture: passengers still stand where the sim puts them, not in the seats. Check-in, security and claim are unchanged. The seats a gate lounge shows are an estimate from its floor (1.7 m² a seat), not the ACRP figure the sim sizes it by.
 - Interchanges (v1.01): only the trumpet, for a road that ends at the highway. A road that crosses it (a diamond), two roads close together (a shared interchange), and a cloverleaf are not built. Ramps have no tapers, gores or signs yet, the loop is tight (44 m), and the bridge rises at about 9%. An interchange is free and cannot be chosen or moved except by moving the road.
 - The starter airport (v0.98) draws the same demand as the sample, because demand comes from the region and not from what the airport offers: its seven gates are busy from the first day. See E1 in docs/ROADMAP.md.

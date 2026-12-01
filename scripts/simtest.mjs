@@ -11,6 +11,7 @@ import { Sim } from './src/sim';
 import { sampleWorld } from './src/sample';
 import * as STARTER from './src/sample';
 import * as FIT from './src/fitout';
+import * as SEAT from './src/seating';
 import { derive } from './src/world';
 import { advise } from './src/advisor';
 const sim = new Sim(sampleWorld(), 7);
@@ -126,6 +127,15 @@ console.log('log:', sim.log.slice(0, 6));
     console.log('together: side by side ' + fac(A) + ' facilities work and make ' + A.d.combos.map(c => c.name).join(' and ') + ' | catchment x' + A.accessBoost().toFixed(3) + ' against x' + B.accessBoost().toFixed(3) + ' apart (' + B.d.combos.length + ' made) | the hotel earns $' + Math.round(hA) + ' linked, $' + Math.round(hB) + ' not | link ' + (l ? Math.round(Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y)) + ' m at ' + l.z + ' m up' : 'none'));
     check('a bus station and a rental centre side by side make a ground transport centre with a wider catchment, and apart they do not', fac(A) === 3 && fac(B) === 3 && !!g && g.types.join() === 'bus,rental' && B.d.combos.length === 0 && A.accessBoost() > B.accessBoost() + 0.015);
     check('a hotel within reach of the hall is linked by a bridge above the ground, and earns more', !!l && l.z >= 9 && hA > hB * 1.05 && hB > 0); }
+  // v1.12: people use what is drawn. Mid-morning on the sample, most of those waiting at a gate have a seat in its
+  // lounge, no two share one, and every seat is inside the concourse; diners sit too
+  { const s7 = new Sim(sampleWorld(), 7); s7.relayout(); s7.startDay(); let best = { dw: 0, sat: 0, dine: 0, dup: 0, out: 0, t: 0 };
+    while (s7.day < 1) { s7.step(0.25); if (Math.round(s7.t * 4) % 120) continue; const M = SEAT.seating(s7); const dw = s7.pax.filter(p => p.stage === 'dwell'); const conc = s7.world.zones.find(z => z.type === 'concourse');
+      const keys = new Set(); let dup = 0, out = 0; for (const q of M.values()) { const k = Math.round(q.x * 20) + ',' + Math.round(q.y * 20); if (keys.has(k)) dup++; keys.add(k); if (q.x < conc.x || q.x > conc.x + conc.w || q.y < conc.y || q.y > conc.y + conc.h) out++; }
+      const sat = dw.filter(p => M.has(p.id)).length, dine = s7.pax.filter(p => p.stage === 'shopping' && M.has(p.id)).length;
+      if (dw.length > best.dw) best = { dw: dw.length, sat, dine, dup, out, t: s7.t }; best.dup += dup && best.t !== s7.t ? dup : 0; best.out += out && best.t !== s7.t ? out : 0; }
+    console.log('sitting down: at the busiest look ' + best.sat + ' of ' + best.dw + ' waiting at gates are in a seat of their lounge, ' + best.dine + ' more at a table or bar | ' + best.dup + ' seats taken twice, ' + best.out + ' outside the concourse');
+    check('most people waiting at a gate sit in its lounge, nobody shares a seat and every seat is in the building', best.dw > 100 && best.sat > best.dw * 0.5 && best.dup === 0 && best.out === 0); }
   if (bad) { console.log(bad + ' CHECK(S) FAILED'); process.exit(1); } }
 `;
 const dir = mkdtempSync(join(tmpdir(), 'simtest-'));
