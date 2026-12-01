@@ -13,6 +13,7 @@ import {
 } from './world';
 import { rectsOverlap, rectSegDist, segsIntersect, segDist } from './geom';
 import { ROUNDS, MOVER, PIER, HALL } from './config';
+import { hwyNear, hwyDist } from './ways';
 import { canPlacePier, followBend } from './world';
 import { simplePoly, polyBox, polyCentre } from './shapes';
 import type { Cut } from './shell';
@@ -517,7 +518,7 @@ export class UI {
       }
     }
     if (kind === 'road') {
-      consider({ x: clamp(p.x, 0, SITE.width), y: SITE.highwayY }, 2);
+      consider(hwyNear(p), 2);
       for (const z of this.world.zones) if (!ZONES[z.type].terminal) consider(edgePt(z), 3);
       // frontage guides: the line a road should follow to grow a curb along a terminal face
       const off = FRONTAGE.ideal + (this.opt.lanes >= 4 ? 8 : 4.5);
@@ -1727,7 +1728,7 @@ export class UI {
     // its own ends: free, or joined end to end (carried); held by anything else, it cannot slide
     for (const e of [o.a, o.b]) {
       const held = (this.world.rounds ?? []).some(r => dist(e, r) < ROUNDS[r.size].icd / 2 + 6) ? 'meets a roundabout'
-        : w.kind === 'road' && Math.abs(e.y - SITE.highwayY) <= 20 ? `meets ${'State Route 12'}`
+        : w.kind === 'road' && hwyDist(e) <= 24 ? `meets ${'State Route 12'}`
         : w.kind === 'taxi' && this.world.runways.some(r => segDistWay(e, r) < runwayWidth(dist(r.a, r.b)) / 2 + 6) ? 'meets a runway'
         : this.world.ways.some(q => q !== w && q.kind === w.kind && segDistWay(e, q) < 4 && dist(e, q.a) > 4 && dist(e, q.b) > 4) ? `meets another ${wayName(w.kind).toLowerCase()} part way along` : '';
       if (held) return out(`one end ${held}: drag that end${w.kind === 'taxi' ? ' (a taxiway\'s ends stay put: bend it instead)' : ' instead'}`);

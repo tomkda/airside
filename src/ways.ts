@@ -7,7 +7,7 @@
 //   ring there, so it can be placed on a crossroads, at a road's end or in the middle of a road, and it just works.
 //   The ring is one-way, anticlockwise (traffic keeps right).
 import { Pt, bezPts, bezMinRadius, dist, dot, norm, sub, segDist, polyLen, clamp } from './geom';
-import { ROUNDS, ROADS } from './config';
+import { ROUNDS, ROADS, SITE } from './config';
 
 export interface Curved { a: Pt; b: Pt; c?: Pt }
 /** A roundabout. `size` indexes ROUNDS. */
@@ -126,3 +126,12 @@ export function roadPieces(roads: { id: number; a: Pt; b: Pt; c?: Pt; lanes: num
   });
   return out;
 }
+
+/** v1.00: the highway as straight pieces, how far a point is from its centreline, and the nearest point on it. */
+export const hwySegs = (): { a: Pt; b: Pt }[] => SITE.highway.slice(1).map((b, i) => ({ a: SITE.highway[i], b }));
+export function hwyNear(p: Pt): Pt {
+  let best = SITE.highway[0], bd = Infinity;
+  for (const { a, b } of hwySegs()) { const d = sub(b, a); const L2 = dot(d, d) || 1; const t = clamp(dot(sub(p, a), d) / L2, 0, 1); const q = { x: a.x + d.x * t, y: a.y + d.y * t }; const dd = dist(p, q); if (dd < bd) { bd = dd; best = q; } }
+  return best;
+}
+export const hwyDist = (p: Pt) => dist(p, hwyNear(p));

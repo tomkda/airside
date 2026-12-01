@@ -3,7 +3,7 @@
 // "2.5D" is an oblique projection: y compresses and heights lift toward the top of the screen.
 import { runwayExits } from './airfield';
 import { Pt, Rect, add, mul, sub, norm, clamp, center, dist, sliceLine, offsetLine, polyLen, along, ribbon, segDist } from './geom';
-import { PAL, SITE, ZONES, LEVELS, Level, TUNE, TAXI_CLASSES, CLASSES, COMMERCE, FRONTAGE, Lod, GROWTH, WeatherKind, MOVER, LOS, STYLES, Style, FOOT } from './config';
+import { PAL, SITE, ZONES, LEVELS, Level, TUNE, TAXI_CLASSES, CLASSES, COMMERCE, FRONTAGE, Lod, GROWTH, WeatherKind, MOVER, LOS, STYLES, Style, FOOT , HIGHWAY } from './config';
 import { Los, losKind, losNow, losDay } from './los';
 import type { Sim, Flight } from './sim';
 import { Zone, Shop, Frame, WayKind, wayWidth, runwayWidth, siteOf, padRect } from './world';
@@ -12,7 +12,7 @@ import { Renderer3D } from './render3d';
 import { scenery } from './scenery';
 import { roadPlan } from './roads';
 import { carPoses, CAR_COLS } from './traffic';
-import { isRingRef, wayPts, wayMid } from './ways';
+import { isRingRef, wayPts, wayMid , hwyDist } from './ways';
 import { DECK } from './frontage';
 import { inJunction } from './shell';
 import { polyCentre, turn, centreOf, hallPts, shaped, gripsOf, Grip, zonePts, frameOf, bendPath, toWorld as shapeToWorld, heart, Shaped } from './shapes';
@@ -324,8 +324,10 @@ export class Renderer {
         // edge lines; on a one-way road the left one is yellow
         off(s.w / 2 - 0.5, 0.18, LINE); off(-(s.w / 2 - 0.5), 0.18, s.ow ? YEL : LINE);
         if (s.hwy) {   // three lanes each way either side of a barrier
-          this.pline(s.pts, 1.2, '#7F7A70', 'butt', 1); this.pline(s.pts, 0.3, '#CFC8BA', 'butt', 0.5);
-          g.setLineDash(dash); for (const k of [-8, -4.4, 4.4, 8]) this.pline(offsetLine(s.pts, k), 0.18, LINE, 'butt', 0.5); g.setLineDash([]);
+          // (v1.00: a planted median with a barrier down it, a yellow line at each inside edge, two lane lines each way)
+          this.pline(s.pts, HIGHWAY.median * 2, 'rgba(150,158,118,0.85)', 'butt', 1); this.pline(s.pts, 0.5, '#CFC8BA', 'butt', 0.6);
+          for (const k of [-1, 1]) { this.pline(offsetLine(s.pts, k * (HIGHWAY.median + 1.2)), 0.18, YEL, 'butt', 0.5); this.pline(offsetLine(s.pts, k * HIGHWAY.edge), 0.18, LINE, 'butt', 0.5); }
+          g.setLineDash(dash); for (const k of [-1, 1]) for (const q of HIGHWAY.lines) this.pline(offsetLine(s.pts, k * q), 0.18, LINE, 'butt', 0.5); g.setLineDash([]);
         } else if (s.ow) {
           g.setLineDash(dash); for (const k of s.lanes >= 4 ? [-s.w / 4, 0, s.w / 4] : [0]) off(k, 0.18, LINE); g.setLineDash([]);
         } else if (s.lanes >= 4) {
@@ -370,8 +372,8 @@ export class Renderer {
         }
       }
     }
-    this.label('STATE ROUTE 12', { x: 1500, y: HY + 48 }, 0, clamp(60 * z, 8, 11), PAL.ink3, { spacing: 3 });
-    this.label('TO LAKESHORE →', { x: SITE.cityX - 500, y: HY + 48 }, 0, clamp(60 * z, 8, 11), PAL.ink3, { spacing: 3 });
+    this.label('STATE ROUTE 12', { x: 1500, y: HY + 54 }, 0, clamp(60 * z, 8, 11), PAL.ink3, { spacing: 3 });
+    this.label('TO LAKESHORE →', { x: 6000, y: HY + 54 }, 0, clamp(60 * z, 8, 11), PAL.ink3, { spacing: 3 });
     for (const r of sim.world.ways) if (r.kind === 'road') this.wayHighlight(r.id, r.a, r.b, wayWidth('road', 0, r.lanes), wayPts(r));
     for (const r of RP.rounds) {
       const sel = this.selected?.kind === 'round' && this.selected.id === r.id, hov = this.hover?.kind === 'round' && this.hover.id === r.id;
@@ -1010,7 +1012,7 @@ export class Renderer {
       const inside = x + 420 > b.x && x < b.x + b.w && y + 360 > b.y && y < b.y + b.h; if (inside) continue;
       const h = hash2(x, y); if (h < 0.35) continue;
       const r = { x: x + 20 + h * 60, y: y + 20, w: 240 + h * 120, h: 200 + hash2(y, x) * 110 };
-      if (pointInLake(r.x, r.y) || pointInLake(r.x + r.w, r.y + r.h) || Math.abs(r.y + r.h / 2 - SITE.highwayY) < 220) continue;
+      if (pointInLake(r.x, r.y) || pointInLake(r.x + r.w, r.y + r.h) || hwyDist({ x: r.x + r.w / 2, y: r.y + r.h / 2 }) < 260) continue;
       this.poly(this.rectPts(r), h > 0.7 ? 'rgba(170,160,110,0.16)' : 'rgba(150,160,120,0.14)');
       if (z > 0.18) { g.save(); this.path(this.rectPts(r)); g.clip(); g.strokeStyle = 'rgba(120,112,84,0.16)'; g.lineWidth = 1; g.beginPath(); const step = 16; const diag = h > 0.6; for (let k = -r.h; k < r.w + r.h; k += step) { const [x0, y0] = this.P(r.x + k, r.y + (diag ? r.h : 0)), [x1, y1] = this.P(r.x + k + (diag ? r.h : 0), r.y + (diag ? 0 : r.h)); g.moveTo(x0, y0); g.lineTo(x1, y1); } g.stroke(); g.restore(); }
     }

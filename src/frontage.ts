@@ -12,10 +12,11 @@
 // Generated curbs are ordinary Zone objects with negative ids and an `auto` tag. They are rebuilt on every
 // derive and never saved, so moving a road or a module moves its curb with it.
 import { Pt, Rect, sub, dot, dist, norm, lerpPt, rectsOverlap, polyLen, segDist } from './geom';
-import { FRONTAGE, Level, ZoneType, ROUNDS } from './config';
+import { FRONTAGE, Level, ZoneType, ROUNDS, SITE } from './config';
+const SITE_H = SITE.height;
 import type { World, Zone, Way, RampGeo } from './world';
 import { sidesOf } from './gates';
-import { waySegs, wayPts, roundDef, Round } from './ways';
+import { waySegs, wayPts, roundDef, Round, hwySegs, hwyDist } from './ways';
 import { zonesOverlap, shaped, zonePts, inZone, Shaped, arcOf, curved, frameOf, toWorld, toLocal } from './shapes';
 
 export type Deck = 'dep' | 'arr' | 'both';
@@ -380,14 +381,14 @@ export const HEAD_ID = 2000000;
 export function autoForecourt(world: World, aprons: Rect[], highwayY: number, siteW: number, heads?: Head[]): Way[] {
   const out: Way[] = [];
   const drawn = world.ways.filter(w => w.kind === 'road');
-  const chords = [...drawn.flatMap(w => waySegs(w).map(([a, b]) => ({ a, b }))), { a: { x: 0, y: highwayY }, b: { x: siteW, y: highwayY } }];
+  const chords = [...drawn.flatMap(w => waySegs(w).map(([a, b]) => ({ a, b }))), ...hwySegs()];
   const blocked = blocker(world, world.zones, aprons);
   const over = (a: Zone, b: Zone) => rectsOverlap(shrink(a, 1), b);
   /** v0.82: is a point within `k` m of a taxiway's or runway's pavement (`blocked` only sees a line that crosses one)? */
   const nearAir = (p: Pt, k: number) => world.ways.some(w => w.kind === 'taxi' && segDist(p, w.a, w.b) < k + 12) || world.runways.some(r => segDist(p, r.a, r.b) < k + 40);
   /** Is there room for a turnaround of radius R at E: on the site, off every road in `roadsBy`, clear of other roundabouts and of everything `blocked` knows. */
   const headRoom = (E: Pt, R: number, fam: Zone[], roadsBy: { a: Pt; b: Pt }[]) => {
-    if (E.x < R + 10 || E.x > siteW - R - 10 || E.y < R + 10 || E.y > highwayY - R - 30) return false;
+    if (E.x < R + 10 || E.x > siteW - R - 10 || E.y < R + 10 || E.y > SITE_H - R - 10 || hwyDist(E) < R + 30) return false;
     if (roadsBy.some(c => segDist(E, c.a, c.b) < R + 10) || (world.rounds ?? []).some(r => dist(E, { x: r.x, y: r.y }) < R + roundDef(r).icd / 2 + 8) || (heads ?? []).some(r => dist(E, r) < R + roundDef(r).icd / 2 + 8)) return false;
     if (nearAir(E, R + 12)) return false;
     return ![0, 1, 2, 3, 4, 5].some(k => { const dv = { x: Math.cos(k * Math.PI / 6) * (R + 5), y: Math.sin(k * Math.PI / 6) * (R + 5) }; return blocked({ x: E.x - dv.x, y: E.y - dv.y }, { x: E.x + dv.x, y: E.y + dv.y }, fam); });
@@ -670,7 +671,7 @@ export function autoForecourt(world: World, aprons: Rect[], highwayY: number, si
         // (v0.99: also where a road turns away at the right distance for a corner ramp but none fitted: the frontage is run on past that junction)
         if (fc.given && own && (!leg || (!corners0[corners0.length - 1] && !flies[flies.length - 1]))) { const u = away, h = roadWidth(own.r.lanes) / 2, o = h + DECK.lane / 2;
           const sum = SLIP.shift + SLIP.climb + SLIP.draw + RAMP.lane + RAMP.taper;
-          const rest = [...drawn.filter(w => w !== own!.r).flatMap(w => waySegs(w).map(([a2, b2]) => ({ a: a2, b: b2 }))), { a: { x: 0, y: highwayY }, b: { x: siteW, y: highwayY } }, ...out.flatMap(q => waySegs(q).map(([a2, b2]) => ({ a: a2, b: b2 })))];
+          const rest = [...drawn.filter(w => w !== own!.r).flatMap(w => waySegs(w).map(([a2, b2]) => ({ a: a2, b: b2 }))), ...hwySegs(), ...out.flatMap(q => waySegs(q).map(([a2, b2]) => ({ a: a2, b: b2 })))];
           let ring = (world.rounds ?? []).filter(r => dist({ x: r.x, y: r.y }, E) < roundDef(r).icd / 2 + 2).reduce((mx, r) => Math.max(mx, roundDef(r).icd / 2), 0);
           const H0 = fc.lines ? fc.lines[ei][0] : { x: E.x - u.x * past, y: E.y - u.y * past };   // on the road, abreast of the hall's end
           // (v0.76: the road from there to its end, point by point: two points if it is straight)
@@ -720,7 +721,7 @@ export function autoForecourt(world: World, aprons: Rect[], highwayY: number, si
           const r = drawn.find(w => !w.c && segDist(Q, w.a, w.b) < 1 && Math.abs(dot(norm(sub(w.b, w.a)), away)) > 0.985);
           if (r && dq > 30) { const rEnd = dot(sub(r.b, r.a), away) > 0 ? r.b : r.a; const pastE = ext + dot(sub(rEnd, Q), away); const h = roadWidth(r.lanes) / 2;
             const ring = (world.rounds ?? []).filter(q => dist({ x: q.x, y: q.y }, rEnd) < roundDef(q).icd / 2 + 2).reduce((mx, q) => Math.max(mx, roundDef(q).icd / 2), 0);
-            const rest = [...drawn.filter(w => w !== r).flatMap(w => waySegs(w).map(([a2, b2]) => ({ a: a2, b: b2 }))), { a: { x: 0, y: highwayY }, b: { x: siteW, y: highwayY } }, ...out.flatMap(q => waySegs(q).map(([a2, b2]) => ({ a: a2, b: b2 })))];
+            const rest = [...drawn.filter(w => w !== r).flatMap(w => waySegs(w).map(([a2, b2]) => ({ a: a2, b: b2 }))), ...hwySegs(), ...out.flatMap(q => waySegs(q).map(([a2, b2]) => ({ a: a2, b: b2 })))];
             const H0 = { x: Q.x - away.x * ext, y: Q.y - away.y * ext };
             for (const k of [1, 0.8, 0.6, SLIP.least]) { const g = slipOn([H0, rEnd], { x: -oE.x, y: -oE.y }, away, h, k, pastE - (ring ? RAMP.clear : 6), ring, rest, fam, false, dq, ext + 20 - SLIP.land); if (g) { fars[fars.length - 1] = g; break; } } } }
         hasLeg.push(!!leg);
@@ -935,7 +936,7 @@ export function autoRoads(world: World, zones: Zone[], aprons: Rect[], highwayY:
   // a curved road is a run of straight chords here: a drive can meet any of them
   // (v0.28: never a deck ramp: a ramp is one-way, has no junctions along it, and its speed-change lane runs right
   //  beside the approach road, nearer than the road itself to anything on that side)
-  const roads = [...[...world.ways.filter(w => w.kind === 'road'), ...extra.filter(w => w.fore !== 'ramp')].flatMap(w => waySegs(w).map(([a, b]) => ({ ...w, a, b, c: undefined }))), { id: -1, kind: 'road' as const, a: { x: 0, y: highwayY }, b: { x: siteW, y: highwayY }, cls: 0, lanes: 6 }];
+  const roads = [...[...world.ways.filter(w => w.kind === 'road'), ...extra.filter(w => w.fore !== 'ramp')].flatMap(w => waySegs(w).map(([a, b]) => ({ ...w, a, b, c: undefined }))), ...hwySegs().map(q => ({ id: -1, kind: 'road' as const, a: q.a, b: q.b, cls: 0, lanes: 6 }))];
   const blocked = blocker(world, zones, aprons);
   const onSeg = (p: Pt, a: Pt, b: Pt): Pt => { const dx = b.x - a.x, dy = b.y - a.y; const L2 = dx * dx + dy * dy || 1; const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L2)); return { x: a.x + dx * t, y: a.y + dy * t }; };
   for (const fac of zones.filter(z => NEEDS_ROAD.has(z.type))) {
