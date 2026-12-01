@@ -48,7 +48,7 @@ const layouts = [
     R(w, 15).a = P(-800); R(w, 15).b = P(800); R(w, 14).a = { x: P(-800).x, y: 5700 }; R(w, 14).b = P(-800); R(w, 16).a = P(800); R(w, 16).b = { x: P(800).x, y: 5700 }; }],
   ['a road through along the face with a car park on the hall side past the east end', w => { through(w, 2900); w.zones.push({ id: 950, type: 'parking', level: 0, x: 3300, y: 2760, w: 300, h: 120, tier: 0 }); }, 'any'],
   ['a one-way road drawn through along the face', w => { through(w, 2900); R(w, 15).oneway = true; const t = R(w, 15).a; R(w, 15).a = R(w, 15).b; R(w, 15).b = t; }, 'any'],
-  ['a curved road that swings away from the hall', w => { bare(w); R(w, 14).b = { x: 2780, y: 2960 }; R(w, 15).a = { x: 2780, y: 2960 }; R(w, 15).b = { x: 3320, y: 2960 }; R(w, 15).c = { x: 3050, y: 2840 }; R(w, 16).a = { x: 3320, y: 2960 }; }, 'none'],
+  ['a curved road that swings away from the hall', w => { bare(w); R(w, 14).b = { x: 2780, y: 2960 }; R(w, 15).a = { x: 2780, y: 2960 }; R(w, 15).b = { x: 3320, y: 2960 }; R(w, 15).c = { x: 3050, y: 2840 }; R(w, 16).a = { x: 3320, y: 2960 }; }],
 ];
 let two = 0;
 for (const [name, edit, expect] of layouts) {
@@ -66,7 +66,15 @@ for (const [name, edit, expect] of layouts) {
   if (dk && g.length === 2 && flat === 0) check(name + ': the deck is at grade where its ramps leave their roads and level between', (f?.scheme === 'trumpet' ? [dk.zs[0], dk.zs[dk.zs.length - 1]].sort().join() === '0,1' : dk.zs[0] === 0 && dk.zs[dk.zs.length - 1] === 0) && Math.max(...dk.zs) === 1);   // (a trumpet's deck stays level at its far end, where it is a turning head)
 }
 console.log(two + ' of ' + layouts.length + ' layouts have a built ramp up and a built ramp down');
-check('all the layouts but one have both ramps (' + two + ' of ' + layouts.length + ')', two >= layouts.length - 1);
+check('every layout has both ramps (' + two + ' of ' + layouts.length + ')', two === layouts.length);
+// v0.99: one dead-end road from the highway, ending anywhere in front of the hall or beside it (the random hunt's
+// commonest failure: only a road ending near the hall's middle used to get both ramps)
+{ let n = 0, good = 0; const bad = [];
+  for (const y of [2930, 3010, 3090, 3170]) for (let x = 2750; x <= 3350; x += 50) { const w = sampleWorld(); bare(w); w.ways = w.ways.filter(q => q.kind !== 'road'); road(w, { x, y: 5700 }, { x, y });
+    const d = derive(w); const g = d.autoRoads.filter(q => q.rg); const flat = d.decks.filter(q => !q.branch).reduce((t, q) => t + (q.flat ?? 0), 0);
+    n++; if (d.terminals[0]?.active && d.decks.length && flat === 0 && g.some(q => q.rg.up) && g.some(q => !q.rg.up)) good++; else bad.push(x + ',' + y); }
+  console.log('one dead-end road ending at each of ' + n + ' places before the hall: ' + good + ' open with a ramp up and a ramp down and no deck end without one' + (bad.length ? ' | not: ' + bad.join(' ') : ''));
+  check('a dead-end road ending anywhere before the hall gives it both ramps (' + good + ' of ' + n + ')', good === n); }
 // a day's flying on four of them, one of each kind of ramp
 for (const i of [0, 4, 7, 15]) { const [name, edit] = layouts[i]; const w = sampleWorld(); edit(w); const sim = new Sim(w, 7); sim.relayout(); let ms = 0, st = 0, px = 0; sim.onDayEnd = r => { ms += r.stats.missed; st += r.stats.stranded; px += r.stats.paxDep; }; sim.startDay(); while (sim.day < 1) sim.step(0.25);
   console.log('   a day on ' + name + ': departing', px, 'missed', ms, 'stranded', st); check('a day on ' + name + ' flies with 0 missed and 0 stranded', ms === 0 && st === 0 && px > 1000); }

@@ -468,9 +468,56 @@ export function autoForecourt(world: World, aprons: Rect[], highwayY: number, si
       if (!own) continue;
     }
     if (out.some(w => w.fore === 'face' && sides.some(q => q.L >= FRONTAGE.minLen && fronts(w, q.sd, q.L, q.al)))) continue;   // a neighbour's forecourt already serves it
-    let best: { a: Pt; b: Pt; legs: { a: Pt; b: Pt }[]; cost: number; ramps: RampGeo[]; chain?: Pt[]; scheme: NonNullable<Way['scheme']>; own?: Way; exts?: { a: Pt; b: Pt; size: number; first: boolean }[]; head?: { p: Pt; size: number; first: boolean } } | null = null;
+    type Best = { a: Pt; b: Pt; legs: { a: Pt; b: Pt }[]; cost: number; ramps: RampGeo[]; chain?: Pt[]; scheme: NonNullable<Way['scheme']>; own?: Way; /** v0.99: a ramp at each end (not both at one) */ ends2?: boolean; exts?: { a: Pt; b: Pt; size: number; first: boolean }[]; head?: { p: Pt; size: number; first: boolean } };
+    let best: Best | null = null as Best | null;
     // the faces a forecourt might front: each straight side, and (v0.34) each curved wall, whose frontage road follows
     // it as a chain of chords
+    // v0.99: a second pass. Where the first leaves the hall with fewer than two ramps (a dead-end road off its middle,
+    // a U of roads too near, a road beside it), the hall lays the plainest forecourt there is: a frontage road along
+    // its longest open face, one link to the nearest road, and the frontage run on at each end to a turnaround with a
+    // slip ramp (v0.74's run-on of a drawn frontage, applied to one the hall lays itself). It is kept only if it has
+    // more ramps than the first, or the first found nothing at all.
+    let best0: Best | null = null as Best | null; let fb: { vf: Way; feeder: { a: Pt; b: Pt } | null } | null = null;
+    for (let pass = 0; pass < 2; pass++) {
+    if (pass === 1) {
+      // (also where the first pass fronted a short end wall though a long face is open: the long face is the hall's front)
+      const longest = Math.max(...sidesOf(m).map(sd => dist(sd.a, sd.b)));
+      const short = !!best && !best.chain && dist(best.a, best.b) - 2 * ext < 0.6 * longest;
+      if (own || curved(m) || m.type !== 'checkin' || (best && best.ramps.length >= 2 && !short)) break;
+      const reach2 = [...chords, ...out.filter(q => q.fore === 'face' || q.fore === 'link').map(q => ({ a: q.a, b: q.b }))];
+      let pick: { A: Pt; B: Pt; al: Pt; o: Pt; feeder: { a: Pt; b: Pt } | null; cost: number; over: [number, number]; L: number } | null = null;
+      for (const sd of sidesOf(m)) { const L = dist(sd.a, sd.b); if (L < FRONTAGE.minLen || sd.curve !== undefined) continue; const al = norm(sub(sd.b, sd.a));
+        const probe = faceBox(lerpPt(sd.a, sd.b, 0.1), lerpPt(sd.a, sd.b, 0.9), sd.out, 1.5);
+        if (world.zones.some(o => !fam.includes(o) && TERMINAL_SET.has(o.type) && hits(probe, o))) continue;
+        const at = (t: number, k: number): Pt => ({ x: sd.a.x + al.x * t + sd.out.x * k, y: sd.a.y + al.y * t + sd.out.y * k });
+        const A = at(0, off), B = at(L, off);
+        if (blocked(A, B, fam) || blocked(at(0, off - half), at(L, off - half), fam) || blocked(at(0, off + half), at(L, off + half), fam)) continue;
+        if (out.some(q => q.fore !== 'ramp' && segsCross(A, B, q.a, q.b)) || (heads ?? []).some(hd => segDist(hd, A, B) < roundDef(hd).icd / 2 + 8)) continue;
+        const lot = faceBox(sd.a, sd.b, sd.out, off + half);
+        if (world.zones.some(o => o.level === 0 && !fam.includes(o) && hits(shrink(lot, 1), o))) continue;
+        // the nearest road in front of this face: an end of one, or the point of one abreast of the frontage
+        for (const c of reach2) { const cd = norm(sub(c.b, c.a)), cl = dist(c.a, c.b); const onC = (q: Pt) => { const t = Math.max(0, Math.min(cl, dot(sub(q, c.a), cd))); return { x: c.a.x + cd.x * t, y: c.a.y + cd.y * t }; };
+          for (const P of [c.a, c.b, onC(A), onC(B), onC(lerpPt(A, B, 0.5))]) for (const wide of [true, false]) { if (dot(sub(P, A), sd.out) < -1) continue;
+            // (a road out past an end of the face: the frontage runs on to abreast of it, up to 150 m, and the link
+            //  comes square into its end, where a corner ramp or a run-on past the corner can be had; failing that,
+            //  the link runs to the end of the face itself)
+            const tp = dot(sub(P, A), al); const lim = wide ? SLIP.reach : 0; const t = Math.max(-lim, Math.min(L + lim, tp)); const Q = { x: A.x + al.x * t, y: A.y + al.y * t }; const dd = dist(P, Q); if (dd > FRONTAGE.reach) continue;
+            const over: [number, number] = [Math.max(0, -t), Math.max(0, t - L)];
+            if (!wide && tp >= 0 && tp <= L) continue;   // (the same link as the wide one)
+            if ((over[0] || over[1]) && (dd < 30 || blocked(t < 0 ? Q : B, t < 0 ? A : Q, fam))) continue;
+            if ((heads ?? []).some(hd => segDist(hd, P, Q) < roundDef(hd).icd / 2 + 8 && dist(hd, P) > roundDef(hd).icd / 2 + 8)) continue;
+            if (dd > 3 && (blocked(P, Q, fam) || world.zones.some(o => o.level === 0 && !fam.includes(o) && [0.2, 0.5, 0.8].some(k => inZone(lerpPt(P, Q, k), o, 6))))) continue;
+            // (the long face first: a short one costs what the long one's length would save a passenger's walk)
+            const cost = dd + (dd > 3 && Math.abs(dot(norm(sub(Q, P)), al)) > 0.5 ? 60 : 0) - L + (wide ? 0 : 200);   // (a link at a slant only where no square one can be had)
+            if (!pick || cost < pick.cost) pick = { A: t < 0 ? Q : A, B: t > L ? Q : B, al, o: sd.out, feeder: dd > 3 ? { a: P, b: Q } : null, cost: cost + over[0] + over[1], over, L }; } } }
+      if (!pick) break;
+      best0 = best; best = null;
+      const vf: Way = { id: FORE + m.id * 4, kind: 'road', a: pick.A, b: pick.B, cls: 0, lanes: 4, fore: 'face' };
+      fb = { vf, feeder: pick.feeder };
+      if (fb.feeder) out.push({ id: FORE + m.id * 4 + 3, kind: 'road', a: fb.feeder.a, b: fb.feeder.b, cls: 0, lanes: 4, fore: 'link' });
+      const fd = fb.feeder; const giv = (i: number) => (pick!.over[i] > 0 && fd ? { a: fd.b, b: fd.a } : null);
+      own = { r: vf, fc: { a: pick.A, b: pick.B, ends: [[pick.A, { x: -pick.al.x, y: -pick.al.y }, pick.o], [pick.B, pick.al, pick.o]], given: [giv(0), giv(1)], past: [pick.over[0], pick.over[1]] } };
+    }
     const fcs: FC[] = own ? [own.fc] : [];
     for (const { sd, L, al } of own ? [] : sidesOf(m).map(sd => ({ sd, L: dist(sd.a, sd.b), al: norm(sub(sd.b, sd.a)) }))) {
       if (L < FRONTAGE.minLen) continue;
@@ -620,7 +667,8 @@ export function autoForecourt(world: World, aprons: Rect[], highwayY: number, si
         } else { corners0.push(null); flies.push(null); }
         // v0.73: no road turns away here, but the drawn road runs on: a slip ramp beside it, on the terminal's side
         // first (traffic then passes the doors with the kerb on its right), and one on the far side
-        if (fc.given && !leg && own) { const u = away, h = roadWidth(own.r.lanes) / 2, o = h + DECK.lane / 2;
+        // (v0.99: also where a road turns away at the right distance for a corner ramp but none fitted: the frontage is run on past that junction)
+        if (fc.given && own && (!leg || (!corners0[corners0.length - 1] && !flies[flies.length - 1]))) { const u = away, h = roadWidth(own.r.lanes) / 2, o = h + DECK.lane / 2;
           const sum = SLIP.shift + SLIP.climb + SLIP.draw + RAMP.lane + RAMP.taper;
           const rest = [...drawn.filter(w => w !== own!.r).flatMap(w => waySegs(w).map(([a2, b2]) => ({ a: a2, b: b2 }))), { a: { x: 0, y: highwayY }, b: { x: siteW, y: highwayY } }, ...out.flatMap(q => waySegs(q).map(([a2, b2]) => ({ a: a2, b: b2 })))];
           let ring = (world.rounds ?? []).filter(r => dist({ x: r.x, y: r.y }, E) < roundDef(r).icd / 2 + 2).reduce((mx, r) => Math.max(mx, roundDef(r).icd / 2), 0);
@@ -652,6 +700,7 @@ export function autoForecourt(world: World, aprons: Rect[], highwayY: number, si
             const p2 = Math.ceil(SLIP.ext * sum + more + SLIP.land + RAMP.clear + R); const E2 = { x: H0.x + u.x * p2, y: H0.y + u.y * p2 };
             const side = (q: Pt, d2: number) => ({ x: q.x + oE.x * d2, y: q.y + oE.y * d2 });
             if (blocked(E, E2, fam) || blocked(side(E, h), side(E2, h), fam) || blocked(side(E, -h), side(E2, -h), fam)) continue;
+            if ((heads ?? []).some(hd => segDist(hd, E, E2) < roundDef(hd).icd / 2 + R + 10)) continue;   // (v0.99: nor into a turnaround an earlier hall laid)
             if ([0.25, 0.5, 0.75].some(t => rest.some(c => segDist(lerpPt(E, E2, t), c.a, c.b) < 12) || nearAir(lerpPt(E, E2, t), h + 6)) || !headRoom(E2, R, fam, rest)) continue;
             // (v0.84: nor along another hall's face, or with its turnaround before one: that ground is the other hall's forecourt)
             if ([0.25, 0.5, 0.75, 1].some(t => world.zones.some(z => !fam.includes(z) && (z.type === 'checkin' || z.type === 'claim') && inZone(lerpPt(E, E2, t), z, FRONTAGE.maxGap + 14 + (t === 1 ? R : 0))))) continue;
@@ -689,7 +738,7 @@ export function autoForecourt(world: World, aprons: Rect[], highwayY: number, si
         const Rs = [0, 1].map(i => flies[i] ?? slips[i][0]), Ls = [0, 1].map(i => corners0[i] ?? slips[i][1]);
         const both = [0, 1].find(i => Rs[i] && Ls[i]);
         rampsHere = Rs[0] && Rs[1] ? [Rs[0], Rs[1]] : Ls[0] && Ls[1] ? [Ls[0], Ls[1]] : both !== undefined ? [Rs[both]!, Ls[both]!] : [...Rs, ...Ls].filter((q): q is RampGeo => !!q).slice(0, 1);
-        if (rampsHere.length) best = { a, b, legs: [], cost: 0, ramps: rampsHere, scheme: 'none', own: own!.r, exts: exts.filter((q): q is NonNullable<typeof q> => !!q) };
+        if (rampsHere.length) best = { a, b, legs: [], cost: 0, ramps: rampsHere, scheme: 'none', own: own!.r, ends2: (!!Rs[0] && !!Rs[1]) || (!!Ls[0] && !!Ls[1]), exts: exts.filter((q): q is NonNullable<typeof q> => !!q) };
         continue;
       }
       if (flies.length === 2 && flies[0] && flies[1]) { rampsHere = [flies[0], flies[1]]; scheme = 'flyover'; }
@@ -709,6 +758,12 @@ export function autoForecourt(world: World, aprons: Rect[], highwayY: number, si
           head = { p: E, size, first: dot({ x: -t.y, y: t.x }, oE) < 0 }; break; } }
       if (!best || cost < best.cost) best = { a, b, legs, cost, ramps: rampsHere, scheme, ...(fc.chain ? { chain: fc.chain } : {}), ...(head ? { head } : {}) };
     }
+    }
+    if (fb) { const b1: Best = best ?? { a: fb.vf.a, b: fb.vf.b, legs: [], cost: 0, ramps: [], scheme: 'none', own: fb.vf, exts: [] };
+      const wasShort = !!best0 && !best0.chain && dist(best0.a, best0.b) - 2 * ext < 0.6 * Math.max(...sidesOf(m).map(sd => dist(sd.a, sd.b)));
+      if (!best0 || (b1.ramps.length >= 2 && (b1.ramps.length > best0.ramps.length || (wasShort && !!b1.ends2)))) { best = b1; b1.scheme = b1.ramps.length >= 2 ? 'slip' : 'none';
+        out.push({ ...fb.vf, scheme: b1.scheme }); }
+      else { best = best0; const k = out.findIndex(q => q.id === FORE + m.id * 4 + 3); if (k >= 0) out.splice(k, 1); fb = null; } }
     if (!best) continue;
     if (best.own) {
       // (v0.74: and the stretches it added to the drawn road, each with its turnaround)
