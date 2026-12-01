@@ -26,7 +26,7 @@ import { runwayExits, rapidExit, secondRunway, exitFactor } from './airfield';
 import { FORE, FACE_ID, FORECOURTS, RAMP_ID, EAR_ID, HEAD_ID } from './frontage';
 import type { RampGeo } from './world';
 import { sectionOf, sectionAlong, Section } from './section';
-import { EXITS, BAGS, PARK } from './config';
+import { EXITS, BAGS, PARK, ROUTES } from './config';
 import { carryStands, inZone, zonesOverlap, zoneBox, centreOf, shaped, polyArea, zonePts, Grip, Geom, GripLimits, geomOf, setGeom, gripsOf, regrip, arcOf, heart, endWidths, frameOf } from './shapes';
 import { parallelTaxi, canTurn, derive, Derived, gripsFor, canPlaceTurned, TURNABLE, BENDS, PlaceCheck } from './world';
 import { holdScenery } from './scenery';
@@ -2880,6 +2880,7 @@ export class UI {
         <div><b>${p.rejectedGates + p.rejectedRunway + p.rejectedAircraft}</b><span>turned away</span></div>
       </div>
       <p class="limit"><span class="label">Limit today</span> ${esc(p.limit)}. ${limitText[p.limit] ?? ''}</p>
+      ${s.routes < 1 ? `<p class="limit"><span class="label">Routes</span> ${Math.round(s.routes * 100)}% of the region's demand. Airlines add ${Math.round(ROUTES.step * 100)}% after each good day (satisfaction ${ROUTES.good} or better, nobody stranded, no flight turned away). ${esc(s.routesNote)}</p>` : ''}
       <table class="tbl"><thead><tr><th>Airline</th><th>Fleet</th><th>Asked</th><th>Got</th></tr></thead><tbody>${rows}</tbody></table>
       ${sj}
       <p class="muted small">Catchment ${n0(s.population)} people, growing ${(SITE.growth * 100).toFixed(1)}% a year. Reputation ${(s.rep * 100).toFixed(0)} raises demand and load factors.</p>

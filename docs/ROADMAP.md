@@ -73,7 +73,7 @@ Each item says what is wrong now, what it should become, and how we will know it
 
 ## Track E: the game
 
-- **E1. Demand you build.** The region sets a ceiling; the airport's share of it grows with routes, and routes come from stands, runway length, service and fees. A seven-gate field starts with a handful of flights and earns its way up. Airline negotiations (which exist as offers) become the lever.
+- **E1. Demand you build.** *(v1.06: a young airport starts at 45% of the region's demand and earns 5% a good day. Still to do: routes by airline and destination, negotiated; a regional ceiling that grows.)* The region sets a ceiling; the airport's share of it grows with routes, and routes come from stands, runway length, service and fees. A seven-gate field starts with a handful of flights and earns its way up. Airline negotiations (which exist as offers) become the lever.
 - **E2. Advice all the way up.** After access: international (passport control laid out in a click), a second concourse, larger aircraft (the runway and taxiway works as one priced package), a second terminal. The scripted player should reach four stars without a human.
 - **E3. Money and time.** Costs and returns rescaled so that a building pays back in a sensible number of weeks; bonds against revenue; construction that takes days and shows as a site (hoarding in plan, scaffold and crane in 3D); sandbox stays instant.
 - **E4. Scenario sites:** a coastal strip, a valley, a constrained city edge, each with terrain and a brief.

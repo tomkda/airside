@@ -543,6 +543,12 @@ export const BAGS = { perDesk: 30, sys: 9, tug: 250, detour: 1.3, load: 4, close
   /** v0.90: a flight waits up to `wait` minutes past its time for bags that are that close to making it; a passenger
    *  whose bag is left behind loses `sore` points of satisfaction */
   wait: 5, sore: 20 };
+/** v1.06: routes. A new airport does not open with the whole region flying from it: it starts with `start` of the
+ *  region's demand, and after each good day (satisfaction of `good` or better, at most `missed` of departing
+ *  passengers missing their flights, nobody stranded, no flight turned away for a gate or the runway) airlines add
+ *  routes worth `step` more; after a poor one (satisfaction under `poor`, or anyone stranded) they take `drop` back,
+ *  never below `start`. The sample airport, and any save from before v1.06, is established: 1. */
+export const ROUTES = { start: 0.45, step: 0.05, drop: 0.04, good: 78, poor: 62, missed: 0.02 };
 export const BANK = { n: 8, window: 50, connect: 40, stagger: 2, share: 0.35, maxIn: 0.6, days: 14, bonus: 3_000_000, mct: 28,
   slots: [{ name: 'Morning', hour: 7 }, { name: 'Midday', hour: 12.5 }, { name: 'Evening', hour: 17.5 }] };
 export interface Bank { id: number; airline: string; hour: number; n: number; until: number }
