@@ -37,7 +37,18 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v1.00)
+## What's in the alpha (v1.01)
+
+- **Interchanges (v1.01):** a road brought to the highway used to meet it at a level junction, with every car turning across six lanes. Now the highway is **two one-way carriageways** either side of its median, and a road that reaches it gets an **interchange** by itself: a trumpet, the interchange for a road that ends at a highway.
+  - The road is carried **over both carriageways on a bridge**.
+  - On its own side, a right turn on and a right turn off.
+  - On the far side, traffic leaving the highway goes under the bridge, round a **loop** and up to the bridge's end; traffic joining it comes off the bridge, round outside the loop, and merges.
+  - Nothing turns across traffic. Cars really drive it: they come on at one end of the highway on their own carriageway, take the ramp, and leave by the other carriageway.
+  - Where there is no room (the road comes in at a slant, the highway is curving, a building, lot, roundabout or another road is in the way, another interchange is too near, or the site's edge), the road keeps a level junction and the design check says why and what an interchange needs.
+  - `roads.mjs` checks it: both of the sample's approach roads get one, no piece of road crosses the median, and in a day every car that comes off the highway does so by a ramp, with nobody stranded.
+
+  ![An interchange](docs/shots/v101-interchange.png)
+  ![The same in the model](docs/shots/v101-interchange-3d.png)
 
 - **A highway that looks like one (v1.00):** State Route 12 was a straight 24 m strip along the bottom edge. It is now a **six-lane divided highway**: three 3.65 m lanes each way, shoulders, and a planted median with a barrier, 36 m across. It **curves** in from the west edge, runs a long tangent past the airport and bends away north-east into the town. Roads still meet it at a level junction; interchanges are next (A2 in `docs/ROADMAP.md`).
   - Nothing in the game assumes a straight highway at one y any more: the road network, forecourt links, turnarounds, trees, footbridges and the road tool's snap all follow its line.
@@ -671,6 +682,7 @@ The sim never reads the renderer, and the renderer never writes the sim. That sp
 
 - A taxilane's way round obstacles (v0.37) turns at the corners of their bounding boxes, so round a bent pier or a free area it can be longer than it needs to be; it cannot go round the lake or a roundabout, or reach a taxiway more than 400 m from the stands.
 - Construction is instant; no build time or disruption yet.
+- Interchanges (v1.01): only the trumpet, for a road that ends at the highway. A road that crosses it (a diamond), two roads close together (a shared interchange), and a cloverleaf are not built. Ramps have no tapers, gores or signs yet, the loop is tight (44 m), and the bridge rises at about 9%. An interchange is free and cannot be chosen or moved except by moving the road.
 - The starter airport (v0.98) draws the same demand as the sample, because demand comes from the region and not from what the airport offers: its seven gates are busy from the first day. See E1 in docs/ROADMAP.md.
 - The baseboard (v0.94): roads stop at the site's edge and do not run out across the rim; the board is the same by night, with no light of its own; the scale bar's label is not laid out for a rim narrower than it.
 - The opening (v0.92): the runway tool warns of a runway that leaves too little, but nothing can be borrowed, and a first airport is left with under $100M. The advisor's car park (v0.93) is always an upright rectangle on the kerb side of an open terminal's first hall; it does not look elsewhere, and it sizes a second lot by the parties turned away, not by what the first one lacks. The crosswind card (v0.95) only explains; it lays no crosswind runway.

@@ -345,18 +345,17 @@ export class Renderer3D {
       if (s.ramp || s.len - s.trimA - s.trimB < 2) continue;
       const mid = sliceLine(s.pts, s.trimA, s.len - s.trimB);
       const solid = (k: number, w: number, c: string) => chords(offsetLine(mid, k), (a, b) => m(a, b, w, c, 0.17), 0.05);
-      solid(s.w / 2 - 0.6, 0.2, WHITE); solid(-(s.w / 2 - 0.6), 0.2, s.ow ? YELLOW : WHITE);
-      if (s.hwy) {   // (v1.00: the planted median, its barrier, yellow inside edges, white outside edges and lane lines)
-        chords(s.pts, (a, b) => m(a, b, HIGHWAY.median * 2, '#A8AC8A', 0.165), 0.3);
-        for (const k of [-1, 1]) { chords(offsetLine(s.pts, k * (HIGHWAY.median + 1.2)), (a, b) => m(a, b, 0.2, YELLOW, 0.17), 0.05); chords(offsetLine(s.pts, k * HIGHWAY.edge), (a, b) => m(a, b, 0.2, WHITE, 0.17), 0.05);
-          for (const q of HIGHWAY.lines) dashedPath(offsetLine(s.pts, k * q), 0.18, WHITE, 3, 9, 0.17); } }
+      if (!s.hwy) { solid(s.w / 2 - 0.6, 0.2, WHITE); solid(-(s.w / 2 - 0.6), 0.2, s.ow ? YELLOW : WHITE); }
+      if (s.hwy) {   // (v1.01: one carriageway: yellow inside edge, white outside, two lane lines)
+        chords(offsetLine(s.pts, HIGHWAY.cEdge[0]), (a, b) => m(a, b, 0.2, YELLOW, 0.17), 0.05); chords(offsetLine(s.pts, HIGHWAY.cEdge[1]), (a, b) => m(a, b, 0.2, WHITE, 0.17), 0.05);
+        for (const q of HIGHWAY.cLines) dashedPath(offsetLine(s.pts, q), 0.18, WHITE, 3, 9, 0.17); }
       else if (s.ow) for (const k of s.lanes >= 4 ? [-s.w / 4, 0, s.w / 4] : [0]) dashedPath(offsetLine(mid, k), 0.18, WHITE, 3, 6, 0.17);
       else if (s.lanes >= 4) { solid(-0.25, 0.18, YELLOW); solid(0.25, 0.18, YELLOW); for (const k of [-1, 1]) dashedPath(offsetLine(mid, k * s.w / 4), 0.18, WHITE, 3, 6, 0.17); }
       else dashedPath(mid, 0.18, YELLOW, 3, 6, 0.17);
     }
     // v0.30: the deck's own markings, at the deck's height as it climbs, and its ramp terminals on the ground: the broken
     // line along each speed-change lane, the painted gore with its chevrons, and the arrows in the lane
-    for (const dk of d.decks) {
+    for (const dk of [...d.decks, ...d.bridges]) {
       const n = dk.pts.length; const zAt = (i: number) => 0.2 + (LEVELS[1].z0 - 0.2) * dk.zs[i] + 0.04;
       // a line `f` of the way out from the centreline to an edge (inset from it), between two points, at their heights
       const edgePt = (i: number, k: number) => {
@@ -416,7 +415,7 @@ export class Renderer3D {
 
     // ---- upper decks: slab on columns with ramps; curb canopies over the sidewalk at each curb
     const misc: Box[] = [];
-    for (const dk of d.decks) {
+    for (const dk of [...d.decks, ...d.bridges]) {
       // v0.13: the slab follows the deck's own path, climbing along each ramp from the road it splits from
       const z1 = LEVELS[1].z0;
       add3(slabPath(dk.pts, dk.zs.map(k => 0.2 + (z1 - 0.2) * k), dk.ws.map(w => w + 1.2), 0.8, '#8E8A83'));

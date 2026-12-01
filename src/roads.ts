@@ -29,7 +29,7 @@ export interface RoadPlan {
 }
 
 const cache = new WeakMap<Derived, RoadPlan>();
-const widthOf = (kind: string, lanes: number) => (kind === 'hwy' ? HIGHWAY.width : lanes >= 4 ? 16 : 9);
+const widthOf = (kind: string, lanes: number) => (kind === 'hwy' ? HIGHWAY.carriage : lanes >= 4 ? 16 : lanes === 1 ? 5.5 : 9);
 /** Right-hand side of a direction on screen (y runs down). Traffic keeps right. */
 const right = (d: Pt): Pt => ({ x: -d.y, y: d.x });
 
@@ -55,7 +55,7 @@ export function roadPlan(d: Derived): RoadPlan {
   for (const e of net.edges) {
     if (isRingRef(e.ref)) continue;
     const a = net.nodes[e.u], b = net.nodes[e.v];
-    segs.push({ a, b, w: widthOf(e.kind, e.lanes), lanes: e.kind === 'hwy' ? 6 : e.lanes, hwy: e.kind === 'hwy', ref: e.ref, eid: e.id, trimA: Math.min(setback[e.u], e.len * 0.45), trimB: Math.min(setback[e.v], e.len * 0.45) });
+    segs.push({ a, b, w: widthOf(e.kind, e.lanes), lanes: e.kind === 'hwy' ? 3 : e.lanes, hwy: e.kind === 'hwy', ref: e.ref, eid: e.id, trimA: Math.min(setback[e.u], e.len * 0.45), trimB: Math.min(setback[e.v], e.len * 0.45) });
   }
   // ---- paths: chain edges of one road through the nodes where nothing else joins
   // (v0.28: a deck ramp leaving or joining a road does not break it: the road, and its median, run on past the ramp)
@@ -84,7 +84,7 @@ export function roadPlan(d: Derived): RoadPlan {
     const ns = [...back.reverse(), e0.u, ...fwd];
     const pts = ns.map(n => net.nodes[n]); const len = polyLen(pts);
     const n0 = ns[0], n1 = ns[ns.length - 1];
-    paths.push({ pts, len, w: widthOf(e0.kind, e0.lanes), lanes: e0.kind === 'hwy' ? 6 : e0.lanes, hwy: e0.kind === 'hwy', ow: e0.ow, ref: e0.ref, ramp: d.rampRefs.has(e0.ref), trimA: Math.min(setback[n0], len * 0.45), trimB: Math.min(setback[n1], len * 0.45) });
+    paths.push({ pts, len, w: widthOf(e0.kind, e0.lanes), lanes: e0.kind === 'hwy' ? 3 : e0.lanes, hwy: e0.kind === 'hwy', ow: e0.ow, ref: e0.ref, ramp: d.rampRefs.has(e0.ref), trimA: Math.min(setback[n0], len * 0.45), trimB: Math.min(setback[n1], len * 0.45) });
   }
   for (let n = 0; n < N; n++) {
     const P = net.nodes[n];

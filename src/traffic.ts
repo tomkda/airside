@@ -25,7 +25,7 @@ let memo: { sim: Sim; t: number; n: number; d: unknown; out: Map<Car, Pose> } | 
 /** How far right of the centreline a car drives on this edge. */
 function laneOffset(sim: Sim, e: Edge | undefined, id: number, forward: boolean): number {
   if (!e) return 0;
-  if (e.kind === 'hwy') return HIGHWAY.lanes[id % 2];
+  if (e.kind === 'hwy') return HIGHWAY.cLanes[id % 2];
   if (isRingRef(e.ref)) {
     const r = sim.d.rounds.find(q => q.id === -e.ref - RING_REF); const def = r ? roundDef(r) : undefined;
     return def && def.lanes > 1 ? (id % 2 ? 2.3 : -2.3) : 0;
@@ -124,7 +124,7 @@ export function carPoses(sim: Sim): Map<Car, Pose> {
 function deckHeight(sim: Sim, c: Car, p: Pt): number {
   const tag = c.curb?.zone.auto; if (!tag || tag.deck !== 'dep') return 0;
   let best = 0, bd = 9;
-  for (const dk of sim.d.decks) { if (!(dk.road === tag.road || dk.roads?.includes(tag.road))) continue;
+  for (const dk of [...sim.d.decks, ...sim.d.bridges]) { if (!(dk.road === tag.road || dk.roads?.includes(tag.road))) continue;
   for (let i = 1; i < dk.pts.length; i++) {
     const a = dk.pts[i - 1], b = dk.pts[i]; const dx = b.x - a.x, dy = b.y - a.y; const l2 = dx * dx + dy * dy || 1;
     const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));

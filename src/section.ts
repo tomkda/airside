@@ -55,7 +55,7 @@ export function sectionAlong(world: World, d: Derived, a: Pt, b: Pt, name: strin
   // what it crosses
   const strips: SecStrip[] = []; const sOf = (p: Pt) => dist(a, p);
   for (const q of d.roadPieces) { if (d.rampRefs.has(q.ref)) continue; const x = segIntersection(a, b, q.a, q.b); if (x) strips.push({ s: sOf(x), w: q.lanes >= 4 ? 16 : 9, z: 0, kind: 'road' }); }
-  for (const dk of d.decks) for (let i = 1; i < dk.pts.length; i++) { const x = segIntersection(a, b, dk.pts[i - 1], dk.pts[i]); if (!x) continue;
+  for (const dk of [...d.decks, ...d.bridges]) for (let i = 1; i < dk.pts.length; i++) { const x = segIntersection(a, b, dk.pts[i - 1], dk.pts[i]); if (!x) continue;
     const t = dist(dk.pts[i - 1], x) / (dist(dk.pts[i - 1], dk.pts[i]) || 1); const zk = dk.zs[i - 1] + (dk.zs[i] - dk.zs[i - 1]) * t;
     if (zk > 0.08) strips.push({ s: sOf(x), w: dk.ws[i - 1] + (dk.ws[i] - dk.ws[i - 1]) * t, z: zk * LEVELS[1].z0, kind: 'deck' }); }
   for (const w of d.wayPieces) { const x = segIntersection(a, b, w.a, w.b); if (x) strips.push({ s: sOf(x), w: wayWidth(w.kind, w.cls, w.lanes), z: 0, kind: w.kind === 'taxi' ? 'taxi' : 'walk' }); }
