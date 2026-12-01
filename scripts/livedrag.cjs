@@ -7,7 +7,7 @@ const path = require('path');
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width: 1500, height: 900 } });
   p.on('pageerror', e => console.log('ERR', e.message));
-  await p.goto('file://' + path.resolve(__dirname, '../dist/index.html'));
+  await p.goto('file://' + path.resolve(__dirname, '../dist/index.html') + '?sample');
   await p.waitForTimeout(800);
   let fails = 0; const check = (what, ok) => { console.log((ok ? '  ok: ' : '  FAIL: ') + what); if (!ok) fails++; };
   const state = () => p.evaluate(() => { const g = window.__game, d = g.sim.d;

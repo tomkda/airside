@@ -8,7 +8,8 @@ const path = require('path');
   const b = await chromium.launch(process.env.GL3D ? { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] } : {});
   const p = await b.newPage({ viewport: { width: 1500, height: 900 }, deviceScaleFactor: Number(process.env.DSF || 1) });
   p.on('pageerror', e => console.log('ERR', e.message));
-  await p.goto('file://' + path.resolve(__dirname, '../dist/index.html'));
+  // (the large sample unless STARTER=1: the documented shots use its coordinates)
+  await p.goto('file://' + path.resolve(__dirname, '../dist/index.html') + (process.env.STARTER ? '' : '?sample'));
   await p.waitForTimeout(800);
   await p.evaluate(([x, y, z, extra]) => { const g = window.__game; g.ren.cam.x = x; g.ren.cam.y = y; g.ren.cam.zoom = z; if (extra) (new Function('g', extra))(g); }, [Number(x), Number(y), Number(zoom), extra || '']);
   await p.waitForTimeout(1500);

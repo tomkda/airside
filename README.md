@@ -37,7 +37,13 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v0.97)
+## What's in the alpha (v0.98)
+
+- **A review, and a plan (v0.98):** `docs/ROADMAP.md` is a review of the game as it plays and the new working list: the approach (a real highway, interchanges, one ramp builder), the building (rooms in place of bands, gate lounges and shops with real floor plans, the halls, the 3D interior), combining, the airfield, the game and the model.
+- **No more flicker (v0.98):** in the 3D view the runway broke into dashes and the ground strobed, from any distance. Pavements lie centimetres apart in a model kilometres across, which the ordinary depth buffer cannot tell apart. The model now uses a logarithmic depth buffer and its flat layers stand twice as far apart.
+- **A smaller start (v0.98):** a new game opens on a small regional field: a 2,100 m runway, a 260 m concourse with seven gates over a compact hall, one car park and a single two-lane road in. It is a fifth of the old opening airport's building, and is meant to be outgrown. The large sample is still there (Report tab), and is what every sim script measures.
+
+  ![The starter airport](docs/shots/v098-starter.png)
 
 - **A player who follows the advisor (v0.97):** I let a script play a new airport for a fortnight, clicking every card it could afford after each day. It found a plateau and a fault that closed the airport.
   - **Room to grow.** Once the queues were staffed the advisor fell silent, and the airport sat at about 3,800 departures a day with no word on how to grow. Demand here is drawn by access, so the advisor now proposes each landside facility that is unlocked and not yet built (bus station, rideshare lot, rental centre, hotel), says what it brings, and builds it in a click on clear ground by the forecourt, as it does the car park. Following the cards, the same airport now reaches about 4,500.
@@ -652,6 +658,7 @@ The sim never reads the renderer, and the renderer never writes the sim. That sp
 
 - A taxilane's way round obstacles (v0.37) turns at the corners of their bounding boxes, so round a bent pier or a free area it can be longer than it needs to be; it cannot go round the lake or a roundabout, or reach a taxiway more than 400 m from the stands.
 - Construction is instant; no build time or disruption yet.
+- The starter airport (v0.98) draws the same demand as the sample, because demand comes from the region and not from what the airport offers: its seven gates are busy from the first day. See E1 in docs/ROADMAP.md.
 - The baseboard (v0.94): roads stop at the site's edge and do not run out across the rim; the board is the same by night, with no light of its own; the scale bar's label is not laid out for a rim narrower than it.
 - The opening (v0.92): the runway tool warns of a runway that leaves too little, but nothing can be borrowed, and a first airport is left with under $100M. The advisor's car park (v0.93) is always an upright rectangle on the kerb side of an open terminal's first hall; it does not look elsewhere, and it sizes a second lot by the parties turned away, not by what the first one lacks. The crosswind card (v0.95) only explains; it lays no crosswind runway.
 - Room to grow (v0.97): the cards cover the four landside facilities only. Past them the next step is international flights (passport control), a second concourse or larger aircraft, and the advisor still says nothing actionable about those when nothing is being turned away. A facility is always an upright rectangle at one fixed size on the kerb side of the first hall.
