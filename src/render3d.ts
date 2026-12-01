@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Pt, Rect, dist, sub, norm, add, mul, lerpPt, polyLen, sliceLine, offsetLine, segDist } from './geom';
-import { STYLES, Style, PAL, SITE, ZONES, LEVELS, ZoneType, FRONTAGE, CLASSES, GROWTH, TUNE, FOOT } from './config';
+import { STYLES, Style, PAL, SITE, ZONES, LEVELS, ZoneType, FRONTAGE, CLASSES, GROWTH, TUNE, FOOT , HIGHWAY } from './config';
 import type { Sim, Flight } from './sim';
 import type { Renderer } from './render';
 import { wayWidth, runwayWidth, siteOf, Zone, Site, styleOfZone } from './world';
@@ -346,7 +346,10 @@ export class Renderer3D {
       const mid = sliceLine(s.pts, s.trimA, s.len - s.trimB);
       const solid = (k: number, w: number, c: string) => chords(offsetLine(mid, k), (a, b) => m(a, b, w, c, 0.17), 0.05);
       solid(s.w / 2 - 0.6, 0.2, WHITE); solid(-(s.w / 2 - 0.6), 0.2, s.ow ? YELLOW : WHITE);
-      if (s.hwy) { solid(0, 1.1, '#7F7A70'); for (const k of [-8, -4.4, 4.4, 8]) dashedPath(offsetLine(s.pts, k), 0.18, WHITE, 3, 6, 0.17); }
+      if (s.hwy) {   // (v1.00: the planted median, its barrier, yellow inside edges, white outside edges and lane lines)
+        chords(s.pts, (a, b) => m(a, b, HIGHWAY.median * 2, '#A8AC8A', 0.165), 0.3);
+        for (const k of [-1, 1]) { chords(offsetLine(s.pts, k * (HIGHWAY.median + 1.2)), (a, b) => m(a, b, 0.2, YELLOW, 0.17), 0.05); chords(offsetLine(s.pts, k * HIGHWAY.edge), (a, b) => m(a, b, 0.2, WHITE, 0.17), 0.05);
+          for (const q of HIGHWAY.lines) dashedPath(offsetLine(s.pts, k * q), 0.18, WHITE, 3, 9, 0.17); } }
       else if (s.ow) for (const k of s.lanes >= 4 ? [-s.w / 4, 0, s.w / 4] : [0]) dashedPath(offsetLine(mid, k), 0.18, WHITE, 3, 6, 0.17);
       else if (s.lanes >= 4) { solid(-0.25, 0.18, YELLOW); solid(0.25, 0.18, YELLOW); for (const k of [-1, 1]) dashedPath(offsetLine(mid, k * s.w / 4), 0.18, WHITE, 3, 6, 0.17); }
       else dashedPath(mid, 0.18, YELLOW, 3, 6, 0.17);

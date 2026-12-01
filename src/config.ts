@@ -113,6 +113,9 @@ export interface SiteDef {
   buildable: { x: number; y: number; w: number; h: number };
   lake: Pt[];
   highwayY: number;
+  /** v1.00: the highway's centreline, west to east: a curve in from the west edge, a long tangent at `highwayY`
+   *  past the airport, and a curve away north-east into the town. */
+  highway: Pt[];
   cityX: number;
   windFrom: number;      // prevailing wind direction, degrees true (from)
   windSpread: number;    // daily swing, degrees
@@ -121,6 +124,10 @@ export interface SiteDef {
   growth: number;        // per year
 }
 
+const hwyBez = (p0: Pt, c: Pt, p1: Pt, n: number): Pt[] => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, u = 1 - t; return { x: Math.round(u * u * p0.x + 2 * u * t * c.x + t * t * p1.x), y: Math.round(u * u * p0.y + 2 * u * t * c.y + t * t * p1.y) }; });
+/** v1.00: a six-lane divided highway (m): three 3.65 m lanes each way (AASHTO's 12 ft lane), a 3 m outside shoulder
+ *  and a 1.2 m inside one, about a 5 m median with a barrier. `lanes` are the centres of the lanes from the centreline. */
+export const HIGHWAY = { width: 36, median: 2.5, lanes: [5.5, 9.2, 12.8], lines: [7.35, 11.0], edge: 14.65 } as const;
 export const SITE: SiteDef = {
   code: 'LKS', name: 'Lakeshore Regional', region: 'Lakeshore, fictional Upper Midwest',
   coords: '43.1172° N 89.4486° W', elev: 'ELEV 862 FT',
@@ -131,6 +138,7 @@ export const SITE: SiteDef = {
     { x: 760, y: 2200 }, { x: 520, y: 3300 }, { x: 0, y: 3600 },
   ],
   highwayY: 5700,
+  highway: [...hwyBez({ x: 0, y: 5330 }, { x: 420, y: 5700 }, { x: 800, y: 5700 }, 10), ...hwyBez({ x: 6500, y: 5700 }, { x: 7650, y: 5700 }, { x: 9000, y: 5060 }, 16)],
   cityX: 7900,
   windFrom: 250, windSpread: 55, windSpeed: 13,
   population: 1_400_000, growth: 0.028,

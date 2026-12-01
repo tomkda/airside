@@ -1,3 +1,4 @@
+import { HIGHWAY } from './config';
 // Road geometry (v0.10). Pure: turns the road graph into what a road drawing needs, for both renderers.
 //
 //   Every junction gets curved kerbs (a turning path between each pair of legs), stop bars and turn arrows on the
@@ -28,7 +29,7 @@ export interface RoadPlan {
 }
 
 const cache = new WeakMap<Derived, RoadPlan>();
-const widthOf = (kind: string, lanes: number) => (kind === 'hwy' ? 24 : lanes >= 4 ? 16 : 9);
+const widthOf = (kind: string, lanes: number) => (kind === 'hwy' ? HIGHWAY.width : lanes >= 4 ? 16 : 9);
 /** Right-hand side of a direction on screen (y runs down). Traffic keeps right. */
 const right = (d: Pt): Pt => ({ x: -d.y, y: d.x });
 

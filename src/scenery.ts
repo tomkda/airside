@@ -2,9 +2,9 @@
 // Pure and deterministic: it follows the player's layout, so planting appears along new roads and clears
 // itself from anything built later. Both renderers draw from it; the sim never reads it.
 import { Pt, Rect, segDist, inRect, pointInPoly, dist, sub, norm, add, mul, polyLen, along } from './geom';
-import { wayPts, roundR, roundDef, roundOuter } from './ways';
+import { wayPts, roundR, roundDef, roundOuter , hwySegs, hwyDist } from './ways';
 import { zoneBox, polyBox } from './shapes';
-import { SITE } from './config';
+import { SITE , HIGHWAY } from './config';
 import type { World, Derived } from './world';
 import { wayWidth } from './world';
 
@@ -27,12 +27,11 @@ export function scenery(world: World, d: Derived): Scenery {
   const pads: { r: Rect; k: number }[] = [
     ...d.zones.map(z => ({ r: zoneBox(z), k: 7 })), ...(world.sites ?? []).map(s => ({ r: s as Rect, k: 4 })), ...d.aprons.map(a => ({ r: a.rect, k: 14 })), ...d.pads.map(q => ({ r: polyBox(q), k: 14 })),
   ];
-  const HY = SITE.highwayY;
   /** Somewhere a tree (or lamp) can stand: on land, clear of pavements, buildings, aprons and runway strips. */
   const free = (p: Pt, roadClear = 6) => {
     if (p.x < 10 || p.y < 10 || p.x > SITE.width - 10 || p.y > SITE.height - 10) return false;
     if (pointInPoly(p, SITE.lake)) return false;
-    if (Math.abs(p.y - HY) < 12 + roadClear) return false;
+    if (hwyDist(p) < HIGHWAY.width / 2 + roadClear) return false;
     for (const q of pads) if (inRect(p, q.r, q.k)) return false;
     for (const r of d.runways) if (segDist(p, r.rw.a, r.rw.b) < r.width / 2 + 110) return false;
     for (const t of taxis) if (segDist(p, t.a, t.b) < t.w / 2 + 22) return false;
@@ -60,10 +59,12 @@ export function scenery(world: World, d: Derived): Scenery {
     if (inner > 9) for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.4; trees.push({ x: r.x + Math.cos(a) * inner * 0.62, y: r.y + Math.sin(a) * inner * 0.62, s: 4.5, k: hash(r.x + i, r.y) }); }
   }
   // the highway: a looser double row
-  for (let x = 20; x < SITE.width; x += 26) for (const side of [-1, 1]) {
-    const j = hash(x, side * 7);
-    plant({ x: x + (j - 0.5) * 10, y: HY + side * (26 + j * 8) }, 8 + j * 5, j);
-  }
+  // (v1.00: along its own line, a little thicker where it curves)
+  { const hs = hwySegs(); let run = 0;
+    for (const { a, b } of hs) { const L = dist(a, b), dv = norm(sub(b, a)), nv = { x: -dv.y, y: dv.x };
+      for (let u = 26 - (run % 26); u < L; u += 26) for (const side of [-1, 1]) { const x = Math.round(run + u); const j = hash(x, side * 7);
+        plant({ x: a.x + dv.x * (u + (j - 0.5) * 10) + nv.x * side * (HIGHWAY.width / 2 + 12 + j * 8), y: a.y + dv.y * (u + (j - 0.5) * 10) + nv.y * side * (HIGHWAY.width / 2 + 12 + j * 8) }, 8 + j * 5, j); }
+      run += L; } }
   // groves in the open country around the airport and along the lake shore
   for (let x = 40; x < SITE.width; x += 64) for (let y = 40; y < SITE.height; y += 64) {
     const b = SITE.buildable; const inside = x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h;

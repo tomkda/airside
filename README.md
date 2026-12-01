@@ -37,7 +37,12 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v0.99)
+## What's in the alpha (v1.00)
+
+- **A highway that looks like one (v1.00):** State Route 12 was a straight 24 m strip along the bottom edge. It is now a **six-lane divided highway**: three 3.65 m lanes each way, shoulders, and a planted median with a barrier, 36 m across. It **curves** in from the west edge, runs a long tangent past the airport and bends away north-east into the town. Roads still meet it at a level junction; interchanges are next (A2 in `docs/ROADMAP.md`).
+  - Nothing in the game assumes a straight highway at one y any more: the road network, forecourt links, turnarounds, trees, footbridges and the road tool's snap all follow its line.
+
+  ![The highway](docs/shots/v100-highway.png)
 
 - **A forecourt for any road in reach (v0.99):** the random-layout hunt of v0.98 found that the commonest road a player draws, one road up from the highway that stops somewhere before the hall, usually got no ramp or one, and sometimes left the terminal closed. A hall whose first attempt ends with fewer than two ramps now lays the plainest forecourt there is: a frontage road along its **longest open face**, one link to the nearest road, and the frontage **run on at each end to a turnaround**, with a slip ramp up one side and down the other.
   - A road that ends out past an end of the face is met square: the frontage runs on to abreast of it, and a corner ramp or a run-on past the corner follows.

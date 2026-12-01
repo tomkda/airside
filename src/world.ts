@@ -6,10 +6,10 @@ import {
   rectsOverlap, intersectRect, inRect, rectSegDist, rectCorners, clampToRect, segIntersection, segsIntersect, pointInPoly, deg, segDist,
   polyLen, along,
 } from './geom';
-import { STYLES, Style, FOOT, LEVELS, GROUND, ZONES, ZoneType, Level, SITE, TUNE, MOVER, PIER, HALL, CLASSES, Cls, rwyClass, TAXI_CLASSES, ROAD_LANES, WALK, ROADS, FRONTAGE, ShopType, TenantId, SITES, GROWTH, APRON, AREA, COMMERCE as SC, CURVE_MIN } from './config';
+import { STYLES, Style, FOOT, LEVELS, GROUND, ZONES, ZoneType, Level, SITE, TUNE, MOVER, PIER, HALL, CLASSES, Cls, rwyClass, TAXI_CLASSES, ROAD_LANES, WALK, ROADS, FRONTAGE, ShopType, TenantId, SITES, GROWTH, APRON, AREA, COMMERCE as SC, CURVE_MIN , HIGHWAY } from './config';
 import { autoFrontage, autoForecourt, curbCuts, autoWalks, autoRoads, trainLinks, SELF_CONNECT, AutoTag, DeckSpan, FrontGuide, Head } from './frontage';
 import { NSeg, Net, buildNet, dijkstra, allPairs, nearestNode } from './net';
-import { Round, Piece, roadPieces, isRingRef, RING_REF, wayDist, waySegs, wayLen, wayMid, wayPts, curveOK, roundOuter, roundDef, chordWays } from './ways';
+import { Round, Piece, roadPieces, isRingRef, RING_REF, wayDist, waySegs, wayLen, wayMid, wayPts, curveOK, roundOuter, roundDef, chordWays , hwySegs, hwyNear, hwyDist } from './ways';
 export type { Round, Piece } from './ways';
 import { gripsOf, Grip, maxTwist, curved, widthK, simplePoly, zonePts, inZone, toLocal, toWorld, overlapOf, polyCentre, zonesOverlap, centreOf, zoneBox, shaped, polyBox, polyClip, polyArea, arcOf, frameOf, bendPath, heart, maxBend, zoneParts, END_WIDTH } from './shapes';
 import { buildGateAreas, GateSlot, SideGuide, SIDE_NAMES, sideName, LANE_REF, selfDepth } from './gates';
@@ -473,7 +473,7 @@ export function canPlaceRound(world: World, p: Pt, size: number, aprons: Apron[]
   const R = roundOuter({ id: 0, x: p.x, y: p.y, size });
   const box = { x: p.x - R, y: p.y - R, w: 2 * R, h: 2 * R };
   for (const q of rectCorners(box)) if (!segOnLand(p, q, { x: 0, y: 0, w: SITE.width, h: SITE.height })) return { ok: false, reason: 'Must stay on land' };
-  if (Math.abs(p.y - SITE.highwayY) < R + 14) return { ok: false, reason: 'Too close to State Route 12' };
+  if (hwyDist(p) < R + 20) return { ok: false, reason: 'Too close to State Route 12' };
   for (const z of world.zones) if (z.level === 0 && rectSegDist(z, p, p) < R - 1) return { ok: false, reason: `Overlaps the ${ZONES[z.type].short.toLowerCase()}` };
   for (const ap of aprons) if (!ap.self && rectSegDist(ap.rect, p, p) < R) return { ok: false, reason: 'Overlaps an apron' };
   for (const rw of world.runways) if (segDist(p, rw.a, rw.b) < runwayWidth(dist(rw.a, rw.b)) / 2 + 60 + R) return { ok: false, reason: 'Inside the runway strip' };
@@ -1076,7 +1076,7 @@ export function derive(drawn: World): Derived {
   //  then raised: each such edge gets an upper twin, and wherever a raised stretch meets the ground, another sidewalk
   //  or the sidewalk's end, a flight joins the two)
   const footbridges: Footbridge[] = [];
-  const over: { a: Pt; b: Pt; half: number; high: boolean }[] = [{ a: { x: 0, y: SITE.highwayY }, b: { x: SITE.width, y: SITE.highwayY }, half: 12, high: false }];
+  const over: { a: Pt; b: Pt; half: number; high: boolean }[] = hwySegs().map(q => ({ a: q.a, b: q.b, half: HIGHWAY.width / 2, high: false }));
   for (const r of [...world.ways.filter(q => q.kind === 'road'), ...fore, ...laidDrives]) { if (r.lanes < 4 && !r.fore) continue; for (const [a, b] of waySegs(r)) over.push({ a, b, half: r.lanes >= 4 ? 8 : 4.5, high: r.fore === 'ramp' }); }
   for (const dk of FR.decks) for (let i = 1; i < dk.pts.length; i++) if (Math.max(dk.zs[i - 1], dk.zs[i]) > 0.05) over.push({ a: dk.pts[i - 1], b: dk.pts[i], half: Math.max(dk.ws[i - 1], dk.ws[i]) / 2, high: true });
   // where each sidewalk crosses one: the point, how far either side of it is bridge, and the line it is crossed on
@@ -1268,7 +1268,7 @@ export function derive(drawn: World): Derived {
   // v0.10: facilities with no road at their edge lay their own access drive
   const laidRoads = [...fore, ...laidDrives];
   const roads = [...world.ways.filter(w => w.kind === 'road'), ...laidRoads];
-  const roadSegs: NSeg[] = [{ a: { x: 0, y: HY }, b: { x: SITE.width, y: HY }, kind: 'hwy', cls: 0, ref: -1, lanes: 6 }];
+  const roadSegs: NSeg[] = hwySegs().map(q => ({ a: q.a, b: q.b, kind: 'hwy' as const, cls: 0, ref: -1, lanes: 6 }));   // (v1.00: along its own line, not one y)
   // v0.11: curves become chords, straight roads split where generated curbs begin and end (so cars can pull in
   // along the frontage), and every road that reaches a roundabout is cut back to its ring.
   const rounds = world.rounds ?? [];
@@ -1280,11 +1280,11 @@ export function derive(drawn: World): Derived {
     const mid = (e: Pt) => ends.filter(q => dist(q, e) < 0.5).length !== 1;
     roadSegs.push({ a: p.a, b: p.b, kind: 'road', cls: 0, ref: p.ref, lanes: p.lanes, ow: p.ow, ...(bg !== undefined ? { bridge: bg, mid: [mid(p.a), mid(p.b)] as [boolean, boolean] } : {}) }); }
   for (const w of roads) if (w.fore !== 'ramp') for (const e of [w.a, w.b]) {   // (v0.28: a ramp's pieces join their road, never the highway)
-    const dy = Math.abs(e.y - HY);
-    if (dy > 4 && dy <= 20) roadSegs.push({ a: e, b: { x: e.x, y: HY }, kind: 'road', cls: 0, ref: w.id, lanes: w.lanes });
+    const q = hwyNear(e); const dy = dist(e, q);
+    if (dy > 4 && dy <= HIGHWAY.width / 2 + 6) roadSegs.push({ a: e, b: q, kind: 'road', cls: 0, ref: w.id, lanes: w.lanes });
   }
   const road = buildNet(roadSegs, 4);
-  const hwyEnds = [nearestNode(road, { x: 0, y: HY }, 5), nearestNode(road, { x: SITE.width, y: HY }, 5)];
+  const hwyEnds = [nearestNode(road, SITE.highway[0], 5), nearestNode(road, SITE.highway[SITE.highway.length - 1], 5)];
   const attach = new Map<number, number[]>();
   for (const z of zs) if (z.type === 'curb' || ROAD_SERVED.has(z.type)) {
     // generated curbs attach to the road nodes along their outer edge; drawn ones to roads that end at them
@@ -1452,7 +1452,7 @@ export function derive(drawn: World): Derived {
   }
   for (const z of [...byType('curb'), ...byType('parking')]) if (!roadOK.has(z.id)) {
     issues.push({ level: z.type === 'curb' ? 'error' : 'warn', text: `${z.type === 'curb' ? 'A curb' : 'A parking lot'} has no road to State Route 12. Draw a road from the highway to its edge.`, zoneId: z.id });
-    links.push({ a: center(z), b: { x: center(z).x, y: HY }, text: 'No road' });
+    links.push({ a: center(z), b: hwyNear(center(z)), text: 'No road' });
   }
   if (hotspots.length) issues.push({ level: 'warn', text: 'A taxi route crosses a runway (hot spot, circled). Expect holds at the crossing.' });
   for (let i = 0; i < runways.length; i++) for (let j = i + 1; j < runways.length; j++) {

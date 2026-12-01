@@ -1,3 +1,4 @@
+import { HIGHWAY } from './config';
 // Traffic as you see it (v0.12). Pure: reads the sim's cars and returns where to draw each one.
 //
 //   The sim moves a car along the centreline of its route and slows it by how full each road is; that is all the
@@ -24,7 +25,7 @@ let memo: { sim: Sim; t: number; n: number; d: unknown; out: Map<Car, Pose> } | 
 /** How far right of the centreline a car drives on this edge. */
 function laneOffset(sim: Sim, e: Edge | undefined, id: number, forward: boolean): number {
   if (!e) return 0;
-  if (e.kind === 'hwy') return [4.4, 8][id % 2];
+  if (e.kind === 'hwy') return HIGHWAY.lanes[id % 2];
   if (isRingRef(e.ref)) {
     const r = sim.d.rounds.find(q => q.id === -e.ref - RING_REF); const def = r ? roundDef(r) : undefined;
     return def && def.lanes > 1 ? (id % 2 ? 2.3 : -2.3) : 0;
