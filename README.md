@@ -37,7 +37,15 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v1.07)
+## What's in the alpha (v1.08)
+
+- **Ramps for a U of roads (v1.08):** the random hunt over road layouts was run again; of 1,000 layouts, decks with no ramp at all fell from 69 to 31 and layouts with nothing wrong rose from 553 to 609. Three faults went:
+  - a road along the hall's face with a leg to the highway from each end, the legs **160 to 330 m out** past the hall, had no ramp (too far for a ramp inside the corner, and the slip ramp's taper started on the junction). The corner ramp now reaches 176 m and beyond that the slip ramp starts clear of the junction;
+  - a frontage road that **stops a little short** of the hall's ends (up to 60 m) is run on to a turnaround with a slip ramp, as one that stops at the ends already was;
+  - a road **up to 58 m** off the hall's face fronts it (it was 45 m): a road just over 45 m off used to get a second, squeezed forecourt road laid between it and the hall, with no room for a ramp.
+  - `forecourts.mjs` gains a sweep of 54 such U layouts (legs 20 m inside the ends to 320 m out, the road 24 to 54 m off, two lanes and four): all have a ramp up and a ramp down, and a day flies on two of them.
+
+  ![A U of roads with legs 200 m out](docs/shots/v108-u-of-roads.png)
 
 - **The plan's drawings in the model (v1.07):** with a terminal opened in the 3D view, the things v1.03 drew in the plan now stand in the model:
   - the **columns** of the structural grid, in every terminal module, to the height the walls are cut at;

@@ -75,6 +75,20 @@ check('every layout has both ramps (' + two + ' of ' + layouts.length + ')', two
     n++; if (d.terminals[0]?.active && d.decks.length && flat === 0 && g.some(q => q.rg.up) && g.some(q => !q.rg.up)) good++; else bad.push(x + ',' + y); }
   console.log('one dead-end road ending at each of ' + n + ' places before the hall: ' + good + ' open with a ramp up and a ramp down and no deck end without one' + (bad.length ? ' | not: ' + bad.join(' ') : ''));
   check('a dead-end road ending anywhere before the hall gives it both ramps (' + good + ' of ' + n + ')', good === n); }
+// v1.08: a U of roads round the hall: a road along its face with a leg to the highway from each end. The legs stand
+// from 20 m inside the hall's ends to 320 m out past them, the road 24 to 54 m off the wall, on two lanes and four
+// (the random hunt's next commonest failure: legs 160 to 330 m out had no ramp, nor had a road just over 45 m off)
+{ let n = 0, good = 0; const bad = [];
+  for (const lanes of [2, 4]) for (const off of [24, 40, 54]) for (const past of [-20, 60, 100, 150, 160, 176, 200, 260, 320]) { const w = sampleWorld(); bare(w); w.ways = w.ways.filter(q => q.kind !== 'road');
+    const y = 2870 + off, x0 = 2880 - past, x1 = 3220 + past; for (const [a, b] of [[{ x: x0, y }, { x: x1, y }], [{ x: x0, y: 5700 }, { x: x0, y }], [{ x: x1, y: 5700 }, { x: x1, y }]]) w.ways.push({ id: w.nextId++, kind: 'road', a, b, cls: 0, lanes });
+    const d = derive(w); const g = d.autoRoads.filter(q => q.rg); const flat = d.decks.filter(q => !q.branch).reduce((t, q) => t + (q.flat ?? 0), 0);
+    n++; if (d.terminals[0]?.active && d.decks.length && flat === 0 && g.some(q => q.rg.up) && g.some(q => !q.rg.up)) good++; else bad.push(lanes + ' lanes ' + off + ' m off, legs ' + past + ' m out'); }
+  console.log('a U of roads round the hall, ' + n + ' ways: ' + good + ' open with a ramp up and a ramp down and no deck end without one' + (bad.length ? ' | not: ' + bad.join('; ') : ''));
+  check('a U of roads round the hall gives it both ramps (' + good + ' of ' + n + ')', good === n);
+  for (const [off, past] of [[24, 200], [54, 100]]) { const w = sampleWorld(); bare(w); w.ways = w.ways.filter(q => q.kind !== 'road'); const y = 2870 + off, x0 = 2880 - past, x1 = 3220 + past;
+    for (const [a, b] of [[{ x: x0, y }, { x: x1, y }], [{ x: x0, y: 5700 }, { x: x0, y }], [{ x: x1, y: 5700 }, { x: x1, y }]]) w.ways.push({ id: w.nextId++, kind: 'road', a, b, cls: 0, lanes: 4 });
+    const sim = new Sim(w, 7); sim.relayout(); let ms = 0, st = 0, px = 0; sim.onDayEnd = r => { ms += r.stats.missed; st += r.stats.stranded; px += r.stats.paxDep; }; sim.startDay(); while (sim.day < 1) sim.step(0.25);
+    console.log('   a day on the U ' + off + ' m off with legs ' + past + ' m out: departing', px, 'missed', ms, 'stranded', st); check('a day on the U ' + off + ' m off flies with nobody stranded', st === 0 && ms <= 20 && px > 1000); } }
 // a day's flying on four of them, one of each kind of ramp
 for (const i of [0, 4, 7, 15]) { const [name, edit] = layouts[i]; const w = sampleWorld(); edit(w); const sim = new Sim(w, 7); sim.relayout(); let ms = 0, st = 0, px = 0; sim.onDayEnd = r => { ms += r.stats.missed; st += r.stats.stranded; px += r.stats.paxDep; }; sim.startDay(); while (sim.day < 1) sim.step(0.25);
   console.log('   a day on ' + name + ': departing', px, 'missed', ms, 'stranded', st); check('a day on ' + name + ' flies with 0 missed and 0 stranded', ms === 0 && st === 0 && px > 1000); }

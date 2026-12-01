@@ -304,7 +304,7 @@ export const EAR_ID = 4800000;
 /** v0.73: a slip ramp, for a frontage road the player drew that runs on past the hall: it parts from the road's edge,
  *  draws `draw` m along to stand `FLY.out` off it, climbs beside it for `climb` m (as a flyover does), then swings over
  *  the road in `shift` m at deck height and lands `land` m short of the kerb. Scaled down to `least` on a short run. */
-const SLIP = { land: 8, shift: 55, climb: 110, draw: 28, least: 0.4, reach: 150, ext: 0.5 };
+const SLIP = { land: 8, shift: 55, climb: 110, draw: 28, least: 0.4, reach: 176, ext: 0.5 };
 /** v0.64: the ways a hall's forecourt reaches its departures deck, chosen by what the site allows. */
 export const FORECOURTS = {
   flyover: { name: 'Flyovers', why: 'both approach roads are long enough for a ramp to climb beside them and cross over the corner, so traffic passes the doors with the kerb on its right' },
@@ -697,7 +697,7 @@ export function autoForecourt(world: World, aprons: Rect[], highwayY: number, si
           //  frontage is run straight on past that junction, and the ramp is at deck height before it reaches it)
           const tee = !!fc.given?.[ei]; const overS = tee ? past + 24 - SLIP.land : 0; const more = Math.max(0, overS - SLIP.shift * SLIP.ext);
           const atE = tee ? rest.filter(c => !(segDist(E, c.a, c.b) < 3 && Math.abs(dot(norm(sub(c.b, c.a)), oE)) > 0.7)) : rest;
-          if (lone && !fc.lines && k < SLIP.least && past >= 0 && !ring && !atE.some(c => segDist(E, c.a, c.b) < 3)) for (const size of [1, 0]) { const R = ROUNDS[size].icd / 2;
+          if (lone && !fc.lines && k < SLIP.least && past >= -60 && !ring && !atE.some(c => segDist(E, c.a, c.b) < 3)) for (const size of [1, 0]) { const R = ROUNDS[size].icd / 2;
             const p2 = Math.ceil(SLIP.ext * sum + more + SLIP.land + RAMP.clear + R); const E2 = { x: H0.x + u.x * p2, y: H0.y + u.y * p2 };
             const side = (q: Pt, d2: number) => ({ x: q.x + oE.x * d2, y: q.y + oE.y * d2 });
             if (blocked(E, E2, fam) || blocked(side(E, h), side(E2, h), fam) || blocked(side(E, -h), side(E2, -h), fam)) continue;
@@ -711,7 +711,11 @@ export function autoForecourt(world: World, aprons: Rect[], highwayY: number, si
           if (lone && !exts[ei] && !fc.lines && k >= SLIP.least && past >= 0 && !ring && !atE.some(c => segDist(E, c.a, c.b) < 3)) for (const size of [1, 0]) { const R = ROUNDS[size].icd / 2;
             const k2 = Math.min(1, (past - R - RAMP.clear - SLIP.land) / sum); if (k2 < SLIP.least || !headRoom(E, R, fam, rest)) continue;
             exts[ei] = { a: E, b: E, size, first: dot({ x: u.y, y: -u.x }, oE) < 0 }; ring = R; k = k2; break; }
-          const pastE = exts[ei] ? dist(H0, exts[ei]!.b) : lim;
+          // v1.08: where a road turns away at this end and the frontage was not run on, the ramp's taper starts clear
+          // of that junction (it may not lie low within 12 m of another road), so a U of roads whose legs stand
+          // further out than a corner ramp reaches still has slip ramps along the frontage
+          const teeGap = tee && !exts[ei] && !ring && lone ? 26 : 0; if (teeGap) k = Math.min(1, (lim - teeGap - 6 - SLIP.land) / sum);
+          const pastE = exts[ei] ? dist(H0, exts[ei]!.b) : lim - teeGap;
           if (k >= SLIP.least) [{ x: -oE.x, y: -oE.y }, oE].forEach((n, si) => { slips[ei][si] = slipOn(line, n, u, h, k, pastE, ring, rest, fam, !!fc.lines, 0, exts[ei] && dist(exts[ei]!.a, exts[ei]!.b) > 1 ? overS : 0); }); }
         // v0.77: the link is too short for a ramp of its own, but it meets a road that runs parallel to the frontage: a
         // ramp that leaves that road on the hall's side well out past the hall, climbs beside it, and swings across to
