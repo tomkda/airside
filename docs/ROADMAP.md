@@ -44,6 +44,8 @@ Each item says what is wrong now, what it should become, and how we will know it
 - **A6. A deck set apart from the ground road** along the face, so arrivals and departures kerbs can differ in length.
 - **A7. Road furniture in plan and 3D:** signs, kerb islands, bus bays, taxi ranks drawn as such, crossings with signals.
 
+*(v1.09: roundabouts at the hall's corners: the frontage runs on through them and the ramp passes over the ring. Per 1,000: no ramp 31 to 19, low through a roundabout 21 to 2, clean 609 to 624. Left: turned halls with feeders at an angle (about 10), curved roads that swing away, a face or link road across a drawn road.)*
+
 *(v1.08: the hunt re-run. Per 1,000 layouts: decks with no ramp 69 to 31, clean 553 to 609. Gone: a U of roads with legs 160 to 330 m out; a frontage road stopping short of the hall's ends; a road 45 to 58 m off. Still open: a deck with both ramps at one end and a turning head at the other is counted as a fault by the hunt but works (about 100); ramps low through a roundabout (21); a face or link road laid across a drawn road (31); turned halls.)*
 
 ## Track B: the building (concourse, gate area, interiors)

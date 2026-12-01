@@ -37,7 +37,13 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v1.08)
+## What's in the alpha (v1.09)
+
+- **Ramps where roundabouts stand at the corners (v1.09):** a frontage road that meets a roundabout at each end of the hall used to get no ramp: there was no run for one, and no ramp could be laid near a ring. Now the hall runs the frontage on **through each roundabout** as one more arm, to a turnaround, and the slip ramp passes **over the ring at deck height**.
+  - Per 1,000 random layouts: decks with no ramp 31 to 19; ramps running low through a roundabout 21 to 2; layouts with nothing wrong 609 to 624; none got worse.
+  - `forecourts.mjs` gains 12 such layouts (small and large roundabouts, the road 24 or 40 m off, corners at the hall's ends to 40 m past them): all have both ramps and no part of a deck under 3 m up over a ring, and a day flies on one with nobody stranded.
+
+  ![Roundabouts at the corners](docs/shots/v109-roundabout-corners.png)
 
 - **Ramps for a U of roads (v1.08):** the random hunt over road layouts was run again; of 1,000 layouts, decks with no ramp at all fell from 69 to 31 and layouts with nothing wrong rose from 553 to 609. Three faults went:
   - a road along the hall's face with a leg to the highway from each end, the legs **160 to 330 m out** past the hall, had no ramp (too far for a ramp inside the corner, and the slip ramp's taper started on the junction). The corner ramp now reaches 176 m and beyond that the slip ramp starts clear of the junction;

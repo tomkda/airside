@@ -10,6 +10,7 @@ import { derive } from './src/world';
 import { sampleWorld } from './src/sample';
 import { planTerminal } from './src/terminalplan';
 import { waySegs } from './src/ways';
+import * as CFG from './src/config';
 let failed = 0; const check = (name, ok) => { if (!ok) { failed++; console.log('   FAIL: ' + name); } };
 const R = (w, id) => w.ways.find(q => q.id === id);
 const bare = w => { w.rounds = []; w.zones = w.zones.filter(z => z.type !== 'parking'); };
@@ -89,6 +90,23 @@ check('every layout has both ramps (' + two + ' of ' + layouts.length + ')', two
     for (const [a, b] of [[{ x: x0, y }, { x: x1, y }], [{ x: x0, y: 5700 }, { x: x0, y }], [{ x: x1, y: 5700 }, { x: x1, y }]]) w.ways.push({ id: w.nextId++, kind: 'road', a, b, cls: 0, lanes: 4 });
     const sim = new Sim(w, 7); sim.relayout(); let ms = 0, st = 0, px = 0; sim.onDayEnd = r => { ms += r.stats.missed; st += r.stats.stranded; px += r.stats.paxDep; }; sim.startDay(); while (sim.day < 1) sim.step(0.25);
     console.log('   a day on the U ' + off + ' m off with legs ' + past + ' m out: departing', px, 'missed', ms, 'stranded', st); check('a day on the U ' + off + ' m off flies with nobody stranded', st === 0 && ms <= 20 && px > 1000); } }
+// v1.09: the same U with a roundabout at each corner, the corners at the hall's ends or a little past them: the
+// frontage runs on through each roundabout as one more arm, and the ramp passes over the ring at deck height
+{ let n = 0, good = 0, low = 0; const bad = [];
+  for (const size of [0, 1]) for (const off of [24, 40]) for (const past of [0, 20, 40]) { const w = sampleWorld(); bare(w); w.ways = w.ways.filter(q => q.kind !== 'road');
+    const y = 2870 + off, x0 = 2880 - past, x1 = 3220 + past; for (const [a, b] of [[{ x: x0, y }, { x: x1, y }], [{ x: x0, y: 5700 }, { x: x0, y }], [{ x: x1, y: 5700 }, { x: x1, y }]]) w.ways.push({ id: w.nextId++, kind: 'road', a, b, cls: 0, lanes: 2 });
+    w.rounds = [{ id: w.nextId++, x: x0, y, size }, { id: w.nextId++, x: x1, y, size }];
+    const d = derive(w); const g = d.autoRoads.filter(q => q.rg); const flat = d.decks.filter(q => !q.branch).reduce((t, q) => t + (q.flat ?? 0), 0);
+    // (no part of a deck under 3 m up may lie over a ring)
+    for (const k of d.decks) k.pts.forEach((q, i) => { if (k.zs[i] > 0.02 && k.zs[i] < 0.33 && w.rounds.some(r => Math.hypot(q.x - r.x, q.y - r.y) < CFG.ROUNDS[r.size].icd / 2)) low++; });
+    n++; if (d.terminals[0]?.active && d.decks.length && flat === 0 && g.some(q => q.rg.up) && g.some(q => !q.rg.up)) good++; else bad.push('size ' + size + ', ' + off + ' m off, corners ' + past + ' m out'); }
+  console.log('a U of roads with a roundabout at each corner, ' + n + ' ways: ' + good + ' open with a ramp up and a ramp down and no deck end without one, ' + low + ' deck points low over a ring' + (bad.length ? ' | not: ' + bad.join('; ') : ''));
+  check('a U with roundabouts at its corners gives the hall both ramps (' + good + ' of ' + n + '), none low over a ring', good === n && low === 0);
+  { const w = sampleWorld(); bare(w); w.ways = w.ways.filter(q => q.kind !== 'road'); const y = 2894, x0 = 2860, x1 = 3240;
+    for (const [a, b] of [[{ x: x0, y }, { x: x1, y }], [{ x: x0, y: 5700 }, { x: x0, y }], [{ x: x1, y: 5700 }, { x: x1, y }]]) w.ways.push({ id: w.nextId++, kind: 'road', a, b, cls: 0, lanes: 2 });
+    w.rounds = [{ id: w.nextId++, x: x0, y, size: 1 }, { id: w.nextId++, x: x1, y, size: 1 }];
+    const sim = new Sim(w, 7); sim.relayout(); let ms = 0, st = 0, px = 0; sim.onDayEnd = r => { ms += r.stats.missed; st += r.stats.stranded; px += r.stats.paxDep; }; sim.startDay(); while (sim.day < 1) sim.step(0.25);
+    console.log('   a day on the U with roundabouts: departing', px, 'missed', ms, 'stranded', st); check('a day on the U with roundabouts flies with nobody stranded', st === 0 && ms <= 20 && px > 1000); } }
 // a day's flying on four of them, one of each kind of ramp
 for (const i of [0, 4, 7, 15]) { const [name, edit] = layouts[i]; const w = sampleWorld(); edit(w); const sim = new Sim(w, 7); sim.relayout(); let ms = 0, st = 0, px = 0; sim.onDayEnd = r => { ms += r.stats.missed; st += r.stats.stranded; px += r.stats.paxDep; }; sim.startDay(); while (sim.day < 1) sim.step(0.25);
   console.log('   a day on ' + name + ': departing', px, 'missed', ms, 'stranded', st); check('a day on ' + name + ' flies with 0 missed and 0 stranded', ms === 0 && st === 0 && px > 1000); }

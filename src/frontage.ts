@@ -418,7 +418,7 @@ export function autoForecourt(world: World, aprons: Rect[], highwayY: number, si
     const low = (a2: Pt, b2: Pt, lowHere: boolean) => { const nS = Math.max(1, Math.ceil(dist(a2, b2) / 6));
       for (let i2 = 0; i2 <= nS; i2++) { const x = lerpPt(a2, b2, i2 / nS);
         if (lowHere && rest.some(c => segDist(x, c.a, c.b) < 12)) return true;
-        if ((world.rounds ?? []).some(r => dist(x, { x: r.x, y: r.y }) < roundDef(r).icd / 2 + 10)) return true;
+        if (lowHere && (world.rounds ?? []).some(r => dist(x, { x: r.x, y: r.y }) < roundDef(r).icd / 2 + 10)) return true;   // (v1.09: at deck height it may pass over one)
         if (world.zones.some(z => z.level === 1 && !fam.includes(z) && inZone(x, z, 2))) return true;
         // (v0.82: nor along another hall's face, where its kerbs will be: they are laid after this)
         // (v0.95: its kerb strips, that is: off its long walls, not out past its ends, so that a hall across the road does not stop the ramp both share)
@@ -695,10 +695,12 @@ export function autoForecourt(world: World, aprons: Rect[], highwayY: number, si
           // far enough for a slip ramp at half its full length
           // (v0.81: or where a road turns away from the building too near the hall for a ramp inside the corner: the
           //  frontage is run straight on past that junction, and the ramp is at deck height before it reaches it)
-          const tee = !!fc.given?.[ei]; const overS = tee ? past + 24 - SLIP.land : 0; const more = Math.max(0, overS - SLIP.shift * SLIP.ext);
+          // (v1.09: also where a roundabout stands at that corner: the added stretch is one more arm of it, and the ramp
+          //  is at deck height before it reaches the ring)
+          const ring0 = ring; const tee = !!fc.given?.[ei] || ring0 > 0; const overS = tee ? past + ring0 + 24 - SLIP.land : 0; const more = Math.max(0, overS - SLIP.shift * SLIP.ext);
           const atE = tee ? rest.filter(c => !(segDist(E, c.a, c.b) < 3 && Math.abs(dot(norm(sub(c.b, c.a)), oE)) > 0.7)) : rest;
-          if (lone && !fc.lines && k < SLIP.least && past >= -60 && !ring && !atE.some(c => segDist(E, c.a, c.b) < 3)) for (const size of [1, 0]) { const R = ROUNDS[size].icd / 2;
-            const p2 = Math.ceil(SLIP.ext * sum + more + SLIP.land + RAMP.clear + R); const E2 = { x: H0.x + u.x * p2, y: H0.y + u.y * p2 };
+          if (lone && !fc.lines && k < SLIP.least && past >= -60 && (!ring0 || past < 60) && !atE.some(c => segDist(E, c.a, c.b) < 3)) for (const size of [1, 0]) { const R = ROUNDS[size].icd / 2;
+            const p2 = Math.ceil(SLIP.ext * sum + more + SLIP.land + RAMP.clear + R + (ring0 ? Math.max(0, past) + ring0 : 0)); const E2 = { x: H0.x + u.x * p2, y: H0.y + u.y * p2 };
             const side = (q: Pt, d2: number) => ({ x: q.x + oE.x * d2, y: q.y + oE.y * d2 });
             if (blocked(E, E2, fam) || blocked(side(E, h), side(E2, h), fam) || blocked(side(E, -h), side(E2, -h), fam)) continue;
             if ((heads ?? []).some(hd => segDist(hd, E, E2) < roundDef(hd).icd / 2 + R + 10)) continue;   // (v0.99: nor into a turnaround an earlier hall laid)
