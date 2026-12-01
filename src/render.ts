@@ -907,7 +907,8 @@ export class Renderer {
     let vs: number[];
     if (conc) { const sw = sim.d.budgets.get(zn.id)?.spineW || 9; vs = S > sw + 10 ? [0.6, S / 2 - sw / 2 - 0.6, S / 2 + sw / 2 + 0.6, S - 0.6] : [0.6, S - 0.6]; }
     else { const m = Math.max(1, Math.round(S / 20)); vs = []; for (let i = 0; i <= m; i++) vs.push(Math.max(0.6, Math.min(S - 0.6, i * S / m))); }
-    if (pass === 0) { if (z > FIT_ZOOM) for (const u of us) this.line(pt(u, 0.6), pt(u, S - 0.6), 0.05, 'rgba(40,36,30,0.09)', top, 'butt', 0.6); return; }
+    if (pass === 0) { if (z > FIT_ZOOM && !conc) this.poly(this.rectPts(zn), 'rgba(246,240,228,0.42)', top);   // (v1.05: a hall's floor reads light up close, as a plan's public floor does)
+      if (z > FIT_ZOOM) for (const u of us) this.line(pt(u, 0.6), pt(u, S - 0.6), 0.05, 'rgba(40,36,30,0.09)', top, 'butt', 0.6); return; }
     if (conc && z > FIT_ZOOM && (sim.d.shellOf.get(zn.id)?.ids.length ?? 1) < 2) {
       // the glazed wall: a fine line inside the outline, a mullion every 1.5 m
       const o = this.rectPts(zn); let ar = 0; o.forEach((q, i) => { const r = o[(i + 1) % o.length]; ar += q.x * r.y - r.x * q.y; }); const sg = ar > 0 ? 1 : -1;
@@ -956,7 +957,39 @@ export class Renderer {
     const p = sim.procs.get(zn.id);
     const open = (it: LItem) => it.slot === undefined || !p || it.slot < p.servers;
     const ink = 'rgba(40,36,30,0.62)', mid = 'rgba(40,36,30,0.34)', soft = 'rgba(40,36,30,0.16)';
+    // v1.05: up close a hall's equipment is drawn as equipment (desks with their screens, conveyors with rollers,
+    // an x-ray with its tunnel, a body scanner's portal, kiosks, posts and tapes, a carousel's slats)
+    const fine = z > FIT_ZOOM && zn.type !== 'concourse'; const PEN = 'rgba(40,36,30,0.72)';
+    const mx = (q: Pt, r: Pt, t: number) => ({ x: q.x + (r.x - q.x) * t, y: q.y + (r.y - q.y) * t });
+    /** Part of a quad: a0..a1 along its first edge, b0..b1 across. */
+    const sub4 = (q: Pt[], a0: number, b0: number, a1: number, b1: number) => { const at = (a: number, b: number) => mx(mx(q[0], q[1], a), mx(q[3], q[2], a), b); return [at(a0, b0), at(a1, b0), at(a1, b1), at(a0, b1)]; };
+    const pen = (q: Pt[], w = 0.7) => { g.strokeStyle = PEN; g.lineWidth = w; this.path(q, top); g.stroke(); };
+    /** A conveyor: its bed, and a roller line across it every 0.8 m. */
+    const rollers = (q: Pt[], bed: string) => { this.poly(q, bed, top); pen(q); const la = Math.hypot(q[1].x - q[0].x, q[1].y - q[0].y), lb = Math.hypot(q[3].x - q[0].x, q[3].y - q[0].y); const long = la >= lb; const n = Math.min(400, Math.floor((long ? la : lb) / 0.8));
+      g.strokeStyle = 'rgba(40,36,30,0.3)'; g.lineWidth = 0.5; for (let i = 1; i < n; i++) { const t = i / n; this.path(long ? [mx(q[0], q[1], t), mx(q[3], q[2], t)] : [mx(q[0], q[3], t), mx(q[1], q[2], t)], top, false); g.stroke(); } };
     for (const it of f.items) {
+      if (fine && it.pts.length === 4 && it.closed) {
+        const q = it.pts; let done = true;
+        switch (it.k) {
+          case 'counter': if (open(it)) { this.poly(q, '#9A8F7E', top); pen(q); this.poly(sub4(q, 0.18, 0.2, 0.82, 0.48), '#EAE3D4', top); pen(sub4(q, 0.18, 0.2, 0.82, 0.48), 0.5); } else { this.poly(q, 'rgba(40,36,30,0.14)', top); pen(q, 0.4); } break;
+          case 'belt': case 'divest': case 'recompose': rollers(q, it.k === 'belt' ? '#CFC9BB' : '#DDD7CA'); break;
+          case 'xray': if (open(it)) { this.poly(q, '#7A7163', top); pen(q); this.poly(sub4(q, 0.2, 0.12, 0.8, 0.88), '#2F2A24', top); } else { this.poly(q, 'rgba(40,36,30,0.14)', top); pen(q, 0.4); } break;
+          case 'body': { const c = mx(q[0], q[2], 0.5); const r = Math.min(Math.hypot(q[1].x - q[0].x, q[1].y - q[0].y), Math.hypot(q[3].x - q[0].x, q[3].y - q[0].y)) / 2; this.disc(c, r, open(it) ? '#E6ECEE' : 'rgba(40,36,30,0.1)'); this.ring(c, r, 0.12, PEN); break; }
+          case 'kiosk': this.poly(q, '#EAE3D4', top); pen(q); this.poly(sub4(q, 0.2, 0.15, 0.8, 0.4), '#3A352E', top); break;
+          default: done = false;
+        }
+        if (done) continue;
+      }
+      if (fine && it.k === 'stanchion' && it.pts.length === 2) {   // (posts every 2 m and the tape between)
+        const [a, b] = it.pts; const len = Math.hypot(b.x - a.x, b.y - a.y); this.line(a, b, 0.05, 'rgba(40,36,30,0.45)', top, 'butt', 0.6); const n = Math.max(1, Math.round(len / 2)); if (n < 200) for (let i = 0; i <= n; i++) this.disc(mx(a, b, i / n), 0.14, '#3A352E'); continue; }
+      if (fine && it.k === 'carousel' && it.pts.length > 6) {   // (the belt's slats, and its inner edge)
+        const busy = p?.carousels?.[it.slot ?? -1]; const o = it.pts; let ar = 0; o.forEach((q, i) => { const r = o[(i + 1) % o.length]; ar += q.x * r.y - r.x * q.y; }); const sg = ar > 0 ? 1 : -1; const BW = 1.3;
+        this.poly(o, busy ? '#B9B2A4' : '#D2CCBF', top);
+        const inner = o.map((q, i) => { const a = o[(i + o.length - 1) % o.length], b = o[(i + 1) % o.length]; const tx = b.x - a.x, ty = b.y - a.y; const l = Math.hypot(tx, ty) || 1; return { x: q.x - (ty / l) * sg * BW, y: q.y + (tx / l) * sg * BW }; });
+        this.poly(inner, '#EDE7D9', top); pen(o, 1); pen(inner, 0.7);
+        g.strokeStyle = 'rgba(40,36,30,0.4)'; g.lineWidth = 0.5;
+        o.forEach((q, i) => { const r = o[(i + 1) % o.length], qi = inner[i], ri = inner[(i + 1) % o.length]; const len = Math.hypot(r.x - q.x, r.y - q.y); const n = Math.max(1, Math.round(len / 0.6)); for (let k = 0; k < n; k++) { this.path([mx(q, r, k / n), mx(qi, ri, k / n)], top, false); g.stroke(); } });
+        continue; }
       switch (it.k) {
         case 'door': this.poly(it.pts, 'rgba(240,232,215,0.9)', top); break;
         case 'counter': case 'xray': this.poly(it.pts, open(it) ? ink : soft, top); break;
