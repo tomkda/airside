@@ -37,7 +37,22 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v1.01)
+## What's in the alpha (v1.02)
+
+- **Floor plans (v1.02):** up close, a concourse used to be coloured rectangles with a word on each. Now every leased lot is **laid out as its tenant's own room**, from the lot's shape:
+  - a **shop** has its till beside the door, gondolas in rows and shelving round the walls;
+  - a **flagship store** has an open front, a feature at the door, display islands on a grid, wall bays and a till island;
+  - a **café** has its counter and display at the back and loose tables in front;
+  - a **restaurant** has a kitchen across the back with its pass, a bar with stools down one side, booths down the other, and four-tops between;
+  - a **lounge** has a reception inside the door with a screen behind it, armchair groups, recliners by one wall, a buffet and a bar, and planting;
+  - kiosks, grab-and-go counters, food halls and duty free each have their own.
+  - Each has walls on three sides, a shopfront open at the door, and its name on a sign band.
+  - A **gate lounge** has its seat blocks back to back in rows along the window, an aisle to each door, the podium and the ropes of the boarding lane, and a charging bar at the glass.
+  - It is all procedural: the same lot gives the same room, and a lot that changes shape or is re-let is laid out afresh. In the plan from about 1:250 on screen and closer (further out it is as before), and **in the 3D model with the roof off**: partitions to door height, furniture as small blocks, floors by use.
+
+  ![Shops and gate lounges](docs/shots/v102-shops-and-gate-lounges.png)
+  ![Restaurants and a lounge](docs/shots/v102-restaurants-and-lounge.png)
+  ![The same rooms in the model](docs/shots/v102-interior-3d.png)
 
 - **Interchanges (v1.01):** a road brought to the highway used to meet it at a level junction, with every car turning across six lanes. Now the highway is **two one-way carriageways** either side of its median, and a road that reaches it gets an **interchange** by itself: a trumpet, the interchange for a road that ends at a highway.
   - The road is carried **over both carriageways on a bridge**.
@@ -682,6 +697,7 @@ The sim never reads the renderer, and the renderer never writes the sim. That sp
 
 - A taxilane's way round obstacles (v0.37) turns at the corners of their bounding boxes, so round a bent pier or a free area it can be longer than it needs to be; it cannot go round the lake or a roundabout, or reach a taxiway more than 400 m from the stands.
 - Construction is instant; no build time or disruption yet.
+- Floor plans (v1.02): the furniture is a picture: passengers still stand where the sim puts them, not in the seats. Check-in, security and claim are unchanged. The seats a gate lounge shows are an estimate from its floor (1.7 m² a seat), not the ACRP figure the sim sizes it by.
 - Interchanges (v1.01): only the trumpet, for a road that ends at the highway. A road that crosses it (a diamond), two roads close together (a shared interchange), and a cloverleaf are not built. Ramps have no tapers, gores or signs yet, the loop is tight (44 m), and the bridge rises at about 9%. An interchange is free and cannot be chosen or moved except by moving the road.
 - The starter airport (v0.98) draws the same demand as the sample, because demand comes from the region and not from what the airport offers: its seven gates are busy from the first day. See E1 in docs/ROADMAP.md.
 - The baseboard (v0.94): roads stop at the site's edge and do not run out across the rim; the board is the same by night, with no light of its own; the scale bar's label is not laid out for a rim narrower than it.

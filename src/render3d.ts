@@ -17,8 +17,9 @@ import { wayWidth, runwayWidth, siteOf, Zone, Site, styleOfZone } from './world'
 import { scenery } from './scenery';
 import { roadPlan } from './roads';
 import { carPoses, CAR_COLS } from './traffic';
-import { inZone, turn, centreOf, shaped, hallPts, barPieces, zonePts } from './shapes';
+import { inZone, turn, centreOf, shaped, hallPts, barPieces, zonePts , heart } from './shapes';
 import { aircraftGeo, treeGeo, towerGeo, poleGeo, glowTexture, textTexture, skyTexture, PlaneGeo } from './models3d';
+import { lotPlan, loungePlan, Furn } from './fitout';
 
 const UP = 0.05;   // lift flat things a little off the ground so they don't flicker
 /** v0.98: the flat layers (strip, taxiway, road, runway, their markings) are stacked centimetres apart; drawn, the
@@ -34,6 +35,16 @@ const MOD_COL: Record<ZoneType, string> = {
   checkin: '#CDBFA6', security: '#BDB29E', concourse: '#D4CBB8', claim: '#C3B9A6', curb: '#A49E92', parking: '#C9BEA8',
   passport: '#C6BCA8', rideshare: '#A7A39A', rental: '#C9BEA8', bus: '#C9BEA8', hotel: '#D4CBB8', train: '#D4CBB8',
 };
+/** v1.02: floors and furniture of a furnished room in the model. */
+const FLOOR3: Record<string, string> = { shop: '#E6DFD0', food: '#EBD6B6', lounge: '#D3DCE0' };
+const FURN3 = ['#F1ECE0', '#B9AD98', '#8E7C5E', '#7F9A6B', '#6F8494', '#B9AD98'];
+function furnBox(f: Furn, z: number): Box {
+  if (f.t === 'disc') { const r = f.r ?? 0.3; return { x: f.pts[0].x - r, y: f.pts[0].y - r, w: 2 * r, h: 2 * r, z0: z, z1: z + f.h, c: FURN3[f.c], plain: true }; }
+  const a = f.pts[0], b = f.pts[1]; const w = Math.hypot(b.x - a.x, b.y - a.y); const rot = Math.atan2(b.y - a.y, b.x - a.x);
+  if (f.t === 'line') { const t = f.w ?? 0.2; const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2; return { x: cx - w / 2, y: cy - t / 2, w, h: t, z0: z, z1: z + Math.max(0.05, f.h), c: FURN3[f.c], rot, plain: true }; }
+  const e = f.pts[3]; const h = Math.hypot(e.x - a.x, e.y - a.y); const cx = (f.pts[0].x + f.pts[1].x + f.pts[2].x + f.pts[3].x) / 4, cy = (f.pts[0].y + f.pts[1].y + f.pts[2].y + f.pts[3].y) / 4;
+  return { x: cx - w / 2, y: cy - h / 2, w, h, z0: z, z1: z + f.h, c: FURN3[f.c], rot, plain: true };
+}
 const LOT_COL: Record<string, string> = { shop: '#6E6252', food: '#B07A3E', lounge: '#4D7390' };
 const ITEM_H: Record<string, number> = { counter: 1.1, xray: 1.6, body: 2.2, divest: 0.9, recompose: 0.9, kiosk: 1.4, wc: 3, office: 3, table: 0.75, belt: 0.5, carousel: 0.6, seat: 0.85 };
 // v0.82: with the roof off, the fit-out in its materials (oak counters, steel lanes and trays, dark belts, upholstered
@@ -651,8 +662,15 @@ export class Renderer3D {
       }
       for (const sh of d.shops.get(z.id) ?? []) {
         if (!sim.leased(sh)) continue;
-        const b = bbox(sh.pts); fit.push({ ...b, z0: L.z0 + 0.5, z1: L.z0 + (sh.tenant === 'dutyfree' ? 2.6 : 1.2), c: sh.tenant === 'dutyfree' ? '#5E7A55' : LOT_COL[sh.type] });
+        // v1.02: the tenant's own room (fitout.ts): its floor, then walls to door height and furniture as small blocks
+        const b = bbox(sh.pts); fit.push({ ...b, z0: L.z0 + 0.5, z1: L.z0 + 0.56, c: sh.tenant === 'dutyfree' ? '#C9D6C0' : FLOOR3[sh.type] ?? '#E3DBCB', plain: true });
+        for (const q of lotPlan(sh.id, sh.kind, sh.pts, sh.door)) fit.push(furnBox(q, L.z0 + 0.56));
       }
+      // (and each gate lounge: its seat blocks, podium and bar)
+      if (z.type === 'concourse') for (const it of f?.items ?? []) { if (it.k !== 'hold' || it.pts.length !== 4) continue; const hb = bbox(it.pts);
+        const doors = d.gates.filter(q => q.zone.id === z.id && q.door.x > hb.x - 3 && q.door.x < hb.x + hb.w + 3 && q.door.y > hb.y - 3 && q.door.y < hb.y + hb.h + 3).map(q => q.door);
+        const ar = Math.abs(it.pts.reduce((t, q, i) => { const n = it.pts[(i + 1) % 4]; return t + q.x * n.y - n.x * q.y; }, 0)) / 2;
+        for (const q of loungePlan(z.id + ':' + Math.round(it.pts[0].x) + ',' + Math.round(it.pts[0].y), it.pts, heart(z), doors, Math.round(ar / 1.7))) if (q.c !== 5) fit.push(furnBox(q, L.z0 + 0.5)); }
       for (const k of d.cores) if (inRectPt(k, z)) fit.push({ x: k.x - 6, y: k.y - 6, w: 12, h: 12, z0: 0, z1: L.z1 - 0.6, c: '#7C725F' });
     }
     add3(instancedBoxes([...solid, ...misc, ...fit], true));

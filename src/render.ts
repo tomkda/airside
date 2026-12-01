@@ -13,6 +13,7 @@ import { scenery } from './scenery';
 import { roadPlan } from './roads';
 import { carPoses, CAR_COLS } from './traffic';
 import { isRingRef, wayPts, wayMid , hwyDist } from './ways';
+import { lotPlan, loungePlan, Furn } from './fitout';
 import { DECK } from './frontage';
 import { inJunction } from './shell';
 import { polyCentre, turn, centreOf, hallPts, shaped, gripsOf, Grip, zonePts, frameOf, bendPath, toWorld as shapeToWorld, heart, Shaped } from './shapes';
@@ -41,6 +42,13 @@ export type Sel = { kind: 'zone' | 'runway' | 'way' | 'gate' | 'site' | 'round' 
 
 const HS = 3.4;            // vertical exaggeration for heights
 
+/** v1.02: from this zoom the plan shows rooms furnished (about 1:250 on screen and closer). */
+const FIT_ZOOM = 2.4;
+const FLOOR: Record<string, string> = { shop: '#D8CEBB', food: '#E3CBA8', lounge: '#C9D3D8' };
+const quadArea = (p: Pt[]) => Math.abs(p.reduce((t, q, i) => { const n = p[(i + 1) % p.length]; return t + q.x * n.y - n.x * q.y; }, 0)) / 2;
+/** Inside a four-cornered room, or within `tol` of it. */
+const inPoly4 = (q: Pt, p: Pt[], tol: number) => { const cx = (p[0].x + p[1].x + p[2].x + p[3].x) / 4, cy = (p[0].y + p[1].y + p[2].y + p[3].y) / 4; let r = 0; for (const k of p) r = Math.max(r, Math.hypot(k.x - cx, k.y - cy)); if (Math.hypot(q.x - cx, q.y - cy) > r + tol) return false;
+  let inside = true; for (let i = 0; i < 4; i++) { const a = p[i], b = p[(i + 1) % 4]; const cr = (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x); const cc = (b.x - a.x) * (cy - a.y) - (b.y - a.y) * (cx - a.x); if (cr * cc < 0 && Math.abs(cr) / Math.hypot(b.x - a.x, b.y - a.y) > tol) inside = false; } return inside; };
 export class Renderer {
   ctx: CanvasRenderingContext2D;
   cam: Camera = { x: 3150, y: 2700, zoom: 0.5 };
@@ -839,6 +847,7 @@ export class Renderer {
           this.poly(sh.pts, heatRamp(sh.footScore, on ? 1 : 0.45), top);
           if (!on) { g.setLineDash([3, 3]); g.strokeStyle = soft; g.lineWidth = 1; this.path(sh.pts, top); g.stroke(); g.setLineDash([]); }
         } else if (df) this.poly(sh.pts, 'rgba(94,122,85,0.5)', top);
+        else if (on && z > FIT_ZOOM) { this.poly(sh.pts, FLOOR[sh.type] ?? FLOOR.shop, top); this.furniture(lotPlan(sh.id, sh.kind, sh.pts, sh.door), top); }   // (v1.02: up close, the tenant's own room)
         else if (on) this.poly(sh.pts, fill[sh.type], top);
         else { g.setLineDash([3, 3]); g.strokeStyle = soft; g.lineWidth = 1; this.path(sh.pts, top); g.stroke(); g.setLineDash([]); }
         if (df && z > 0.6) this.serpentine(sh.pts, top);
@@ -850,10 +859,27 @@ export class Renderer {
           const num = L && L.rev >= 1 ? (L.rev >= 1000 ? (L.rev / 1000).toFixed(1) + 'k' : String(Math.round(L.rev))) : '—';
           const txt = [`$${num}`, num].find(t => wpx > t.length * 4.8 + 2);
           if (txt) this.label(txt, c, top, 7.5, sh.footScore > 0.55 ? '#F4EDDF' : PAL.ink, { weight: 800, spacing: 0 });
+        } else if (!this.commerce && z > FIT_ZOOM && on) {
+          // (its name on a sign band over the shopfront)
+          const fr = { x: sh.door.x + (c.x - sh.door.x) * 0.02, y: sh.door.y + (c.y - sh.door.y) * 0.02 };
+          if (wpx > sh.kind.length * 4.6 + 8) this.label(sh.kind.toUpperCase(), fr, top, 6.5, '#F4EDDF', { weight: 800, spacing: 0.6, bg: 'rgba(48,43,36,0.82)' });
         } else if (!this.commerce && z > 1.6 && on) {
           const big = wpx > sh.kind.length * 5.6 + 10;
           this.label(big ? sh.kind.toUpperCase() : df ? 'DF' : sh.type === 'shop' ? 'S' : sh.type === 'food' ? 'F' : 'L', c, top, big ? 7 : 8, '#F4EDDF', { weight: 800, spacing: big ? 0.6 : 0 });
         }
+  }
+
+  /** v1.02: a room's furniture (fitout.ts), in the plan: walls dark, counters darker than furniture, planting green,
+   *  seat blocks with a tick between seats when close. */
+  furniture(fs: Furn[], top: number) {
+    const g = this.ctx; const z = this.cam.zoom; const TONE = ['#4A443B', '#93897A', '#5F574B', '#869F72', '#74828E', '#6B6357'];
+    for (const f of fs) {
+      if (f.t === 'box') { this.poly(f.pts, TONE[f.c], top);
+        if (f.c === 4 && f.n && z > 5) { g.strokeStyle = 'rgba(244,237,223,0.7)'; g.lineWidth = 0.6; for (let i = 1; i < f.n; i++) { const t = i / f.n; this.path([{ x: f.pts[0].x + (f.pts[1].x - f.pts[0].x) * t, y: f.pts[0].y + (f.pts[1].y - f.pts[0].y) * t }, { x: f.pts[3].x + (f.pts[2].x - f.pts[3].x) * t, y: f.pts[3].y + (f.pts[2].y - f.pts[3].y) * t }], top, false); g.stroke(); } } }
+      else if (f.t === 'disc') { if ((f.r ?? 0.3) * z > 0.7) this.disc(f.pts[0], f.r ?? 0.3, TONE[f.c]); }
+      else if (f.c === 5) { g.setLineDash([2, 2]); this.line(f.pts[0], f.pts[1], f.w ?? 0.1, TONE[5], top, 'butt', 0.6); g.setLineDash([]); }
+      else this.line(f.pts[0], f.pts[1], f.w ?? 0.2, TONE[f.c], top, 'butt', 0.8);
+    }
   }
 
   /** Walk-through duty free: the winding path everyone follows between the displays. */
@@ -909,7 +935,7 @@ export class Renderer {
         }
         case 'carousel-off': if (z > 0.5) { g.setLineDash([3, 4]); g.strokeStyle = soft; g.lineWidth = 1; this.path(it.pts, top); g.stroke(); g.setLineDash([]); } break;
         case 'feed': if (z > 0.6) this.line(it.pts[0], it.pts[1], 0.9, mid, top); break;
-        case 'seat': if (z > 0.55) this.line(it.pts[0], it.pts[1], 0.6, mid, top, 'butt', 0.6); break;
+        case 'seat': if (z > 0.55 && !(z > FIT_ZOOM && zn.type === 'concourse')) this.line(it.pts[0], it.pts[1], 0.6, mid, top, 'butt', 0.6); break;   // (v1.02: up close a concourse's seats are its lounges' own)
         case 'spine': if (z > 0.5) { g.setLineDash([6, 4]); for (let i = 1; i < it.pts.length; i++) this.line(it.pts[i - 1], it.pts[i], 0.3, soft, top, 'butt', 0.6); g.setLineDash([]); } break;
         case 'wc': case 'office':
           this.poly(it.pts, 'rgba(40,36,30,0.12)', top);
@@ -918,7 +944,11 @@ export class Renderer {
           break;
         case 'table': if (z > 0.7) this.poly(it.pts, mid, top); break;
         case 'plant': if (z > 0.5) this.poly(it.pts, 'rgba(94,122,85,0.5)', top); break;
-        case 'hold': this.poly(it.pts, 'rgba(47,93,124,0.08)', top); break;
+        case 'hold': this.poly(it.pts, z > FIT_ZOOM ? 'rgba(47,93,124,0.13)' : 'rgba(47,93,124,0.08)', top);
+          if (z > FIT_ZOOM && it.pts.length === 4) {   // (v1.02: a gate lounge: its seat blocks, podium and boarding lane)
+            const doors = sim.d.gates.filter(q => q.zone.id === zn.id && inPoly4(q.door, it.pts, 3)).map(q => q.door);
+            const ar = quadArea(it.pts); this.furniture(loungePlan(zn.id + ':' + Math.round(it.pts[0].x) + ',' + Math.round(it.pts[0].y), it.pts, heart(zn), doors, Math.round(ar / 1.7)), top); }
+          break;
       }
     }
   }
