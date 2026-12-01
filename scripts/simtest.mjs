@@ -115,6 +115,17 @@ console.log('log:', sim.log.slice(0, 6));
     console.log('  with its road cut for a day: routes ' + Math.round(s9.routes * 100) + '% (were 80%) | ' + s9.routesNote);
     check('a young airport starts with under 60% of the established flights, grows day by day and has every route within 14 days', days[0].fl < 16 && days[13].fl > days[0].fl * 1.5 && full > 5 && full < 14 && days.every((q, i) => !i || q.routes >= days[i - 1].routes - 0.041));
     check('a day with passengers stranded takes routes back, and the sample is established', s9.routes < 0.8 && s9.routes >= CFG.ROUTES.start && new Sim(sampleWorld(), 7).routes === 1); }
+  // v1.10: things that make things. A bus station and a rental centre side by side are a ground transport centre
+  // (one canopy, more catchment than the two apart); a hotel within reach of the hall gets a link and earns more
+  { const mk = (near) => { const w = sampleWorld(); const Z = (type, x, y, ww, h) => w.zones.push({ id: w.nextId++, type, level: 0, x, y, w: ww, h });
+      Z('bus', 2800, 2960, 60, 20); Z('rental', near ? 2870 : 3360, near ? 2960 : 3010, 120, 80); Z('hotel', near ? 2700 : 2560, 2960, 60, 40);
+      const s = new Sim(w, 7); s.moneyOn = false; s.unlocked = new Set(['bus', 'rental', 'hotel', 'rideshare']); s.relayout(); return s; };
+    const A = mk(true), B = mk(false); const g = A.d.combos.find(c => c.kind === 'gtc'), l = A.d.combos.find(c => c.kind === 'link');
+    const fac = s => s.d.zones.filter(z => ['bus', 'rental', 'hotel'].includes(z.type) && s.d.served.has(z.id)).length;
+    let hA = 0, hB = 0; A.onDayEnd = r => { hA += r.stats.rev.hotel; }; B.onDayEnd = r => { hB += r.stats.rev.hotel; }; for (const s of [A, B]) { s.startDay(); while (s.day < 1) s.step(0.25); }
+    console.log('together: side by side ' + fac(A) + ' facilities work and make ' + A.d.combos.map(c => c.name).join(' and ') + ' | catchment x' + A.accessBoost().toFixed(3) + ' against x' + B.accessBoost().toFixed(3) + ' apart (' + B.d.combos.length + ' made) | the hotel earns $' + Math.round(hA) + ' linked, $' + Math.round(hB) + ' not | link ' + (l ? Math.round(Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y)) + ' m at ' + l.z + ' m up' : 'none'));
+    check('a bus station and a rental centre side by side make a ground transport centre with a wider catchment, and apart they do not', fac(A) === 3 && fac(B) === 3 && !!g && g.types.join() === 'bus,rental' && B.d.combos.length === 0 && A.accessBoost() > B.accessBoost() + 0.015);
+    check('a hotel within reach of the hall is linked by a bridge above the ground, and earns more', !!l && l.z >= 9 && hA > hB * 1.05 && hB > 0); }
   if (bad) { console.log(bad + ' CHECK(S) FAILED'); process.exit(1); } }
 `;
 const dir = mkdtempSync(join(tmpdir(), 'simtest-'));

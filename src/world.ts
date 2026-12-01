@@ -7,6 +7,7 @@ import {
   polyLen, along,
 } from './geom';
 import { STYLES, Style, FOOT, LEVELS, GROUND, ZONES, ZoneType, Level, SITE, TUNE, MOVER, PIER, HALL, CLASSES, Cls, rwyClass, TAXI_CLASSES, ROAD_LANES, WALK, ROADS, FRONTAGE, ShopType, TenantId, SITES, GROWTH, APRON, AREA, COMMERCE as SC, CURVE_MIN , HIGHWAY } from './config';
+import { combosOf, Combo } from './combine';
 import { autoFrontage, autoForecourt, curbCuts, autoWalks, autoRoads, trainLinks, SELF_CONNECT, AutoTag, DeckSpan, FrontGuide, Head } from './frontage';
 import { NSeg, Net, buildNet, dijkstra, allPairs, nearestNode } from './net';
 import { Round, Piece, roadPieces, isRingRef, RING_REF, wayDist, waySegs, wayLen, wayMid, wayPts, curveOK, roundOuter, roundDef, chordWays , hwySegs, hwyNear, hwyDist } from './ways';
@@ -265,6 +266,7 @@ export interface Derived {
   pads: Pt[][];
   air: Net; airExtra: { a: Pt; b: Pt; cls: number }[]; taxiLabels: TaxiLabel[]; taxiLetter: Map<number, string>;
   hotspots: Pt[]; cores: Core[]; ped: PNode[];
+  /** v1.10: what facilities make together: ground transport centres and hotel links */ combos: Combo[];
   road: Net; hwyEnds: number[]; /** v1.01: where cars leave at each end, and the interchanges */ hwyOuts: number[]; interchanges: Interchange[]; ixRefs: Set<number>; /** the interchanges' bridges, drawn as decks are but kept apart from the halls' decks */ bridges: DeckSpan[]; attach: Map<number, number[]>; roadOK: Set<number>; crosswalks: Crosswalk[]; footbridges: Footbridge[];
   /** v0.69: the stretches of sidewalk that are on the ground (the rest is footbridge) */
   groundWalks: { a: Pt; b: Pt; ref: number }[];
@@ -1413,6 +1415,9 @@ export function derive(drawn: World): Derived {
     issues.push({ level: 'warn', zoneId: z.id, text: `${ZONES[z.type].label}: ${noRoad ? `no road within ${GROWTH.autoRoadReach} m to connect to` : 'no way on foot to a terminal. Move it closer, draw a sidewalk, or link it by AirTrain'}.` });
   }
 
+  // ---- v1.10: what facilities make together (combine.ts)
+  const combos = combosOf(zs, served, FR.decks);
+
   // ---- Capability
   const longest = Math.max(0, ...runways.map(r => r.length));
   const maxCls = runways.length ? Math.max(...runways.map(r => r.cls)) : -1;
@@ -1487,7 +1492,7 @@ export function derive(drawn: World): Derived {
   { const seen = new Set<string>(); for (let k = 0; k < issues.length; k++) { const key = `${issues[k].level}|${issues[k].zoneId ?? ''}|${issues[k].text}`; if (seen.has(key)) issues.splice(k--, 1); else seen.add(key); } }
   return {
     runways, aprons, gates, shells, shellOf, junctions, pads: GA.pads, air, airExtra, taxiLabels, taxiLetter, hotspots, cores, ped,
-    road, hwyEnds, hwyOuts, interchanges: IXR.list, ixRefs: IXR.refs, bridges: IXR.decks, attach, roadOK, crosswalks, footbridges, groundWalks, units, frames, issues, links, longest, maxCls, coverage,
+    road, hwyEnds, hwyOuts, interchanges: IXR.list, ixRefs: IXR.refs, bridges: IXR.decks, attach, roadOK, crosswalks, footbridges, combos, groundWalks, units, frames, issues, links, longest, maxCls, coverage,
     zoneAt, pedRoute, inCut: (p: Pt, lv: Level) => !!inWall(p, lv) && !onFloor(p, lv), zoneReach, gateUsable, shops, terminals, termOf, gateLetter, gateSlots: GA.slots, gateGuides: GA.guides, lease, budgets,   // (inCut: in a cut-out, and off the floor: a notch's rounded corners keep a little of it)
     zones: zs, decks: FR.decks, frontGuides: FR.guides, autoWalks: laid,
     roadPieces: pieces, rounds, heads, rampRefs: new Set(fore.filter(w => w.fore === 'ramp').map(w => w.id)),

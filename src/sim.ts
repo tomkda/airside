@@ -2,6 +2,7 @@
 // Time unit: minutes of the day. One sim "day" stands in for several calendar days.
 // Everything moves on networks: aircraft on taxiways, cars on roads, people through doors, cores and sidewalks.
 import { Pt, add, mul, dist, polyLen, along, rng, clamp, center, segDist } from './geom';
+import { COMBINE } from './combine';
 import { ROUTES, BAGS, PARK, BANK, Bank, GROUND, CLASSES, AcClass, Cls, AIRLINES, Airline, Level, SITE, TUNE, ZONES, ZoneType, ShopType, COMMERCE, GROWTH, UNLOCKS, Unlock, UnlockId, WEATHER, WeatherKind, Offer, Deal, ROADS, MOVER, YIELD } from './config';
 import { runwayExits } from './airfield';
 import { World, Derived, Zone, Gate, RunwayInfo, Wind, Route, Terminal, Shop, Flow, derive, runwayUsable, unitsOf, Frame } from './world';
@@ -220,6 +221,8 @@ export class Sim {
     const B = GROWTH.boost; let b = 0;
     for (const t of ['bus', 'rideshare', 'rental', 'hotel', 'train'] as const) if (this.facility(t)) b += B[t];
     if (this.d.zones.some(z => z.type === 'parking' && (z.floors ?? 1) > 1 && this.d.roadOK.has(z.id))) b += B.garage;
+    // (v1.10: a ground transport centre draws more than its lots apart: the best one counts)
+    b += Math.max(0, ...this.d.combos.filter(c => c.kind === 'gtc').map(c => COMBINE.boost[(c.types?.length ?? 2) - 2]));
     return 1 + b;
   }
   baseDemand() { return (this.population * TUNE.tripsPerCapita) / 365 * this.rep * this.accessBoost() * this.routes; }
@@ -1802,7 +1805,7 @@ export class Sim {
     let nights = s.paxDep * GROWTH.hotelGuests;
     for (const h of this.d.zones) if (h.type === 'hotel' && this.d.served.has(h.id)) {
       const n = Math.min(nights, unitsOf(this.d, h) * 0.92); nights -= n;
-      s.rev.hotel += n * GROWTH.hotelTake * (h.tier ? 1.3 : 1);
+      s.rev.hotel += n * GROWTH.hotelTake * (h.tier ? 1.3 : 1) * (this.d.combos.some(c => c.kind === 'link' && c.ids[0] === h.id) ? COMBINE.take : 1);   // (v1.10: a linked hotel's rooms earn more)
     }
     // crew-base deals expect punctuality
     for (const a of AIRLINES) { const dl = this.dealOf(a); if (dl?.kind === 'base' && s.flights && 1 - s.delayed / s.flights < 0.9) { const fine = 1e6; if (this.moneyOn) this.money -= fine; this.note(`${a.name}: under 90% on time today. Penalty $1.0M under its crew-base deal.`, 'warn'); } }

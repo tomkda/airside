@@ -201,6 +201,7 @@ export class Renderer {
     this.drawScenery(sim);
     this.drawDecks(sim);
     this.drawFootbridges(sim);
+    this.drawCombos(sim);
     this.drawTrain(sim);
     this.drawStands(sim);
     this.drawGateSlots(sim);   // (v0.56: at every level of detail: the places a stand could be built are the invitation)
@@ -1326,6 +1327,24 @@ export class Renderer {
 
   /** Two-level frontage roads: the upper deck over the road, on columns, with ramps at either end. */
   /** v0.67: footbridges: the sidewalk carried over a road, with its shadow, parapets and a stair tower where it comes down. */
+  /** v1.10: what facilities make together: a ground transport centre's canopy (its edge dashed, columns along its
+   *  long sides) and a hotel link (a glazed bridge with its mullions). */
+  drawCombos(sim: Sim) {
+    const g = this.ctx; const z = this.cam.zoom; if (z < 0.2) return;
+    for (const c of sim.d.combos) {
+      if (c.kind === 'gtc' && c.box) { const b = c.box; const pts = [{ x: b.x, y: b.y }, { x: b.x + b.w, y: b.y }, { x: b.x + b.w, y: b.y + b.h }, { x: b.x, y: b.y + b.h }];
+        this.poly(pts.map(q => ({ x: q.x + 2.4, y: q.y + 2.4 })), 'rgba(40,36,30,0.10)'); this.poly(pts, 'rgba(241,236,226,0.34)');
+        g.setLineDash([7, 4]); g.strokeStyle = 'rgba(40,36,30,0.8)'; g.lineWidth = 1.3; this.path(pts, 0); g.stroke(); g.setLineDash([]);
+        if (z > 0.5) { const long = b.w >= b.h; const L = long ? b.w : b.h; const n = Math.max(1, Math.round(L / 12)); for (let i = 0; i <= n; i++) for (const k of [1.5, (long ? b.h : b.w) - 1.5]) { const s = (L * i) / n; this.disc(long ? { x: b.x + s, y: b.y + k } : { x: b.x + k, y: b.y + s }, 0.45, '#2F2A24'); } }
+        if (z > 0.45 && this.lod !== 'airfield') this.label('GROUND TRANSPORT CENTRE', { x: b.x + b.w / 2, y: b.y - 5 }, 0, 7.5, PAL.ink, { weight: 800, spacing: 1.4, bg: 'rgba(240,232,215,0.9)' }); }
+      if (c.kind === 'link' && c.a && c.b) { const dv = norm(sub(c.b, c.a)), n = { x: -dv.y, y: dv.x }; const hw = 3; const sh = (c.z ?? 9) * 0.35;
+        const quad = (o: Pt) => [add(add(c.a!, mul(n, hw)), o), add(add(c.b!, mul(n, hw)), o), add(add(c.b!, mul(n, -hw)), o), add(add(c.a!, mul(n, -hw)), o)];
+        this.poly(quad({ x: sh, y: sh }), 'rgba(40,36,30,0.14)'); this.poly(quad({ x: 0, y: 0 }), '#F3EEE2');
+        for (const k of [hw, -hw]) { this.line(add(c.a, mul(n, k)), add(c.b, mul(n, k)), 0.3, '#4F86A3', 0, 'butt', 1.4); }
+        if (z > 0.6) { g.strokeStyle = 'rgba(40,36,30,0.3)'; g.lineWidth = 0.7; const L = dist(c.a, c.b); for (let s = 3; s < L; s += 3) { const q = add(c.a, mul(dv, s)); this.path([add(q, mul(n, hw)), add(q, mul(n, -hw))], 0, false); g.stroke(); } }
+        if (z > 0.7 && this.lod !== 'airfield' && dist(c.a, c.b) > 30) { const rot = Math.atan2(dv.y * this.yScale, dv.x); this.label('HOTEL LINK', lerp2(c.a, c.b, 0.5), 0, 7, PAL.ink2, { weight: 700, spacing: 1.2, rot: Math.cos(rot) < 0 ? rot + Math.PI : rot, bg: 'rgba(240,232,215,0.85)' }); } }
+    }
+  }
   drawFootbridges(sim: Sim) {
     const g = this.ctx; const z = this.cam.zoom; if (z < 0.2) return;
     for (const fb of sim.d.footbridges) { const dv = norm(sub(fb.b, fb.a)), n = { x: -dv.y, y: dv.x }; const hw = FOOT.width / 2;

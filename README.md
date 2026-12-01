@@ -37,7 +37,16 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v1.09)
+## What's in the alpha (v1.10)
+
+- **Things that make things (v1.10):** two facilities that stand in the right relation to each other now produce a third thing that neither has alone, with a look in the plan and the model and an effect on the day:
+  - a bus station, a rideshare lot and a rental centre, **any two within 14 m of each other**, are a **ground transport centre**: one canopy on columns over them all, and 2% more demand than the lots apart (3.5% with all three);
+  - a **hotel within 170 m of a terminal's hall** gets a **link**: a glazed bridge to the departures level (carried over the departures deck where it has to cross it), and its rooms earn 15% more.
+  - Each facility's inspector has a **Together** line: what it makes with its neighbours, or what it would make and how near the neighbour has to be.
+  - Nothing is saved: move one away and the canopy or the bridge goes. No existing sim's figures moved (none has the facilities that close).
+
+  ![A ground transport centre and a hotel link](docs/shots/v110-together-plan.png)
+  ![The same in the model](docs/shots/v110-together-3d.png)
 
 - **Ramps where roundabouts stand at the corners (v1.09):** a frontage road that meets a roundabout at each end of the hall used to get no ramp: there was no run for one, and no ramp could be laid near a ring. Now the hall runs the frontage on **through each roundabout** as one more arm, to a turnaround, and the slip ramp passes **over the ring at deck height**.
   - Per 1,000 random layouts: decks with no ramp 31 to 19; ramps running low through a roundabout 21 to 2; layouts with nothing wrong 609 to 624; none got worse.
@@ -759,6 +768,7 @@ The sim never reads the renderer, and the renderer never writes the sim. That sp
 
 - A taxilane's way round obstacles (v0.37) turns at the corners of their bounding boxes, so round a bent pier or a free area it can be longer than it needs to be; it cannot go round the lake or a roundabout, or reach a taxiway more than 400 m from the stands.
 - Construction is instant; no build time or disruption yet.
+- Together (v1.10): two combinations so far. Nobody walks the hotel link (it is drawn and it earns, but passengers do not use it); it runs straight between the nearest points of the two buildings, which can be a diagonal; the advisor does not yet suggest moving a facility to make one.
 - Routes (v1.06): one share for the whole airport, not route by route or airline by airline; the staff a new airport opens with is still the full schedule's.
 - The halls (v1.05): drawn as equipment in the plan only; the halls themselves are still mostly empty floor (no seating, trolley racks, ticket desks or offices round their edges).
 - Drawn as a plan (v1.03): lots differ in frontage since v1.04 but all run the band's full depth, with no corner units or set-back fronts; check-in, security and claim have the grid but their own fit-out is as before; the halls' equipment in 3D is still plain blocks; passengers walk through the things in the middle of the walk.
