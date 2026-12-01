@@ -13,10 +13,10 @@ Each item says what is wrong now, what it should become, and how we will know it
 5. **"Concourse" does two jobs.** It is the building, the circulation, the retail and the gate lounge all at once, and its width is a budget split by rule. The player cannot say "this stretch is a gate lounge, that one a food hall", and cannot see why a stretch got what it got.
 6. **Things that combine mostly just touch.** Piers merge into one outline and get a junction space; that is the best of it. A hall against security against a concourse are three rectangles sharing walls. Landside buildings never combine with anything. A hotel by the terminal is a box near a box.
 7. **Roads and ramps still fail in places.** The standing check covers 38 road layouts plus rows and facing halls, all drawn square to the grid from one sample. A hunt over 4,000 random layouts and 30,000 swept ones (every road one a player could draw) found that only about four in ten layouts with a deck have both its ramps. Nothing crashed and nobody was stranded; the failures are missing ramps, a forecourt on the wrong wall, and terminals left closed with a road in reach. The cases, with coordinates, are in `docs/ramp-cases.md`. In order of how often a player would meet them:
-   1. **A dead-end approach road gets no ramp or one.** A road that stops 120 m in front of the hall, off its centreline: a deck with no ramp at either end. Both ramps appear only when the road ends 280 m or more out or within 75 m of the hall's middle, which is the one pocket the check tested.
+   1. *(Fixed in v0.99.)* **A dead-end approach road gets no ramp or one.** A road that stops 120 m in front of the hall, off its centreline: a deck with no ramp at either end. Both ramps appear only when the road ends 280 m or more out or within 75 m of the hall's middle, which is the one pocket the check tested.
    2. **A U of roads close to the hall gets no ramp:** 60 to 150 m off the face, or a kerb-distance frontage whose legs turn away 165 to 330 m past the hall's ends (the gap between the corner ramp's range and the slip ramp's), or almost any curved road within 200 m.
-   3. **The forecourt is laid on the 60 m end wall, not the 340 m face,** when one road runs up beside the hall, and when the sample's own Terminal Drive is moved 35 m further out (the sample sits exactly on the 360 m limit).
-   4. **A terminal stays closed with a road well inside reach:** a road straight up the middle ending 300 m out, or drawn right up to the door, or a curve that dips to 25 m off the face.
+   3. *(Mostly fixed in v0.99: 109 in a thousand layouts down to 25.)* **The forecourt is laid on the 60 m end wall, not the 340 m face,** when one road runs up beside the hall, and when the sample's own Terminal Drive is moved 35 m further out (the sample sits exactly on the 360 m limit).
+   4. *(Fixed in v0.99 for a road in front; a road drawn right up to the door is still open.)* **A terminal stays closed with a road well inside reach:** a road straight up the middle ending 300 m out, or drawn right up to the door, or a curve that dips to 25 m off the face.
    5. **A road a few degrees off parallel:** the deck is laid parallel to the face and jogs sideways at each end, and at 3 degrees no car uses either ramp.
    6. **Built ramps that traffic does not use:** on the sample only 195 of 1,072 deck cars leave by the down ramp.
    7. **A turned hall can lay its forecourt under its own concourse.**
@@ -88,7 +88,7 @@ Each item says what is wrong now, what it should become, and how we will know it
 
 ## Order
 
-Already in v0.98: the flicker, the starter airport.
+Already in v0.98: the flicker, the starter airport. In v0.99: the fallback forecourt (cases 1, 3 and 4 of the ramp hunt). Still open from the hunt, per thousand layouts: 69 decks with no ramp at either end (a U of roads close to the hall, a frontage whose legs turn away 165 to 330 m out, curved roads within 200 m), 122 with a ramp pair at one end only, a road a few degrees off parallel, ramps traffic does not use, turned halls.
 
 Next, in this order:
 

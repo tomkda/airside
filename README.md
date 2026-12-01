@@ -37,7 +37,15 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v0.98)
+## What's in the alpha (v0.99)
+
+- **A forecourt for any road in reach (v0.99):** the random-layout hunt of v0.98 found that the commonest road a player draws, one road up from the highway that stops somewhere before the hall, usually got no ramp or one, and sometimes left the terminal closed. A hall whose first attempt ends with fewer than two ramps now lays the plainest forecourt there is: a frontage road along its **longest open face**, one link to the nearest road, and the frontage **run on at each end to a turnaround**, with a slip ramp up one side and down the other.
+  - A road that ends out past an end of the face is met square: the frontage runs on to abreast of it, and a corner ramp or a run-on past the corner follows.
+  - A hall that had fronted its short end wall, with a long face open, now fronts the long one where that gives a ramp at each end.
+  - On the hunt's first thousand layouts: decks with no ramp at either end fall from 247 to 69, forecourts with one ramp from 96 to 7, forecourts on the end wall from 109 to 25, terminals closed with a road in reach from 12 to none, and clean layouts rise from 361 to 553.
+  - `forecourts.mjs` now tries one dead-end road ending at each of 52 places before the hall: all 52 open with both ramps. All 30 of its named layouts have both ramps (the curved road that swings away used to have none).
+
+  ![A dead-end road and the forecourt it gets](docs/shots/v099-dead-end-road.png)
 
 - **A review, and a plan (v0.98):** `docs/ROADMAP.md` is a review of the game as it plays and the new working list: the approach (a real highway, interchanges, one ramp builder), the building (rooms in place of bands, gate lounges and shops with real floor plans, the halls, the 3D interior), combining, the airfield, the game and the model.
 - **No more flicker (v0.98):** in the 3D view the runway broke into dashes and the ground strobed, from any distance. Pavements lie centimetres apart in a model kilometres across, which the ordinary depth buffer cannot tell apart. The model now uses a logarithmic depth buffer and its flat layers stand twice as far apart.
