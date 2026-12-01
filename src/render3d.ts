@@ -19,6 +19,7 @@ import { roadPlan } from './roads';
 import { carPoses, CAR_COLS } from './traffic';
 import { inZone, turn, centreOf, shaped, hallPts, barPieces, zonePts , heart } from './shapes';
 import { aircraftGeo, treeGeo, towerGeo, poleGeo, glowTexture, textTexture, skyTexture, PlaneGeo } from './models3d';
+import { seating } from './seating';
 import { lotPlan, loungePlan, corePlan, spinePlan, walkwayPlan, gridOf, Furn } from './fitout';
 
 const UP = 0.05;   // lift flat things a little off the ground so they don't flicker
@@ -858,12 +859,14 @@ export class Renderer3D {
     if (this.ren.lod !== 'airfield') {
       const cols = ['#3E5A72', PAL.warn, PAL.bad];
       const curbs1 = sim.d.footbridges.length ? sim.d.zones.filter(z => z.level === 1 && (z.type === 'curb' || ZONES[z.type].terminal)) : [];   // (someone standing on the upper level under a bridge is not on it)
+      const seats = this.ren.lod === 'terminal' ? seating(sim) : null;   // (v1.12: in an opened terminal, people sit)
       for (const q of sim.pax) {
         if (q.stage === 'done' || p >= 8000) continue;
         if (q.ride) continue;   // on the AirTrain
         // (v0.67: on a footbridge, at its height)
         let fz = -1; if (q.level === 1) for (const fb of sim.d.footbridges) if (segDist(q, fb.a, fb.b) < 2.5) { if (!curbs1.some(z => inZone(q, z))) fz = fb.z; break; }
-        o.position.set(q.x, (fz >= 0 ? fz : LEVELS[q.level].z0) + 0.5, q.y); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); o.updateMatrix();
+        const at = seats?.get(q.id);
+        o.position.set(at ? at.x : q.x, (fz >= 0 ? fz : LEVELS[q.level].z0) + 0.5, at ? at.y : q.y); o.rotation.set(0, 0, 0); o.scale.set(1, at ? 0.72 : 1, 1); o.updateMatrix();
         this.people.setMatrixAt(p, o.matrix); this.people.setColorAt(p, this.col.set(q.mood ? cols[q.mood] : q.id % 3 ? '#3E5A72' : q.id % 2 ? '#8A6BB0' : '#5E7A55')); p++;
       }
     }

@@ -14,6 +14,7 @@ import { roadPlan } from './roads';
 import { carPoses, CAR_COLS } from './traffic';
 import { isRingRef, wayPts, wayMid , hwyDist } from './ways';
 import { lotPlan, loungePlan, corePlan, spinePlan, gridOf, Furn } from './fitout';
+import { seating } from './seating';
 import { DECK } from './frontage';
 import { inJunction } from './shell';
 import { polyCentre, turn, centreOf, hallPts, shaped, gripsOf, Grip, zonePts, frameOf, bendPath, toWorld as shapeToWorld, heart, Shaped } from './shapes';
@@ -1574,6 +1575,7 @@ export class Renderer {
     const r = clamp(0.75 * z, 0.9, 3);
     const cols = ['rgba(40,36,30,0.78)', PAL.warn, PAL.bad];
     const terminalZones = sim.d.zones.filter(q => ZONES[q.type].terminal);
+    const seats = z > FIT_ZOOM && !tilted ? seating(sim) : null;   // (v1.12: up close, people sit in the seats that are drawn)
     for (let m = 0; m < 3; m++) {
       g.fillStyle = cols[m];
       g.beginPath();
@@ -1583,8 +1585,8 @@ export class Renderer {
         if (indoor && p.level !== this.level) continue;
         if (!indoor && this.level !== 0 && tilted) continue;
         const zz = tilted && indoor ? LEVELS[p.level].z1 : 0;
-        const [x, y] = this.P(p.x, p.y, zz);
-        g.moveTo(x + r, y); g.arc(x, y, r, 0, Math.PI * 2);
+        const at = seats?.get(p.id) ?? p; const [x, y] = this.P(at.x, at.y, zz); const rr = at === p ? r : Math.min(r, 0.21 * z);
+        g.moveTo(x + rr, y); g.arc(x, y, rr, 0, Math.PI * 2);
       }
       g.fill();
     }
