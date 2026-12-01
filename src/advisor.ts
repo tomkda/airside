@@ -1,7 +1,7 @@
 // v0.59: the advisor. It reads the day (the schedule's turned-away flights, the airfield's holds, each module's level
 // of service) and says what is holding the airport back, worst first, each with the one upgrade that would lift it.
 // Pure: it reads the sim and decides nothing about cost or room; ui.ts works those out and lays the upgrade.
-import { TUNE, ZONES, LOS, BANK, BAGS, CLASSES, WEATHER, PARK, SITE, GROWTH, UNLOCKS } from './config';
+import { ROUTES, TUNE, ZONES, LOS, BANK, BAGS, CLASSES, WEATHER, PARK, SITE, GROWTH, UNLOCKS } from './config';
 import { runwayExits, rapidExit, exitFactor, secondRunway } from './airfield';
 import type { Sim } from './sim';
 import type { Zone } from './world';
@@ -103,6 +103,9 @@ export function advise(sim: Sim): Advice[] {
     { const sk = sim.stats.paxArr >= 400 ? sim.stats : sim.history[sim.history.length - 1]?.stats; const w = sk?.waits.curb;
       if (w && w.n >= 200 && w.sum / w.n > TUNE.tolerance.curb && d.zones.some(z => z.type === 'parking')) out.push({ key: 'kerbwait', kind: 'info', weight: 30 + Math.min(40, (w.sum / w.n - TUNE.tolerance.curb) * 8), title: 'A long wait at the arrivals kerb',
         why: `Arriving passengers stood ${(w.sum / w.n).toFixed(1)} minutes at the kerb on average before their car came (${TUNE.tolerance.curb} is as long as they take well; the longest was ${Math.round(w.max)}). A car sets out when its party reaches the kerb: ${PARK.meet} in ${PARK.meetOf} from the nearest car park, the rest from the highway${sk!.met ? '' : ', and today none came from a car park, because none is nearer the kerb by road than the highway is'}. A car park close to the arrivals kerb by road, or a shorter road in from the highway, brings them sooner.` }); }
+    // v1.06: a young airport's routes: what share of the region flies from here, and what the last day did to it
+    if (sim.routes < 1 && sim.routesNote && sim.history.length) out.push({ key: 'routes', kind: 'info', weight: 12, title: `Routes: ${Math.round(sim.routes * 100)}% of the region`,
+      why: `${sim.routesNote} Airlines add routes worth ${Math.round(ROUTES.step * 100)}% of the region's demand after each good day: satisfaction of ${ROUTES.good} or better, nobody stranded, hardly anyone missing a flight, and no flight turned away for a gate or the runway.` });
     // v0.95: flights lost to crosswind, said as such
     { const sw = (sim.stats.windLost ?? 0) > 0 ? sim.stats : sim.history[sim.history.length - 1]?.stats; const n = sw?.windLost ?? 0;
       if (n > 0) out.push({ key: 'wind', kind: 'info', weight: 40 + Math.min(40, n * 10), title: 'Flights lost to crosswind',

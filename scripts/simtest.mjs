@@ -106,6 +106,15 @@ console.log('log:', sim.log.slice(0, 6));
     check('a restroom core has pans and basins in both rooms, in a deep narrow core too', pans(core) >= 6 && basins(core) >= 4 && pans(deep) >= 10 && basins(deep) >= 10);
     check('some lots are glazed and some open, deep ones have a room behind, and rooms of one kind differ', glazed > 5 && glazed < lots.length - 5 && stock > 10 && kinds.size > 12);
     check('a long walk has things in its middle and none on its moving walkway', sp.length >= 8 && inSkip === 0); }
+  // v1.06: routes. A young starter airport begins with part of the region's demand and earns the rest a good day at a
+  // time; a day with passengers stranded takes some back; the sample is established and unchanged
+  { const w8 = STARTER.starterWorld(); const s8 = new Sim(w8, 7); s8.routes = CFG.ROUTES.start; s8.relayout(); const days = []; s8.onDayEnd = r => days.push({ pax: r.stats.paxDep, fl: r.stats.flights, missed: r.stats.missed, routes: s8.routes }); s8.startDay(); while (s8.day < 14) s8.step(0.25);
+    const full = days.findIndex(q => q.routes >= 1);
+    console.log('routes: the young starter flies ' + days[0].fl + ' flights (' + days[0].pax + ' departing) on day 1 at ' + Math.round(CFG.ROUTES.start * 100) + '%, ' + days[6].fl + ' on day 7 at ' + Math.round(days[5].routes * 100) + '%, ' + days[13].fl + ' on day 14 at ' + Math.round(days[12].routes * 100) + '% | every route by day ' + (full < 0 ? 'none' : full + 1) + ' | missed in 14 days ' + days.reduce((t, q) => t + q.missed, 0));
+    const w9 = STARTER.starterWorld(); const s9 = new Sim(w9, 7); s9.routes = 0.8; s9.relayout(); s9.startDay(); w9.ways = w9.ways.filter(q => q.kind !== 'road'); s9.relayout(); while (s9.day < 1) s9.step(0.25);
+    console.log('  with its road cut for a day: routes ' + Math.round(s9.routes * 100) + '% (were 80%) | ' + s9.routesNote);
+    check('a young airport starts with under 60% of the established flights, grows day by day and has every route within 14 days', days[0].fl < 16 && days[13].fl > days[0].fl * 1.5 && full > 5 && full < 14 && days.every((q, i) => !i || q.routes >= days[i - 1].routes - 0.041));
+    check('a day with passengers stranded takes routes back, and the sample is established', s9.routes < 0.8 && s9.routes >= CFG.ROUTES.start && new Sim(sampleWorld(), 7).routes === 1); }
   if (bad) { console.log(bad + ' CHECK(S) FAILED'); process.exit(1); } }
 `;
 const dir = mkdtempSync(join(tmpdir(), 'simtest-'));

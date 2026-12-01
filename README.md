@@ -37,7 +37,13 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v1.05)
+## What's in the alpha (v1.06)
+
+- **Routes you earn (v1.06):** a new airport no longer opens with the whole region flying from it. It starts with 45% of the region's demand (11 flights a day on the starter, not 25), and after each good day airlines add routes worth 5% more, until every airline flies its full schedule (day 12 on the starter if every day is good).
+  - A good day: satisfaction of 78 or better, under 2% of departing passengers missing their flights, nobody stranded, and no flight turned away for a gate or the runway. So a full apron stops the growth until stands are built.
+  - A poor day (satisfaction under 62, or anyone stranded) takes 4% back, never below the start.
+  - Operations shows the share and what the last day did to it, and the advisor carries it as a card.
+  - The sample airport, and any save from before v1.06, is established and plays as before: no sim's figures moved.
 
 - **The halls drawn as a plan (v1.05):** up close, check-in, security, passport control and bag claim are drawn as their equipment on a light floor, not as dark bars:
   - a check-in desk with its screen, staffed desks solid and closed ones in outline; the collector belt behind an island as a conveyor with its rollers; kiosks with their screens;
@@ -730,6 +736,7 @@ The sim never reads the renderer, and the renderer never writes the sim. That sp
 
 - A taxilane's way round obstacles (v0.37) turns at the corners of their bounding boxes, so round a bent pier or a free area it can be longer than it needs to be; it cannot go round the lake or a roundabout, or reach a taxiway more than 400 m from the stands.
 - Construction is instant; no build time or disruption yet.
+- Routes (v1.06): one share for the whole airport, not route by route or airline by airline; the staff a new airport opens with is still the full schedule's.
 - The halls (v1.05): drawn as equipment in the plan only; the halls themselves are still mostly empty floor (no seating, trolley racks, ticket desks or offices round their edges).
 - Drawn as a plan (v1.03): lots differ in frontage since v1.04 but all run the band's full depth, with no corner units or set-back fronts; check-in, security and claim have the grid but their own fit-out is as before; the restroom core, the walkway and the things in the walk are in the plan only, not in the 3D model; passengers walk through the things in the middle of the walk.
 - Floor plans (v1.02): the furniture is a picture: passengers still stand where the sim puts them, not in the seats. Check-in, security and claim are unchanged. The seats a gate lounge shows are an estimate from its floor (1.7 m² a seat), not the ACRP figure the sim sizes it by.

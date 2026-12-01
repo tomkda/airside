@@ -2,7 +2,7 @@
 // Time unit: minutes of the day. One sim "day" stands in for several calendar days.
 // Everything moves on networks: aircraft on taxiways, cars on roads, people through doors, cores and sidewalks.
 import { Pt, add, mul, dist, polyLen, along, rng, clamp, center, segDist } from './geom';
-import { BAGS, PARK, BANK, Bank, GROUND, CLASSES, AcClass, Cls, AIRLINES, Airline, Level, SITE, TUNE, ZONES, ZoneType, ShopType, COMMERCE, GROWTH, UNLOCKS, Unlock, UnlockId, WEATHER, WeatherKind, Offer, Deal, ROADS, MOVER, YIELD } from './config';
+import { ROUTES, BAGS, PARK, BANK, Bank, GROUND, CLASSES, AcClass, Cls, AIRLINES, Airline, Level, SITE, TUNE, ZONES, ZoneType, ShopType, COMMERCE, GROWTH, UNLOCKS, Unlock, UnlockId, WEATHER, WeatherKind, Offer, Deal, ROADS, MOVER, YIELD } from './config';
 import { runwayExits } from './airfield';
 import { World, Derived, Zone, Gate, RunwayInfo, Wind, Route, Terminal, Shop, Flow, derive, runwayUsable, unitsOf, Frame } from './world';
 import { wayLen, waySegs, isRingRef, ringRef } from './ways';
@@ -130,6 +130,8 @@ export class Sim {
   slotPrice = TUNE.refSlotPrice;
   staff: { agents: number; screeners: number; handlers: number; officers?: number } = { agents: 14, screeners: 18, handlers: 16, officers: 0 };
   rep = 1.0;
+  /** v1.06: the share of the region's demand the airport's routes reach (`ROUTES`), and what the last day did to it. */
+  routes = 1; routesNote = '';
   flights: Flight[] = [];
   pax: Pax[] = [];
   cars: Car[] = [];
@@ -220,7 +222,7 @@ export class Sim {
     if (this.d.zones.some(z => z.type === 'parking' && (z.floors ?? 1) > 1 && this.d.roadOK.has(z.id))) b += B.garage;
     return 1 + b;
   }
-  baseDemand() { return (this.population * TUNE.tripsPerCapita) / 365 * this.rep * this.accessBoost(); }
+  baseDemand() { return (this.population * TUNE.tripsPerCapita) / 365 * this.rep * this.accessBoost() * this.routes; }
   log: { t: string; text: string; kind: 'info' | 'warn' | 'bad' }[] = [];
   wind: Wind = { from: SITE.windFrom, kt: SITE.windSpeed };
   dayWind = { shift: 0, gust: 1 };
@@ -1843,6 +1845,15 @@ export class Sim {
     const onTime = s.flights ? 1 - s.delayed / s.flights : 0;
     const target = clamp(0.55 + (sat / 100) * 0.55 + onTime * 0.25 - (s.cancelled > 0 ? 0.05 : 0), 0.6, 1.3);
     this.rep = this.rep * 0.75 + target * 0.25;
+    if (this.routes < 1) {   // (v1.06: a young airport earns its routes a good day at a time; no random draws)
+      const turned = this.plan.rejectedGates + this.plan.rejectedRunway; const pc = (x: number) => Math.round(x * 100);
+      if (s.stranded > 0 || (s.paxDep > 0 && sat < ROUTES.poor)) { this.routes = Math.max(ROUTES.start, this.routes - ROUTES.drop); this.routesNote = s.stranded > 0 ? 'Passengers were stranded, so airlines cut routes.' : `Satisfaction was ${Math.round(sat)}, so airlines cut routes.`; }
+      else if (!s.paxDep) this.routesNote = 'No flights yet: open a terminal and airlines will start routes.';
+      else if (turned > 0) this.routesNote = 'Flights were turned away for want of ' + (this.plan.rejectedGates ? 'a gate' : 'runway time') + ', so no airline added a route.';
+      else if (sat < ROUTES.good) this.routesNote = `Satisfaction was ${Math.round(sat)}; airlines add routes at ${ROUTES.good} or better.`;
+      else if (s.missed > s.paxDep * ROUTES.missed) this.routesNote = `${s.missed} passengers missed their flights; airlines add routes when under ${pc(ROUTES.missed)}% do.`;
+      else { this.routes = Math.min(1, this.routes + ROUTES.step); this.routesNote = this.routes >= 1 ? 'Every airline now flies its full schedule from here.' : `A good day: airlines added routes. The airport now draws ${pc(this.routes)}% of the region's demand.`; this.note(this.routesNote, 'info'); }
+    }
     const rep: Report = { label: `Year ${this.year} · Week ${this.week}`, day: this.day, stats: s, plan: this.plan, profit, sat, onTime, money: this.money, periodDays: period };
     this.history.push(rep);
     if (this.history.length > 120) this.history.shift();

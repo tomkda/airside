@@ -5,11 +5,11 @@ import { UI, money, Controls } from './ui';
 import { World, newWorld, migrateWorld } from './world';
 import { sampleWorld, starterWorld } from './sample';
 import type { UnlockId, Offer, Deal, Bank } from './config';
-import { BANK } from './config';
+import { BANK, ROUTES } from './config';
 
 declare const __VERSION__: string;   // from package.json, set by scripts/build.mjs
 const KEY = 'airport-builder-alpha-v3';
-interface Save { world: World; staff: Sim['staff']; slotPrice: number; moneyOn: boolean; money: number; calDays: number; rep: number; goals?: string[]; unlocked?: string[]; bestPax?: number; offer?: Offer | null; deals?: Record<string, Deal>; banks?: Bank[]; /** v0.60: the day count deals and banks end by */ day?: number }
+interface Save { world: World; staff: Sim['staff']; slotPrice: number; moneyOn: boolean; money: number; calDays: number; rep: number; goals?: string[]; unlocked?: string[]; bestPax?: number; offer?: Offer | null; deals?: Record<string, Deal>; banks?: Bank[]; /** v1.06: the share of the region's demand its routes reach (absent: established, 1) */ routes?: number; /** v0.60: the day count deals and banks end by */ day?: number }
 
 type Hot = { data?: Save; ready?: (fn: (d: Save | Record<string, never>) => void) => void; snapshot?: (fn: () => Save) => void };
 const hot = (window as unknown as { claude?: { hot?: Hot } }).claude?.hot;
@@ -23,6 +23,8 @@ function start(restored: Save | null) {
   // (v0.98: a new game opens on the small starter airport; `?sample` in the address opens the large sample, as the browser checks do)
   const world = saved?.world?.ways ? migrateWorld(saved.world) : /[?&]sample\b/.test(location.search) ? sampleWorld() : starterWorld();
   const sim = new Sim(world, 7);
+  // (v1.06: a new game's airport is young; the sample, and any older save, is established)
+  sim.routes = saved ? (Number.isFinite(saved.routes) ? Math.max(ROUTES.start, Math.min(1, saved.routes!)) : 1) : /[?&]sample\b/.test(location.search) ? 1 : ROUTES.start;
   if (saved) {
     sim.staff = saved.staff; sim.slotPrice = saved.slotPrice; sim.moneyOn = saved.moneyOn;
     sim.money = saved.money; sim.calDays = saved.calDays; sim.rep = saved.rep;
@@ -37,15 +39,16 @@ function start(restored: Save | null) {
   const ren = new Renderer(canvas);
   ren.resize();
 
-  const snapshot = (): Save => ({ world: sim.world, staff: sim.staff, slotPrice: sim.slotPrice, moneyOn: sim.moneyOn, money: sim.money, calDays: sim.calDays, rep: sim.rep, goals: [...sim.goalsDone], unlocked: [...sim.unlocked], bestPax: sim.bestPax, offer: sim.offer, deals: sim.deals, banks: sim.banks, day: sim.day });
+  const snapshot = (): Save => ({ world: sim.world, staff: sim.staff, slotPrice: sim.slotPrice, moneyOn: sim.moneyOn, money: sim.money, calDays: sim.calDays, rep: sim.rep, goals: [...sim.goalsDone], unlocked: [...sim.unlocked], bestPax: sim.bestPax, offer: sim.offer, deals: sim.deals, banks: sim.banks, day: sim.day, routes: sim.routes });
   const ctl: Controls = {
     speed: 4, paused: false,
     save() { try { localStorage.setItem(KEY, JSON.stringify(snapshot())); } catch { /* storage unavailable: play on */ } },
-    loadSample() { reset(sampleWorld()); ui.toast('Sample airport loaded'); },
+    loadSample() { reset(sampleWorld(), 1); ui.toast('Sample airport loaded'); },
     loadStarter() { reset(starterWorld()); ui.toast('Starter airport loaded'); },
     clearSite() { reset(newWorld()); ui.toast('Site cleared. Draw a runway to begin.'); ui.setTool('runway'); },
   };
-  function reset(w: World) {
+  function reset(w: World, routes = ROUTES.start) {
+    sim.routes = routes; sim.routesNote = '';
     sim.world = w; sim.money = 420_000_000; sim.calDays = 0; sim.day = 0; sim.rep = 1; sim.history = []; sim.log = []; sim.goalsDone = new Set(); sim.unlocked = new Set(); sim.los.clear(); sim.losLast.clear(); sim.bagDay.clear(); sim.bagLast.clear(); sim.ground.clear(); sim.groundLast.clear(); sim.bestPax = 0; sim.offer = null; sim.deals = {}; sim.banks = [];
     sim.relayout(); sim.startDay(); ui.adoptStands();
     ren.selected = null; ui.focusAirport(); ui.refresh(true); ctl.save();
