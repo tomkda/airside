@@ -80,9 +80,9 @@ console.log('log:', sim.log.slice(0, 6));
     check('with a car park by the forecourt, cars meeting flights wait in it and arriving passengers wait at least a minute less at the kerb', (a.met ?? 0) > 200 && !(b.met ?? 0) && mean(a) < mean(b) - 1); }
   // v0.98: the starter airport the game opens on: small, open, and flying
   { const w5 = STARTER.starterWorld(); const s5 = new Sim(w5, 7); s5.relayout(); const T = s5.d.terminals[0]; const conc = w5.zones.find(z => z.type === 'concourse'); const big = sampleWorld().zones.find(z => z.type === 'concourse');
-    let st = 0, ms = 0, px = 0; s5.onDayEnd = r => { st += r.stats.stranded; ms += r.stats.missed; px += r.stats.paxDep; }; s5.startDay(); while (s5.day < 3) s5.step(0.25);
-    console.log('the starter airport: ' + (T.active ? 'open' : 'CLOSED') + ', ' + T.gates + ' gates, a ' + conc.w + ' m concourse (the sample has ' + big.w + ' m) | three days: departing ' + px + ', missed ' + ms + ', stranded ' + st);
-    check('the starter airport is open with five to eight gates and under half the sample concourse, has no design warning, and flies three days with nobody stranded', T.active && T.gates >= 5 && T.gates <= 8 && conc.w < big.w / 2 && !s5.d.issues.some(i => i.level !== 'info') && st === 0 && ms <= 20 && px > 3000); }
+    let st = 0, ms = 0, px = 0, wl = 0; s5.onDayEnd = r => { st += r.stats.stranded; ms += r.stats.missed; px += r.stats.paxDep; wl += r.stats.windLost ?? 0; }; s5.startDay(); while (s5.day < 3) s5.step(0.25);
+    console.log('the starter airport: ' + (T.active ? 'open' : 'CLOSED') + ', ' + T.gates + ' gates, a ' + conc.w + ' m concourse (the sample has ' + big.w + ' m) | three days: departing ' + px + ', missed ' + ms + (wl ? ' (' + wl + ' flight lost to a crosswind on its one runway)' : '') + ', stranded ' + st);
+    check('the starter airport is open with five to eight gates and under half the sample concourse, has no design warning, and flies three days with nobody stranded', T.active && T.gates >= 5 && T.gates <= 8 && conc.w < big.w / 2 && !s5.d.issues.some(i => i.level !== 'info') && st === 0 && ms <= 20 + 200 * wl && wl <= 1 && px > 3000); }
   // v1.02: floor plans. Every lot of the sample gets a room of its tenant's own (walls, counters, furniture), all of it
   // inside the lot, the same every time; a gate lounge gets seat blocks near the number asked for
   { const w6 = sampleWorld(); const d6 = derive(w6); const lots = [...d6.shops.values()].flat(); const kinds = new Map(); let outside = 0, empty = 0, same = 0;
