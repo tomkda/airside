@@ -5,6 +5,7 @@
 // curb on an upper deck, reached by ramps, and an arrivals curb on the ground road below it.
 import { World, WayKind, newWorld, autoConnectors, bboxOf, padRect } from './world';
 import { ZoneType, Level, Cls, SITES } from './config';
+import { planTerminal } from './terminalplan';
 
 export function sampleWorld(): World {
   const w = newWorld();
@@ -41,5 +42,32 @@ export function sampleWorld(): World {
   way('road', 3320, 3230, 3320, 5700, 0, 4);
   w.rounds!.push({ id: w.nextId++, x: 2780, y: 3230, size: 1 }, { id: w.nextId++, x: 3320, y: 3230, size: 1 });
 
+  return w;
+}
+
+/** v0.98: the airport the game opens on. A small regional field, a fifth of the sample's building: one runway long
+ *  enough for an A320, its parallel taxiway, a terminal of one short concourse over a compact hall (laid out by
+ *  `planTerminal`, as New terminal would), a small car park and a single two-lane road up from the highway. It is meant
+ *  to be outgrown. The sample above stays as the larger airport every sim script measures. */
+export function starterWorld(): World {
+  const w = newWorld();
+  w.runways.push({ id: w.nextId++, a: { x: 2500, y: 2300 }, b: { x: 4600, y: 2300 } });   // 09/27, 2,100 m: up to A320
+  const tw = { a: { x: 2500, y: 2490 }, b: { x: 4600, y: 2490 }, cls: 2 };
+  w.ways.push({ id: w.nextId++, kind: 'taxi', a: tw.a, b: tw.b, cls: 2, lanes: 0 });
+  for (const c of autoConnectors(w, tw, [])) w.ways.push({ id: w.nextId++, kind: 'taxi', a: c.a, b: c.b, cls: c.cls, lanes: 0 });
+  const site = { id: w.nextId++, x: 3400, y: 2600, w: 300, h: 250 };
+  const parts = planTerminal(site, 'n') ?? [];
+  const ids = parts.map(() => w.nextId++);
+  parts.forEach((q, i) => {
+    const z: World['zones'][number] = { id: ids[i], type: q.type, level: q.level, ...q.rect, tier: 0, site: site.id };
+    if (q.type === 'concourse') z.cls = 2;
+    if (q.type === 'checkin') { z.units = 20; z.pair = ids[parts.findIndex(o => o.type === 'claim')]; }
+    if (q.type === 'claim') z.pair = ids[parts.findIndex(o => o.type === 'checkin')];
+    w.zones.push(z);
+  });
+  w.sites!.push(site);
+  // one road in: the hall lays its own forecourt to it, and the car park its own drive and sidewalk
+  w.ways.push({ id: w.nextId++, kind: 'road', a: { x: 3550, y: 5700 }, b: { x: 3550, y: 3060 }, cls: 0, lanes: 2 });
+  w.zones.push({ id: w.nextId++, type: 'parking', level: 0, x: 3470, y: 2920, w: 160, h: 80, tier: 0 });
   return w;
 }

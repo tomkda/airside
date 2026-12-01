@@ -9,6 +9,7 @@ import * as LOSM from './src/los';
 import * as CFG from './src/config';
 import { Sim } from './src/sim';
 import { sampleWorld } from './src/sample';
+import * as STARTER from './src/sample';
 import { advise } from './src/advisor';
 const sim = new Sim(sampleWorld(), 7);
 console.log('issues:', sim.d.issues.map(i => i.level + ': ' + i.text));
@@ -75,6 +76,11 @@ console.log('log:', sim.log.slice(0, 6));
     const a = one(true), b = one(false); const mean = st => st.waits.curb.sum / Math.max(1, st.waits.curb.n);
     console.log('meeting a flight: with the car park ' + (a.met ?? 0) + ' cars waited in it and the kerb wait was ' + mean(a).toFixed(1) + ' min | with none ' + (b.met ?? 0) + ' and ' + mean(b).toFixed(1) + ' min');
     check('with a car park by the forecourt, cars meeting flights wait in it and arriving passengers wait at least a minute less at the kerb', (a.met ?? 0) > 200 && !(b.met ?? 0) && mean(a) < mean(b) - 1); }
+  // v0.98: the starter airport the game opens on: small, open, and flying
+  { const w5 = STARTER.starterWorld(); const s5 = new Sim(w5, 7); s5.relayout(); const T = s5.d.terminals[0]; const conc = w5.zones.find(z => z.type === 'concourse'); const big = sampleWorld().zones.find(z => z.type === 'concourse');
+    let st = 0, ms = 0, px = 0; s5.onDayEnd = r => { st += r.stats.stranded; ms += r.stats.missed; px += r.stats.paxDep; }; s5.startDay(); while (s5.day < 3) s5.step(0.25);
+    console.log('the starter airport: ' + (T.active ? 'open' : 'CLOSED') + ', ' + T.gates + ' gates, a ' + conc.w + ' m concourse (the sample has ' + big.w + ' m) | three days: departing ' + px + ', missed ' + ms + ', stranded ' + st);
+    check('the starter airport is open with five to eight gates and under half the sample concourse, has no design warning, and flies three days with nobody stranded', T.active && T.gates >= 5 && T.gates <= 8 && conc.w < big.w / 2 && !s5.d.issues.some(i => i.level !== 'info') && st === 0 && ms <= 20 && px > 3000); }
   if (bad) { console.log(bad + ' CHECK(S) FAILED'); process.exit(1); } }
 `;
 const dir = mkdtempSync(join(tmpdir(), 'simtest-'));

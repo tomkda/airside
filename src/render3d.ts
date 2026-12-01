@@ -21,6 +21,9 @@ import { inZone, turn, centreOf, shaped, hallPts, barPieces, zonePts } from './s
 import { aircraftGeo, treeGeo, towerGeo, poleGeo, glowTexture, textTexture, skyTexture, PlaneGeo } from './models3d';
 
 const UP = 0.05;   // lift flat things a little off the ground so they don't flicker
+/** v0.98: the flat layers (strip, taxiway, road, runway, their markings) are stacked centimetres apart; drawn, the
+ *  stack is twice as tall, so each stands clear of the one below from any distance. Anything a metre up is left alone. */
+const lay = (z: number) => (z < 1 ? z * 2 : z) + UP;
 const ROOF = '#F1ECE2', PLINTH = '#8C8576', MULLION = '#E4DDCF';
 const ROOF0 = ROOF, PLINTH0 = PLINTH;
 const GLASS: Record<ZoneType, string> = {
@@ -82,7 +85,9 @@ export class Renderer3D {
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'view3d';
     ren.canvas.parentElement!.insertBefore(this.canvas, ren.canvas);
-    this.gl = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, preserveDrawingBuffer: true });
+    // (v0.98: a logarithmic depth buffer. The model is kilometres across and its pavements lie centimetres apart; with
+    //  the ordinary buffer, strips, runways and the ground flickered through each other from any distance.)
+    this.gl = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, preserveDrawingBuffer: true, logarithmicDepthBuffer: true });
     this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
     this.gl.outputColorSpace = THREE.SRGBColorSpace;
     this.camera = new THREE.PerspectiveCamera(38, 1, 2, 60000);
@@ -998,7 +1003,7 @@ function stripMesh(ss: Strip[], opacity = 1) {
     const d = norm(sub(s.b, s.a)); const n = { x: -d.y * s.w / 2, y: d.x * s.w / 2 };
     const k = pos.length / 3;
     for (const p of [{ x: s.a.x + n.x, y: s.a.y + n.y }, { x: s.b.x + n.x, y: s.b.y + n.y }, { x: s.b.x - n.x, y: s.b.y - n.y }, { x: s.a.x - n.x, y: s.a.y - n.y }]) {
-      pos.push(p.x, s.z + UP, p.y); c.set(s.c); col.push(c.r, c.g, c.b);
+      pos.push(p.x, lay(s.z), p.y); c.set(s.c); col.push(c.r, c.g, c.b);
     }
     idx.push(k, k + 2, k + 1, k, k + 3, k + 2);
   }
@@ -1074,7 +1079,7 @@ function flatShape(pts: Pt[], z: number, c: string) {
 }
 function flatRect(r: Rect, z: number, c: string, opacity = 1) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(r.w, r.h), new THREE.MeshLambertMaterial({ color: c, transparent: opacity < 1, opacity }));
-  m.rotation.x = -Math.PI / 2; m.position.set(r.x + r.w / 2, z + UP, r.y + r.h / 2); m.receiveShadow = true;
+  m.rotation.x = -Math.PI / 2; m.position.set(r.x + r.w / 2, lay(z), r.y + r.h / 2); m.receiveShadow = true;
   return m;
 }
 function lightPools(ps: { p: Pt; r: number }[], mat: THREE.Material) {

@@ -3,7 +3,7 @@ import { Sim } from './sim';
 import { Renderer } from './render';
 import { UI, money, Controls } from './ui';
 import { World, newWorld, migrateWorld } from './world';
-import { sampleWorld } from './sample';
+import { sampleWorld, starterWorld } from './sample';
 import type { UnlockId, Offer, Deal, Bank } from './config';
 import { BANK } from './config';
 
@@ -20,7 +20,8 @@ function readSave(): Save | null {
 
 function start(restored: Save | null) {
   const saved = restored ?? readSave();
-  const world = saved?.world?.ways ? migrateWorld(saved.world) : sampleWorld();
+  // (v0.98: a new game opens on the small starter airport; `?sample` in the address opens the large sample, as the browser checks do)
+  const world = saved?.world?.ways ? migrateWorld(saved.world) : /[?&]sample\b/.test(location.search) ? sampleWorld() : starterWorld();
   const sim = new Sim(world, 7);
   if (saved) {
     sim.staff = saved.staff; sim.slotPrice = saved.slotPrice; sim.moneyOn = saved.moneyOn;
@@ -41,6 +42,7 @@ function start(restored: Save | null) {
     speed: 4, paused: false,
     save() { try { localStorage.setItem(KEY, JSON.stringify(snapshot())); } catch { /* storage unavailable: play on */ } },
     loadSample() { reset(sampleWorld()); ui.toast('Sample airport loaded'); },
+    loadStarter() { reset(starterWorld()); ui.toast('Starter airport loaded'); },
     clearSite() { reset(newWorld()); ui.toast('Site cleared. Draw a runway to begin.'); ui.setTool('runway'); },
   };
   function reset(w: World) {

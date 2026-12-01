@@ -5,7 +5,7 @@ const path = require('path');
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1500, height: 900 } });
   p.on('pageerror', e => console.log('ERR', e.message));
-  await p.goto('file://' + path.resolve(__dirname, '../dist/index.html'));
+  await p.goto('file://' + path.resolve(__dirname, '../dist/index.html') + '?sample');
   await p.waitForTimeout(800);
   let fails = 0; const check = (what, ok) => { console.log((ok ? '  ok: ' : '  FAIL: ') + what); if (!ok) fails++; };
   // an airport with three things wrong: six stands, one link to the runway, three security lanes staffed
@@ -118,7 +118,7 @@ const path = require('path');
   check('a cut placed by hand is drawn in its place, and the terminal\'s own comes back at a click', sx.placed && sx.back);
   // v0.93: a car park that fills. With decks unlocked the card adds one; a click, and the lot has two
   { const q = await b.newPage({ viewport: { width: 1500, height: 900 } }); q.on('pageerror', e => console.log('ERR', e.message));
-    await q.goto('file://' + path.resolve(__dirname, '../dist/index.html')); await q.waitForTimeout(800);
+    await q.goto('file://' + path.resolve(__dirname, '../dist/index.html') + '?sample'); await q.waitForTimeout(800);
     const r = await q.evaluate(() => { const g = window.__game, w = g.sim.world; g.ctl.paused = true; g.ctl.loadSample();
       const lot = g.sim.world.zones.find(z => z.type === 'parking'); lot.w = 60; lot.h = 60; g.ui.changed(); const d0 = g.sim.day; while (g.sim.day < d0 + 1) g.sim.step(0.25);
       g.ui.tab = 'ops'; document.body.classList.add('panel-open'); g.ui.refresh(true);

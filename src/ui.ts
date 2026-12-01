@@ -79,7 +79,7 @@ const TOOLS: { id: Tool; label: string; key: string; icon: string; group?: strin
 const isWay = (t: Tool): t is WayKind => t === 'taxi' || t === 'road' || t === 'walk';
 
 /** `hold`: the sim stands still while a shape is being dragged (v0.19). */
-export interface Controls { speed: number; paused: boolean; hold?: boolean; save(): void; loadSample(): void; clearSite(): void }
+export interface Controls { speed: number; paused: boolean; hold?: boolean; save(): void; loadSample(): void; loadStarter?(): void; clearSite(): void }
 /** How far a grip can take a shape. */
 /** The floor a zone was paid for: a bent pier's or a hub's true outline, not its box. */
 const floorArea = (z: Zone) => (z.bend || z.sides || z.taper || z.poly || z.twist ? polyArea(zonePts(z)) : z.w * z.h);
@@ -2893,7 +2893,7 @@ export class UI {
       <h2>Game</h2>
       <label class="check"><input type="checkbox" id="moneyOn" ${s.moneyOn ? 'checked' : ''}> Money on (tycoon). Off = sandbox.</label>
       <div class="row">
-        <button class="btn" data-act="sample">Load sample airport</button>
+        <button class="btn" data-act="starter">Load the starter airport</button> <button class="btn" data-act="sample">Load the large sample</button>
         <button class="btn danger" data-act="clear">${this.confirmClear > performance.now() ? 'Click again to clear' : 'Clear site'}</button>
       </div>`;
   }
@@ -3146,6 +3146,7 @@ export class UI {
       if (sl) { this.toggleGate(sl, a === 'gateOn'); this.ren.selected = { ...sel }; this.refresh(true); }
     }
     else if (a === 'sample') this.ctl.loadSample();
+    else if (a === 'starter') this.ctl.loadStarter?.();
     else if (a === 'clear') {
       if (this.confirmClear > performance.now()) { this.confirmClear = 0; this.ctl.clearSite(); }
       else { this.confirmClear = performance.now() + 4000; this.refresh(true); }
