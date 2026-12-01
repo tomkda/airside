@@ -6,8 +6,9 @@ import { mkdtempSync } from 'node:fs'; import { tmpdir } from 'node:os'; import 
 const entry = `
 import { Sim } from './src/sim';
 import { sampleWorld } from './src/sample';
+import { derive } from './src/world';
 import { roadPlan } from './src/roads';
-import { isRingRef, wayLen } from './src/ways';
+import { isRingRef, wayLen, hwyNear } from './src/ways';
 import { carPoses } from './src/traffic';
 import { YIELD } from './src/config';
 let fails = 0; const check = (what, ok) => { if (!ok) { fails++; console.log('   FAIL:', what); } };
@@ -92,6 +93,21 @@ run('curved approach', w => {
     console.log('capacity of ' + what + ':', a.toFixed(1), 'cars a minute at 0.25 min steps,', b.toFixed(1), 'at 0.05; HCM', want.toFixed(1));
     check(what + ': HCM capacity at either step size', Math.abs(a - want) < 0.1 * want + 0.1 && Math.abs(b - want) < 0.1 * want + 0.1);
   } }
+// v1.01: interchanges. The sample's two approach roads each get a trumpet; cars come on and go off by its ramps and
+// none turns across the median; a road at a slant, or one that reaches the highway on its curve, keeps a level junction
+{ const w = sampleWorld(); const d = derive(w); const kinds = d.interchanges.map(x => x.kind).join(', ');
+  const hw = d.road.edges.filter(e => e.kind === 'hwy'); const med = d.road.edges.filter(e => e.kind !== 'hwy' && !d.bridges.some(b => b.road === e.ref) && Math.abs((d.road.nodes[e.u].y + d.road.nodes[e.v].y) / 2 - 5700) < 4 && Math.abs(d.road.nodes[e.u].x - d.road.nodes[e.v].x) < 1);
+  console.log('interchanges on the sample: ' + kinds + ' | carriageway pieces ' + hw.length + ', all one-way ' + hw.every(e => e.ow) + ' | pieces across the median ' + med.length + ' | bridges ' + d.bridges.length);
+  check('each of the sample approach roads gets a trumpet, the carriageways are one-way, and nothing crosses the median at grade', kinds === 'trumpet, trumpet' && hw.length > 20 && hw.every(e => e.ow) && med.length === 0 && d.bridges.length === 2);
+  const sim = new Sim(w, 7); sim.relayout(); let st = 0, ms = 0; sim.onDayEnd = r => { st += r.stats.stranded; ms += r.stats.missed; }; const seen = new Set(); let onRamp = 0, onBridge = 0, cars = 0;
+  sim.startDay(); const d0 = sim.day; while (sim.day === d0) { sim.step(0.25); for (const c of sim.cars) { if (seen.has(c.id)) continue; seen.add(c.id); cars++; const refs = c.eids.map(k => sim.d.road.edges[k]?.ref); if (refs.some(r => sim.d.ixRefs.has(r))) onRamp++; if (refs.some(r => sim.d.bridges.some(b => b.road === r))) onBridge++; } }
+  console.log('   a day: ' + cars + ' car trips, ' + onRamp + ' by an interchange ramp or bridge, ' + onBridge + ' over a bridge | missed ' + ms + ' stranded ' + st);
+  check('every car that comes off the highway does so by an interchange ramp (the rest set out from the car park), some over a bridge and some not, with nobody stranded', cars > 2000 && onRamp > cars * 0.75 && onBridge > cars * 0.1 && onBridge < cars * 0.9 && st === 0 && ms <= 20);
+  const w2 = sampleWorld(); const r14 = w2.ways.find(q => q.kind === 'road' && q.a.x === 2780 && q.a.y === 5700); r14.a = { x: 2100, y: 5700 };
+  const w3 = sampleWorld(); w3.ways.push({ id: w3.nextId++, kind: 'road', a: hwyNear({ x: 7400, y: 5560 }), b: { x: 7250, y: 5000 }, cls: 0, lanes: 2 });
+  const d2 = derive(w2), d3 = derive(w3); const lv2 = d2.interchanges.find(x => x.kind === 'level'), lv3 = d3.interchanges.find(x => x.kind === 'level');
+  console.log('   a road at a slant: ' + (lv2 ? 'a level junction (' + lv2.why + ')' : 'no level junction') + ' | a road to the curve: ' + (lv3 ? 'a level junction (' + lv3.why + ')' : 'none'));
+  check('a road at a slant and a road that reaches the curve keep a level junction, each saying why, and the terminal stays open', !!lv2 && !!lv3 && /angle/.test(lv2.why) && d2.terminals[0].active && d2.issues.some(i => /level junction/.test(i.text))); }
 console.log(fails ? fails + ' CHECK(S) FAILED' : 'all checks passed'); if (fails) process.exitCode = 1;
 `;
 const dir = mkdtempSync(join(tmpdir(), 'roads-')); const out = join(dir, 'run.mjs');

@@ -322,12 +322,11 @@ export class Renderer {
         const mid = sliceLine(s.pts, s.trimA, s.len - s.trimB);
         const off = (k: number, w: number, col: string, mp = 0.5) => this.pline(offsetLine(mid, k), w, col, 'butt', mp);
         // edge lines; on a one-way road the left one is yellow
-        off(s.w / 2 - 0.5, 0.18, LINE); off(-(s.w / 2 - 0.5), 0.18, s.ow ? YEL : LINE);
+        if (!s.hwy) { off(s.w / 2 - 0.5, 0.18, LINE); off(-(s.w / 2 - 0.5), 0.18, s.ow ? YEL : LINE); }
         if (s.hwy) {   // three lanes each way either side of a barrier
-          // (v1.00: a planted median with a barrier down it, a yellow line at each inside edge, two lane lines each way)
-          this.pline(s.pts, HIGHWAY.median * 2, 'rgba(150,158,118,0.85)', 'butt', 1); this.pline(s.pts, 0.5, '#CFC8BA', 'butt', 0.6);
-          for (const k of [-1, 1]) { this.pline(offsetLine(s.pts, k * (HIGHWAY.median + 1.2)), 0.18, YEL, 'butt', 0.5); this.pline(offsetLine(s.pts, k * HIGHWAY.edge), 0.18, LINE, 'butt', 0.5); }
-          g.setLineDash(dash); for (const k of [-1, 1]) for (const q of HIGHWAY.lines) this.pline(offsetLine(s.pts, k * q), 0.18, LINE, 'butt', 0.5); g.setLineDash([]);
+          // (v1.01: one carriageway: a yellow line at its inside edge, white at the outside, two lane lines)
+          this.pline(offsetLine(s.pts, HIGHWAY.cEdge[0]), 0.18, YEL, 'butt', 0.5); this.pline(offsetLine(s.pts, HIGHWAY.cEdge[1]), 0.18, LINE, 'butt', 0.5);
+          g.setLineDash(dash); for (const q of HIGHWAY.cLines) this.pline(offsetLine(s.pts, q), 0.18, LINE, 'butt', 0.5); g.setLineDash([]);
         } else if (s.ow) {
           g.setLineDash(dash); for (const k of s.lanes >= 4 ? [-s.w / 4, 0, s.w / 4] : [0]) off(k, 0.18, LINE); g.setLineDash([]);
         } else if (s.lanes >= 4) {
@@ -372,6 +371,7 @@ export class Renderer {
         }
       }
     }
+    if (!far && z > 0.3) { this.pline(SITE.highway, HIGHWAY.median * 2 - 1.2, 'rgba(150,158,118,0.9)', 'butt', 1); this.pline(SITE.highway, 0.5, '#CFC8BA', 'butt', 0.6); }   // (v1.01: the median's planting and its barrier)
     this.label('STATE ROUTE 12', { x: 1500, y: HY + 54 }, 0, clamp(60 * z, 8, 11), PAL.ink3, { spacing: 3 });
     this.label('TO LAKESHORE →', { x: 6000, y: HY + 54 }, 0, clamp(60 * z, 8, 11), PAL.ink3, { spacing: 3 });
     for (const r of sim.world.ways) if (r.kind === 'road') this.wayHighlight(r.id, r.a, r.b, wayWidth('road', 0, r.lanes), wayPts(r));
@@ -1231,7 +1231,7 @@ export class Renderer {
   }
   drawDecks(sim: Sim) {
     const z = this.cam.zoom; const g = this.ctx;
-    for (const dk of sim.d.decks) {
+    for (const dk of [...sim.d.decks, ...sim.d.bridges]) {
       // v0.13: the deck is drawn along its own path, so a ramp that curves off the approach road reads as the road dividing
       // v0.27: and it is drawn as a road: the same surface, edge lines and lane lines as the road it leaves, between
       // parapets. What says it is in the air is its shadow, which draws away from it as it climbs.

@@ -127,7 +127,9 @@ export interface SiteDef {
 const hwyBez = (p0: Pt, c: Pt, p1: Pt, n: number): Pt[] => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, u = 1 - t; return { x: Math.round(u * u * p0.x + 2 * u * t * c.x + t * t * p1.x), y: Math.round(u * u * p0.y + 2 * u * t * c.y + t * t * p1.y) }; });
 /** v1.00: a six-lane divided highway (m): three 3.65 m lanes each way (AASHTO's 12 ft lane), a 3 m outside shoulder
  *  and a 1.2 m inside one, about a 5 m median with a barrier. `lanes` are the centres of the lanes from the centreline. */
-export const HIGHWAY = { width: 36, median: 2.5, lanes: [5.5, 9.2, 12.8], lines: [7.35, 11.0], edge: 14.65 } as const;
+export const HIGHWAY = { width: 36, median: 2.5, lanes: [5.5, 9.2, 12.8], lines: [7.35, 11.0], edge: 14.65,
+  // v1.01: one carriageway about its own centreline (10.5 m off the highway's): its width, the lanes cars use, its lane lines, and its edge lines (left yellow, right white)
+  carriage: 15.2, cLanes: [-0.9, 2.75], cLines: [-2.725, 0.925], cEdge: [-6.375, 4.575] } as const;
 export const SITE: SiteDef = {
   code: 'LKS', name: 'Lakeshore Regional', region: 'Lakeshore, fictional Upper Midwest',
   coords: '43.1172° N 89.4486° W', elev: 'ELEV 862 FT',

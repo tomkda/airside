@@ -1558,7 +1558,7 @@ export class Sim {
     const start = L > 500 ? { x: j.x + ((prev.x - j.x) / L) * 500, y: j.y + ((prev.y - j.y) / L) * 500 } : prev;
     return { pts: [start, ...r.pts.slice(i)], eids: [r.eids[i - 1], ...r.eids.slice(i)] };
   }
-  hwyEnd() { const [w, e] = this.d.hwyEnds; return this.r() < 0.8 ? (e >= 0 ? e : w) : (w >= 0 ? w : e); }
+  hwyEnd(out = false) { const [w, e] = out ? this.d.hwyOuts : this.d.hwyEnds; return this.r() < 0.8 ? (e >= 0 ? e : w) : (w >= 0 ? w : e); }
 
   /** Drivers spread over the lots and garages by size. */
   pickLot(lots: Zone[]): Zone | undefined {
@@ -1642,7 +1642,7 @@ export class Sim {
 
   /** Route out from a point inside a curb or lot, via one of its road attachments, to a highway end. */
   exitRoute(from: Pt, zoneId: number, avoid: number): { pts: Pt[]; eids: number[] } {
-    const dest = this.hwyEnd();
+    const dest = this.hwyEnd(true);
     let best: { pts: Pt[]; eids: number[] } | null = null, bc = Infinity;
     const zn = this.d.zones.find(z => z.id === zoneId); const deck = zn?.auto?.deck === 'dep'; const hd = zn?.type === 'curb' ? this.headOf(zn) : null; const dh = zn?.type === 'curb' ? this.deckHeads(zn) : null; const ke = hd ? null : this.kerbEnds(zn);
     for (const n of this.d.attach.get(zoneId) ?? []) {

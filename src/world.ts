@@ -10,6 +10,7 @@ import { STYLES, Style, FOOT, LEVELS, GROUND, ZONES, ZoneType, Level, SITE, TUNE
 import { autoFrontage, autoForecourt, curbCuts, autoWalks, autoRoads, trainLinks, SELF_CONNECT, AutoTag, DeckSpan, FrontGuide, Head } from './frontage';
 import { NSeg, Net, buildNet, dijkstra, allPairs, nearestNode } from './net';
 import { Round, Piece, roadPieces, isRingRef, RING_REF, wayDist, waySegs, wayLen, wayMid, wayPts, curveOK, roundOuter, roundDef, chordWays , hwySegs, hwyNear, hwyDist } from './ways';
+import { interchanges, carriageways, IX, Interchange } from './interchange';
 export type { Round, Piece } from './ways';
 import { gripsOf, Grip, maxTwist, curved, widthK, simplePoly, zonePts, inZone, toLocal, toWorld, overlapOf, polyCentre, zonesOverlap, centreOf, zoneBox, shaped, polyBox, polyClip, polyArea, arcOf, frameOf, bendPath, heart, maxBend, zoneParts, END_WIDTH } from './shapes';
 import { buildGateAreas, GateSlot, SideGuide, SIDE_NAMES, sideName, LANE_REF, selfDepth } from './gates';
@@ -56,6 +57,8 @@ export interface Runway { id: number; a: Pt; b: Pt }
 export type WayKind = 'taxi' | 'road' | 'walk';
 /** v0.11: a road may curve (`c` is the control point of a quadratic curve) and may be one-way, from a to b. */
 export interface Way { id: number; kind: WayKind; a: Pt; b: Pt; cls: number; lanes: number; c?: Pt; oneway?: boolean;
+  /** v1.01: a ramp of a highway interchange (generated, never saved) */
+  ix?: boolean;
   /** v0.46: one of the straight chords a curved taxiway or sidewalk is used as (derived, never saved) */
   chord?: boolean;
   /** Generated, never saved (v0.12): part of a hall's own forecourt, along its face or linking it to a road. */
@@ -262,7 +265,7 @@ export interface Derived {
   pads: Pt[][];
   air: Net; airExtra: { a: Pt; b: Pt; cls: number }[]; taxiLabels: TaxiLabel[]; taxiLetter: Map<number, string>;
   hotspots: Pt[]; cores: Core[]; ped: PNode[];
-  road: Net; hwyEnds: number[]; attach: Map<number, number[]>; roadOK: Set<number>; crosswalks: Crosswalk[]; footbridges: Footbridge[];
+  road: Net; hwyEnds: number[]; /** v1.01: where cars leave at each end, and the interchanges */ hwyOuts: number[]; interchanges: Interchange[]; ixRefs: Set<number>; /** the interchanges' bridges, drawn as decks are but kept apart from the halls' decks */ bridges: DeckSpan[]; attach: Map<number, number[]>; roadOK: Set<number>; crosswalks: Crosswalk[]; footbridges: Footbridge[];
   /** v0.69: the stretches of sidewalk that are on the ground (the rest is footbridge) */
   groundWalks: { a: Pt; b: Pt; ref: number }[];
   units: Map<number, Units>; frames: Map<number, Frame>; issues: Issue[]; links: MissingLink[];
@@ -1267,8 +1270,12 @@ export function derive(drawn: World): Derived {
   const HY = SITE.highwayY;
   // v0.10: facilities with no road at their edge lay their own access drive
   const laidRoads = [...fore, ...laidDrives];
-  const roads = [...world.ways.filter(w => w.kind === 'road'), ...laidRoads];
-  const roadSegs: NSeg[] = hwySegs().map(q => ({ a: q.a, b: q.b, kind: 'hwy' as const, cls: 0, ref: -1, lanes: 6 }));   // (v1.00: along its own line, not one y)
+  // v1.01: the highway is two one-way carriageways, and a drawn road that reaches it gets an interchange: it ends where
+  // its bridge begins, and the bridge and ramps are roads of the network like any other
+  const IXR = interchanges(world.ways.filter(w => w.kind === 'road'), world.rounds ?? [], world.zones);
+  const roads = [...[...world.ways.filter(w => w.kind === 'road'), ...laidRoads].map(w => { const cut = IXR.cuts.get(w.id); return cut ? { ...w, [cut.end]: cut.to } : w; }), ...IXR.ways];
+  const CW = carriageways();
+  const roadSegs: NSeg[] = [CW.eb, CW.wb].flatMap(line => line.slice(1).map((b, i): NSeg => ({ a: line[i], b, kind: 'hwy', cls: 0, ref: -1, lanes: 3, ow: true })));
   // v0.11: curves become chords, straight roads split where generated curbs begin and end (so cars can pull in
   // along the frontage), and every road that reaches a roundabout is cut back to its ring.
   const rounds = world.rounds ?? [];
@@ -1280,11 +1287,20 @@ export function derive(drawn: World): Derived {
     const mid = (e: Pt) => ends.filter(q => dist(q, e) < 0.5).length !== 1;
     roadSegs.push({ a: p.a, b: p.b, kind: 'road', cls: 0, ref: p.ref, lanes: p.lanes, ow: p.ow, ...(bg !== undefined ? { bridge: bg, mid: [mid(p.a), mid(p.b)] as [boolean, boolean] } : {}) }); }
   for (const w of roads) if (w.fore !== 'ramp') for (const e of [w.a, w.b]) {   // (v0.28: a ramp's pieces join their road, never the highway)
-    const q = hwyNear(e); const dy = dist(e, q);
-    if (dy > 4 && dy <= HIGHWAY.width / 2 + 6) roadSegs.push({ a: e, b: q, kind: 'road', cls: 0, ref: w.id, lanes: w.lanes });
+    // (v1.01: a road end at the highway with no interchange is a level junction: on to the near carriageway and across
+    //  the median to the far one)
+    if (w.ix || w.bridge !== undefined || IXR.cuts.get(w.id)?.to === e) continue;
+    const q = hwyNear(e); const dy = dist(e, q); if (dy > HIGHWAY.width / 2 + 6) continue;
+    const other = w.c ?? (e === w.a ? w.b : w.a); const dv = dist(e, other) > 1 ? norm(sub(e, other)) : null; if (!dv) continue;
+    const seg = hwySegs().reduce((b2, s2) => (segDist(q, s2.a, s2.b) < segDist(q, b2.a, b2.b) ? s2 : b2)); const tt = norm(sub(seg.b, seg.a)); const rr = { x: -tt.y, y: tt.x };
+    const sd = dot(dv, rr) > 0 ? 1 : -1; const n1 = { x: q.x - rr.x * sd * IX.c, y: q.y - rr.y * sd * IX.c }, n2 = { x: q.x + rr.x * sd * IX.c, y: q.y + rr.y * sd * IX.c };
+    if (dist(e, n1) > 1 && dot(sub(n1, e), dv) > 0) roadSegs.push({ a: e, b: n1, kind: 'road', cls: 0, ref: w.id, lanes: w.lanes });
+    roadSegs.push({ a: n1, b: n2, kind: 'road', cls: 0, ref: w.id, lanes: w.lanes });
   }
   const road = buildNet(roadSegs, 4);
-  const hwyEnds = [nearestNode(road, SITE.highway[0], 5), nearestNode(road, SITE.highway[SITE.highway.length - 1], 5)];
+  // (where cars come on at each end of the highway, west and east, and where they go off)
+  const hwyEnds = [nearestNode(road, CW.eb[0], 5), nearestNode(road, CW.wb[0], 5)];
+  const hwyOuts = [nearestNode(road, CW.wb[CW.wb.length - 1], 5), nearestNode(road, CW.eb[CW.eb.length - 1], 5)];
   const attach = new Map<number, number[]>();
   for (const z of zs) if (z.type === 'curb' || ROAD_SERVED.has(z.type)) {
     // generated curbs attach to the road nodes along their outer edge; drawn ones to roads that end at them
@@ -1294,7 +1310,7 @@ export function derive(drawn: World): Derived {
   }
   // a place is road-served when cars can drive in from the highway and back out again (one-way roads count)
   const hs = hwyEnds.filter(n => n >= 0).map(n => ({ n, c: 0 }));
-  const djH = dijkstra(road, hs, undefined, undefined, 1), djBack = dijkstra(road, hs, undefined, undefined, -1);
+  const djH = dijkstra(road, hs, undefined, undefined, 1), djBack = dijkstra(road, hwyOuts.filter(n => n >= 0).map(n => ({ n, c: 0 })), undefined, undefined, -1);
   const roadOK = new Set<number>();
   for (const [id, ns] of attach) if (ns.some(n => isFinite(djH.dist[n])) && ns.some(n => isFinite(djBack.dist[n]))) roadOK.add(id);
   if (world.ways.some(w => w.kind === 'road' && w.oneway && [nearestNode(road, w.a, 5), nearestNode(road, w.b, 5)].some(n => n >= 0 && isFinite(djH.dist[n]) !== isFinite(djBack.dist[n]))))
@@ -1410,6 +1426,8 @@ export function derive(drawn: World): Derived {
   for (const z of world.zones.filter(q => q.type === 'concourse')) if (shells.filter(sh => sh.ids.includes(z.id)).length > 1 && !issues.some(q => q.zoneId === z.id && q.text.startsWith('A cut-out')))
     issues.push({ level: 'warn', zoneId: z.id, text: `A cut-out cuts Concourse ${GA.letters.get(z.id) ?? ''} in two: no one can walk from one part to the other. Fill it in, make it smaller, or link the parts.` });
   // v0.73: a departures deck with no ramp of its own at an end
+  // (v1.01: a road that meets the highway at a level junction, and why it has no interchange)
+  for (const x of IXR.list) if (x.kind === 'level') issues.push({ level: 'info', text: `A road meets State Route 12 at a level junction, with traffic turning across the median: ${x.why}. Bring it in square to the highway on a straight stretch, with about 180 m clear to one side and 280 m to the other and 200 m beyond, and it gets an interchange.` });
   for (const dk of FR.decks) if (dk.flat && !dk.branch) issues.push({ level: 'info', ...(dk.hall !== undefined ? { zoneId: dk.hall } : {}), text: `The departures deck has no ramp at ${dk.flat === 2 ? 'either end' : 'one end'}: it comes down along the road beneath it. A ramp needs the frontage road to run straight on about 140 m past the hall, or to meet a road that turns away from the building 46 to 150 m past it.` });
   if (!runways.length) issues.push({ level: 'error', text: 'Draw a runway. 2,100 m lets A320s operate; 3,000 m lets A380s operate.' });
   else if (maxCls < 0) issues.push({ level: 'error', text: `Longest runway is ${Math.round(longest).toLocaleString()} m. Turboprops need 1,200 m.` });
@@ -1469,7 +1487,7 @@ export function derive(drawn: World): Derived {
   { const seen = new Set<string>(); for (let k = 0; k < issues.length; k++) { const key = `${issues[k].level}|${issues[k].zoneId ?? ''}|${issues[k].text}`; if (seen.has(key)) issues.splice(k--, 1); else seen.add(key); } }
   return {
     runways, aprons, gates, shells, shellOf, junctions, pads: GA.pads, air, airExtra, taxiLabels, taxiLetter, hotspots, cores, ped,
-    road, hwyEnds, attach, roadOK, crosswalks, footbridges, groundWalks, units, frames, issues, links, longest, maxCls, coverage,
+    road, hwyEnds, hwyOuts, interchanges: IXR.list, ixRefs: IXR.refs, bridges: IXR.decks, attach, roadOK, crosswalks, footbridges, groundWalks, units, frames, issues, links, longest, maxCls, coverage,
     zoneAt, pedRoute, inCut: (p: Pt, lv: Level) => !!inWall(p, lv) && !onFloor(p, lv), zoneReach, gateUsable, shops, terminals, termOf, gateLetter, gateSlots: GA.slots, gateGuides: GA.guides, lease, budgets,   // (inCut: in a cut-out, and off the floor: a notch's rounded corners keep a little of it)
     zones: zs, decks: FR.decks, frontGuides: FR.guides, autoWalks: laid,
     roadPieces: pieces, rounds, heads, rampRefs: new Set(fore.filter(w => w.fore === 'ramp').map(w => w.id)),
