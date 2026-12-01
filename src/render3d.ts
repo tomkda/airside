@@ -37,7 +37,7 @@ const MOD_COL: Record<ZoneType, string> = {
 };
 /** v1.02: floors and furniture of a furnished room in the model. */
 const FLOOR3: Record<string, string> = { shop: '#E6DFD0', food: '#EBD6B6', lounge: '#D3DCE0' };
-const FURN3 = ['#F1ECE0', '#B9AD98', '#8E7C5E', '#7F9A6B', '#6F8494', '#B9AD98'];
+const FURN3 = ['#F1ECE0', '#B9AD98', '#8E7C5E', '#7F9A6B', '#6F8494', '#B9AD98', '#BFD6E0', '#D8D0C0', '#FBF8F1'];
 function furnBox(f: Furn, z: number): Box {
   if (f.t === 'disc') { const r = f.r ?? 0.3; return { x: f.pts[0].x - r, y: f.pts[0].y - r, w: 2 * r, h: 2 * r, z0: z, z1: z + f.h, c: FURN3[f.c], plain: true }; }
   const a = f.pts[0], b = f.pts[1]; const w = Math.hypot(b.x - a.x, b.y - a.y); const rot = Math.atan2(b.y - a.y, b.x - a.x);
@@ -664,7 +664,7 @@ export class Renderer3D {
         if (!sim.leased(sh)) continue;
         // v1.02: the tenant's own room (fitout.ts): its floor, then walls to door height and furniture as small blocks
         const b = bbox(sh.pts); fit.push({ ...b, z0: L.z0 + 0.5, z1: L.z0 + 0.56, c: sh.tenant === 'dutyfree' ? '#C9D6C0' : FLOOR3[sh.type] ?? '#E3DBCB', plain: true });
-        for (const q of lotPlan(sh.id, sh.kind, sh.pts, sh.door)) fit.push(furnBox(q, L.z0 + 0.56));
+        for (const q of lotPlan(sh.id, sh.kind, sh.pts, sh.door)) if (q.c !== 5) fit.push(furnBox(q, L.z0 + 0.56));
       }
       // (and each gate lounge: its seat blocks, podium and bar)
       if (z.type === 'concourse') for (const it of f?.items ?? []) { if (it.k !== 'hold' || it.pts.length !== 4) continue; const hb = bbox(it.pts);
