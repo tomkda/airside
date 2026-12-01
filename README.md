@@ -37,7 +37,16 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v1.06)
+## What's in the alpha (v1.07)
+
+- **The plan's drawings in the model (v1.07):** with a terminal opened in the 3D view, the things v1.03 drew in the plan now stand in the model:
+  - the **columns** of the structural grid, in every terminal module, to the height the walls are cut at;
+  - **moving walkways** with their bed, comb plates and glass balustrades;
+  - **restroom cores** as their rooms: partitions, cubicles, pans, basin counters, in place of a solid block;
+  - the flight screens, planters, seating islands and information desks in the middle of the walk.
+  - The grid is now worked out in one place for both views. Model only; no figure moved.
+
+  ![The opened concourse in the model](docs/shots/v107-interior-3d.png)
 
 - **Routes you earn (v1.06):** a new airport no longer opens with the whole region flying from it. It starts with 45% of the region's demand (11 flights a day on the starter, not 25), and after each good day airlines add routes worth 5% more, until every airline flies its full schedule (day 12 on the starter if every day is good).
   - A good day: satisfaction of 78 or better, under 2% of departing passengers missing their flights, nobody stranded, and no flight turned away for a gate or the runway. So a full apron stops the growth until stands are built.
@@ -738,7 +747,7 @@ The sim never reads the renderer, and the renderer never writes the sim. That sp
 - Construction is instant; no build time or disruption yet.
 - Routes (v1.06): one share for the whole airport, not route by route or airline by airline; the staff a new airport opens with is still the full schedule's.
 - The halls (v1.05): drawn as equipment in the plan only; the halls themselves are still mostly empty floor (no seating, trolley racks, ticket desks or offices round their edges).
-- Drawn as a plan (v1.03): lots differ in frontage since v1.04 but all run the band's full depth, with no corner units or set-back fronts; check-in, security and claim have the grid but their own fit-out is as before; the restroom core, the walkway and the things in the walk are in the plan only, not in the 3D model; passengers walk through the things in the middle of the walk.
+- Drawn as a plan (v1.03): lots differ in frontage since v1.04 but all run the band's full depth, with no corner units or set-back fronts; check-in, security and claim have the grid but their own fit-out is as before; the halls' equipment in 3D is still plain blocks; passengers walk through the things in the middle of the walk.
 - Floor plans (v1.02): the furniture is a picture: passengers still stand where the sim puts them, not in the seats. Check-in, security and claim are unchanged. The seats a gate lounge shows are an estimate from its floor (1.7 m² a seat), not the ACRP figure the sim sizes it by.
 - Interchanges (v1.01): only the trumpet, for a road that ends at the highway. A road that crosses it (a diamond), two roads close together (a shared interchange), and a cloverleaf are not built. Ramps have no tapers, gores or signs yet, the loop is tight (44 m), and the bridge rises at about 9%. An interchange is free and cannot be chosen or moved except by moving the road.
 - The starter airport (v0.98) draws the same demand as the sample, because demand comes from the region and not from what the airport offers: its seven gates are busy from the first day. See E1 in docs/ROADMAP.md.

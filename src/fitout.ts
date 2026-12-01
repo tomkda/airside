@@ -9,6 +9,7 @@
 // by seat, in bays that run along the glass or square to it. A restroom core has its two rooms, screened entries,
 // cubicles, basins and a family room between.
 import { Pt, dist, segDist } from './geom';
+import { Shaped, frameOf, toWorld } from './shapes';
 
 /** One piece of furniture or wall. `box`: four corners; `disc`: a centre and `r`; `line`: two ends and `w`.
  *  `c` is its tone: 0 a wall or partition, 1 furniture, 2 a counter or desk, 3 planting, 4 a seat block (with `n`
@@ -251,4 +252,29 @@ export function spinePlan(id: string, a: Pt, b: Pt, skip: [number, number][]): F
   }
   if (memo.size > 6000) memo.clear();
   memo.set(key, out); return out;
+}
+
+/** v1.07: the structural grid of a terminal module, on its own frame (so it bends and tapers with it): bays of about
+ *  9 m along a concourse (a common terminal bay, 30 ft) with a row of columns at each wall and each side of the walk
+ *  (`spineW` wide); halls span further, 12 m by about 20 m. `us` along the building, `vs` across, `pt(u, v)` in the
+ *  world. Null for a hub, a free area, or anything that is no terminal module. */
+export function gridOf(zn: Shaped & { type: string }, spineW = 9): { us: number[]; vs: number[]; L: number; S: number; conc: boolean; pt: (u: number, v: number) => Pt } | null {
+  if (zn.sides || zn.poly || !['concourse', 'checkin', 'claim', 'security', 'passport'].includes(zn.type)) return null;
+  const F = frameOf(zn); const horiz = F.w >= F.h; const L = horiz ? F.w : F.h, S = horiz ? F.h : F.w; const conc = zn.type === 'concourse';
+  const pt = (u: number, v: number) => toWorld(zn, horiz ? { x: F.x + u, y: F.y + v } : { x: F.x + v, y: F.y + u });
+  const bay = conc ? 9 : 12; const n = Math.max(1, Math.round(L / bay)); const us: number[] = []; for (let i = 0; i <= n; i++) us.push(Math.max(0.6, Math.min(L - 0.6, i * L / n)));
+  let vs: number[];
+  if (conc) vs = S > spineW + 10 ? [0.6, S / 2 - spineW / 2 - 0.6, S / 2 + spineW / 2 + 0.6, S - 0.6] : [0.6, S - 0.6];
+  else { const m = Math.max(1, Math.round(S / 20)); vs = []; for (let i = 0; i <= m; i++) vs.push(Math.max(0.6, Math.min(S - 0.6, i * S / m))); }
+  return { us, vs, L, S, conc, pt };
+}
+
+/** v1.07: a moving walkway from its four corners: the pallet bed, a glass balustrade down each side, a comb plate at
+ *  each end. */
+export function walkwayPlan(pts: Pt[]): Furn[] {
+  if (pts.length !== 4) return [];
+  let [a, b, c, e] = pts; if (dist(a, b) < dist(a, e)) [a, b, c, e] = [b, c, e, a];   // (a to b the long way)
+  const len = dist(a, b); const mx = (p: Pt, q: Pt, t: number): Pt => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t }); const t = Math.min(0.2, 1.6 / len);
+  return [{ t: 'box', pts: [a, b, c, e], c: 1, h: 0.12 }, { t: 'box', pts: [a, mx(a, b, t), mx(e, c, t), e], c: 2, h: 0.16 }, { t: 'box', pts: [mx(a, b, 1 - t), b, c, mx(e, c, 1 - t)], c: 2, h: 0.16 },
+    { t: 'line', pts: [mx(a, b, t), mx(a, b, 1 - t)], w: 0.1, c: 6, h: 1.0 }, { t: 'line', pts: [mx(e, c, t), mx(e, c, 1 - t)], w: 0.1, c: 6, h: 1.0 }];
 }
