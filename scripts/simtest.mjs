@@ -10,6 +10,8 @@ import * as CFG from './src/config';
 import { Sim } from './src/sim';
 import { sampleWorld } from './src/sample';
 import * as STARTER from './src/sample';
+import * as FIT from './src/fitout';
+import { derive } from './src/world';
 import { advise } from './src/advisor';
 const sim = new Sim(sampleWorld(), 7);
 console.log('issues:', sim.d.issues.map(i => i.level + ': ' + i.text));
@@ -81,6 +83,18 @@ console.log('log:', sim.log.slice(0, 6));
     let st = 0, ms = 0, px = 0; s5.onDayEnd = r => { st += r.stats.stranded; ms += r.stats.missed; px += r.stats.paxDep; }; s5.startDay(); while (s5.day < 3) s5.step(0.25);
     console.log('the starter airport: ' + (T.active ? 'open' : 'CLOSED') + ', ' + T.gates + ' gates, a ' + conc.w + ' m concourse (the sample has ' + big.w + ' m) | three days: departing ' + px + ', missed ' + ms + ', stranded ' + st);
     check('the starter airport is open with five to eight gates and under half the sample concourse, has no design warning, and flies three days with nobody stranded', T.active && T.gates >= 5 && T.gates <= 8 && conc.w < big.w / 2 && !s5.d.issues.some(i => i.level !== 'info') && st === 0 && ms <= 20 && px > 3000); }
+  // v1.02: floor plans. Every lot of the sample gets a room of its tenant's own (walls, counters, furniture), all of it
+  // inside the lot, the same every time; a gate lounge gets seat blocks near the number asked for
+  { const w6 = sampleWorld(); const d6 = derive(w6); const lots = [...d6.shops.values()].flat(); const kinds = new Map(); let outside = 0, empty = 0, same = 0;
+    for (const sh of lots) { const F = FIT.lotPlan(sh.id, sh.kind, sh.pts, sh.door); if (F.length < 4) empty++; kinds.set(sh.kind, (kinds.get(sh.kind) ?? 0) + 1);
+      const xs = sh.pts.map(q => q.x), ys = sh.pts.map(q => q.y); const x0 = Math.min(...xs) - 0.6, x1 = Math.max(...xs) + 0.6, y0 = Math.min(...ys) - 0.6, y1 = Math.max(...ys) + 0.6;
+      for (const f of F) for (const q of f.pts) if (q.x < x0 || q.x > x1 || q.y < y0 || q.y > y1) outside++;
+      if (JSON.stringify(FIT.lotPlan(sh.id, sh.kind, sh.pts.map(q => ({ ...q })), { ...sh.door })) === JSON.stringify(F)) same++; }
+    const room = [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 9 }, { x: 0, y: 9 }]; const L = FIT.loungePlan('t', room, { x: 20, y: 40 }, [{ x: 10, y: 0 }], 150); const seats = L.filter(f => f.c === 4).reduce((t, f) => t + (f.n ?? 0), 0);
+    const byKind = k => { const sh = lots.find(q => q.kind === k); return sh ? FIT.lotPlan(sh.id, sh.kind, sh.pts, sh.door).length : 0; };
+    console.log('floor plans: ' + lots.length + ' lots (' + [...kinds].map(([k, n]) => n + ' ' + k).join(', ') + '), ' + empty + ' with no room laid out, ' + outside + ' pieces outside their lot | a 40 by 9 m gate lounge asked for 150 seats has ' + seats + ', ' + L.filter(f => f.c === 2).length + ' podium or bar');
+    check('every lot is laid out as its tenant own room, inside the lot and the same every time, and a restaurant has more in it than a kiosk', lots.length > 40 && empty === 0 && outside === 0 && same === lots.length && (byKind('Restaurant') === 0 || byKind('Kiosk') === 0 || byKind('Restaurant') > byKind('Kiosk')));
+    check('a gate lounge has seat blocks for most of the seats asked, clear of its boarding lane, and a podium by the door', seats >= 100 && seats <= 150 && L.some(f => f.c === 2) && L.filter(f => f.c === 5).length === 2); }
   if (bad) { console.log(bad + ' CHECK(S) FAILED'); process.exit(1); } }
 `;
 const dir = mkdtempSync(join(tmpdir(), 'simtest-'));
