@@ -25,6 +25,8 @@ export interface Zone {
   /** v0.56: the stands built on this concourse: where each one's gate door is, and what was paid for it. Absent on
    *  older saves and test worlds: every slot not in `off` is a gate. */
   stands?: { x: number; y: number; paid: number; cls?: number }[];
+  /** v1.11: places for a stand the player took up on purpose (the door's place): the building does not pave them again. */
+  noStand?: { x: number; y: number }[];
   /** v0.57: how many of a check-in, security or passport module's desks to staff (absent: its share of the pool). */
   staff?: number;
   /** v0.32: a free-drawn area (a concourse piece): its outline. x, y, w, h are its bounding box. */
@@ -106,6 +108,7 @@ export function migrateWorld(w: World): World {
   for (const z of w.zones) if (z.staff !== undefined && !((z.type === 'checkin' || z.type === 'security' || z.type === 'passport') && Number.isFinite(z.staff) && z.staff >= 0)) delete z.staff; else if (z.staff !== undefined) z.staff = Math.round(z.staff);
   // v0.56: built stands are points with the price paid; anything else is dropped (the concourse then has what it had).
   for (const z of w.zones) if (z.stands !== undefined) {
+    if (z.type !== 'concourse' || !Array.isArray(z.noStand)) delete z.noStand; else z.noStand = z.noStand.filter(q => q && isFinite(q.x) && isFinite(q.y)).map(q => ({ x: q.x, y: q.y }));
     if (z.type !== 'concourse' || !Array.isArray(z.stands)) delete z.stands;
     else z.stands = z.stands.filter(q => q && isFinite(q.x) && isFinite(q.y)).map(q => ({ x: q.x, y: q.y, paid: isFinite(q.paid) && q.paid > 0 ? q.paid : 0, ...(q.cls! >= 0 && q.cls! <= 3 ? { cls: Math.round(q.cls!) } : {}) }));
   }
@@ -607,7 +610,7 @@ export function derive(drawn: World): Derived {
   const group = new Map<number, number>(); shells.forEach((sh, i) => { for (const id of sh.ids) group.set(id, i); });
   const junctions = junctionsOf(shells, source.zones, z => freeRing((z as Zone).cls ?? 2));
   // (v0.32: and a building a cut-out takes from, or one with a free-drawn piece: its outline is not its pieces')
-  const shellWalks = shells.filter(sh => sh.ids.length > 1 || sh.cut || sh.ids.some(id => source.zones.find(q => q.id === id)?.poly)).map(sh => ({ ids: sh.ids, outer: sh.outer, rings: sh.rings, cut: sh.cut }));
+  const shellWalks = shells.filter(sh => sh.ids.length > 1 || sh.cut || sh.ids.some(id => { const q = source.zones.find(o => o.id === id); return !!q && (!!q.poly || !!q.sides); })).map(sh => ({ ids: sh.ids, outer: sh.outer, rings: sh.rings, cut: sh.cut }));
   const GA = buildGateAreas(world, runways, runwayWidth, { self: true, keep, group, walks: shellWalks });
   aprons.push(...GA.aprons); gates.push(...GA.gates);
   for (const [id, u] of GA.units) units.set(id, u);

@@ -259,14 +259,17 @@ const runway = w => w.runways.push({ id: w.nextId++, a: { x: 1900, y: 2300 }, b:
   check('paved corners where the aprons meet', r.d.pads.length >= 4); }
 { const w = sampleWorld(); const z = conc(w, 3500, 2700, 200, 200, { sides: 32 }); const r = rep('a round hub', w);
   const mine = r.d.gates.filter(g => g.zone.id === z.id);
-  check('twelve stands round it, nose in', mine.length === 12);
+  check('stands all round it, nose in (v1.11: walked round its outline: sixteen, where a stand a facet gave twelve)', mine.length >= 12 && mine.length <= 18);
   check('a ring taxilane linked to the airfield', mine.every(g => g.rwys[0].size > 0)); }
 { const w = sampleWorld(); const z = conc(w, 3500, 2700, 240, 240, { sides: 6 }); const r = rep('a hexagonal hub', w);
-  check('two stands a facet', r.d.gates.filter(g => g.zone.id === z.id).length === 12 && r.reach === r.d.gates.length); }
+  check('two stands a facet or more, all reaching a runway', r.d.gates.filter(g => g.zone.id === z.id).length >= 12 && r.reach === r.d.gates.length); }
+// v1.11: a round hub too small for a stand on any one facet (150 m, then 100 m) standing by itself still has stands all round
+for (const dia of [150, 100]) { const w = sampleWorld(); const z = conc(w, 4500, 2800, dia, dia, { sides: 32 }); const r = rep('a ' + dia + ' m round hub standing by itself', w); const mine = r.d.gates.filter(g => g.zone.id === z.id);
+  check('a ' + dia + ' m hub alone has stands all round, every one reaching a runway', mine.length >= (dia === 150 ? 10 : 6) && mine.every(g => g.rwys[0].size > 0)); }
 { const w = newWorld(); runway(w); conc(w, 2800, 2620, 600, 60); const r = rep('a runway and a concourse, nothing else', w);
   check('stands on every side, linked straight to the runway', r.d.gates.length === 26 && r.reach === 26); }
 { const w = newWorld(); runway(w); conc(w, 2800, 2900, 300, 300, { sides: 32 }); const r = rep('a hub 500 m from the runway (out of reach)', w);
-  check('stands but no way out, said once', r.d.gates.length === 12 && r.reach === 0 && r.d.issues.filter(i => /no clear way/.test(i.text)).length === 1); }
+  check('stands but no way out, said once', r.d.gates.length >= 12 && r.reach === 0 && r.d.issues.filter(i => /no clear way/.test(i.text)).length === 1); }
 { const w = sampleWorld(); const z = pier(w, 3568, 2718, 400, 50, 20); const before = derive(w).gates.filter(g => g.zone.id === z.id).length;
   w.ways.push({ id: w.nextId++, kind: 'road', a: { x: 3700, y: 2760 }, b: { x: 3700, y: 3100 }, cls: 0, lanes: 2 });
   const r = rep('the same pier with a road drawn up to its south side', w);

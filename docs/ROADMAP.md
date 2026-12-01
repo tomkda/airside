@@ -4,6 +4,19 @@ This replaces the "Next" line in CLAUDE.md as the working list. It was written f
 
 Each item says what is wrong now, what it should become, and how we will know it is done. Items are in the order I propose to build them inside each track. The tracks run in parallel, one version at a time.
 
+## Direction (the owner, at v1.10)
+
+> "The more I play the more I think there should be a primary focus on the interior workings of the airport. The layouts should be cool and dynamic and adaptable. Let's make the roads and taxiways and runways simple. We can still have hotels and taxi hubs and bus stations and the like, but this should be about building the coolest airports."
+
+This overrides the order of work below. What it means for the list:
+
+- **The building is the game.** Track B (the building) and track C (combining) come first. A version should usually change what the inside of a terminal looks like, how it responds to what is happening in it, or how freely it can be shaped.
+- **The airfield and the roads look after themselves.** No new mechanics there. Where the player has to line something up, draw something twice or learn a rule to get a gate, a kerb or a ramp, the rule goes and the thing lays itself. Tracks A (the approach) and D (the airfield) are now only for removing that kind of work, and for faults.
+  - *v1.11:* stands come with the building (no building them one by one, no taxiway to line up), and a round hub standing by itself has gates all round.
+  - *Next candidates:* a runway and its taxiway in one drag; a terminal's access road laid with the terminal; taxiway classes and widening hidden unless asked for; the forecourt's scheme chosen silently.
+- **Dynamic, in this order:** people use what is drawn (seats, tables, queues, walkways); rooms change with the day (a lounge filling before its flight, a restaurant at lunch, shutters down at night); the layout answers the player's hand at once (drag a wall and the rooms re-plan under the cursor, which the game already does for gates and holdrooms and should do for everything).
+- Landside facilities stay (hotel, ground transport, car parks) as things that plug in and combine, not as planning problems.
+
 ## What the review found
 
 1. **The 3D model flickered.** Pavements lie centimetres apart in a model kilometres across. From any distance the runway broke into dashes and the ground strobed. *Fixed in v0.98.*
