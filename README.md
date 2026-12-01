@@ -37,7 +37,13 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v1.10)
+## What's in the alpha (v1.11)
+
+- **Stands come with the building (v1.11):** the first step of a change of direction (the building is the game; the airfield and the roads look after themselves).
+  - Draw a concourse, a pier, a hub or a satellite and it has its **stands, aprons and gates at once**. Nothing is built one by one, nothing is charged for them, and no taxiway has to be drawn or lined up: each building lays its own taxilane and finds its own way to the runway.
+  - Stretch a wall and the new wall is paved too.
+  - A stand you take up on purpose stays up, and can be built again from its dashed place.
+  - **A round hub standing by itself now has gates all round.** Under about 200 m across it had none: no single facet was long enough for a stand, and the message blamed clearance. Hubs now lay stands round their whole outline, as merged buildings do: 13 on a 150 m hub, 9 on a 100 m one.
 
 - **Things that make things (v1.10):** two facilities that stand in the right relation to each other now produce a third thing that neither has alone, with a look in the plan and the model and an effect on the day:
   - a bus station, a rideshare lot and a rental centre, **any two within 14 m of each other**, are a **ground transport centre**: one canopy on columns over them all, and 2% more demand than the lots apart (3.5% with all three);
@@ -768,6 +774,7 @@ The sim never reads the renderer, and the renderer never writes the sim. That sp
 
 - A taxilane's way round obstacles (v0.37) turns at the corners of their bounding boxes, so round a bent pier or a free area it can be longer than it needs to be; it cannot go round the lake or a roundabout, or reach a taxiway more than 400 m from the stands.
 - Construction is instant; no build time or disruption yet.
+- Stands (v1.11): a stand rebuilt by hand after being taken up is still charged the old stand price; the marks for stands taken up do not move with their building; the advisor's Build stands card now appears only for stands taken up.
 - Together (v1.10): two combinations so far. Nobody walks the hotel link (it is drawn and it earns, but passengers do not use it); it runs straight between the nearest points of the two buildings, which can be a diagonal; the advisor does not yet suggest moving a facility to make one.
 - Routes (v1.06): one share for the whole airport, not route by route or airline by airline; the staff a new airport opens with is still the full schedule's.
 - The halls (v1.05): drawn as equipment in the plan only; the halls themselves are still mostly empty floor (no seating, trolley racks, ticket desks or offices round their edges).

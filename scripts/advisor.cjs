@@ -57,7 +57,7 @@ const path = require('path');
     const m = g.sim.money; if (r && r.run) r.run();
     return { label, gates0, gates: g.sim.d.gates.length, w: c.w, idle: g.ui.idleStands(c).length, offers: g.sim.d.gateSlots.filter(q => !q.on).length, paid: Math.round(m - g.sim.money) }; });
   console.log('a 200 m concourse with every stand built:', JSON.stringify(ex));
-  check('lengthening keeps every built stand a gate and opens new places', /Lengthen/.test(ex.label) && ex.w > 200 && ex.gates >= ex.gates0 && ex.idle === 0 && ex.offers > 0 && ex.paid > 0);
+  check('lengthening keeps every built stand a gate and its new wall has its stands at once (v1.11)', /Lengthen/.test(ex.label) && ex.w > 200 && ex.gates > ex.gates0 && ex.idle === 0 && ex.offers === 0 && ex.paid > 0);
   // v0.62: a module that is too small is enlarged where it stands, or its fit-out upgraded
   const gr = await p.evaluate(() => { const g = window.__game, w = g.sim.world; const sec = w.zones.find(z => z.type === 'security'), ci = w.zones.find(z => z.type === 'checkin'), cl = w.zones.find(z => z.type === 'claim');
     const A = z => z.w * z.h; const open = () => g.sim.d.terminals[0].active;

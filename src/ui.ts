@@ -1642,7 +1642,7 @@ export class UI {
     this.liveStale = false;
     this.rev++;
     if (this.snap) { this.undoStack.push(this.snap); if (this.undoStack.length > 50) this.undoStack.shift(); this.redoStack = []; }
-    this.sim.relayout(); this.adopt(); this.refresh(true); this.ctl.save();
+    this.sim.relayout(); this.adopt(); this.fillStands(); this.refresh(true); this.ctl.save();
     this.snap = this.snapshot();
     // v0.56: a built stand that has lost its place is kept, and said once
     { let idle = 0; for (const z of this.world.zones) if (z.stands?.length) idle += this.idleStands(z).length;
@@ -2041,6 +2041,22 @@ export class UI {
     if (any) this.sim.relayout();
     return any;
   }
+  /** v1.11: stands come with the building. Every place for a stand that would be a gate is paved, at no charge, the
+   *  moment it exists (a new concourse, pier or hub, a wall that grew, a taxiway or road that moved out of the way),
+   *  unless the player took a stand up there on purpose (`Zone.noStand`). No taxiway has to be drawn or lined up. */
+  private fillStands() {
+    const skip = (sl: GateSlot) => (sl.zone.noStand ?? []).some(q => Math.hypot(q.x - sl.door.x, q.y - sl.door.y) < 15);
+    let n = 0;
+    for (let pass = 0; pass < 3; pass++) {   // (a stand paved can open the way out for its neighbours)
+      const offers = this.sim.d.gateSlots.filter(sl => !sl.on && sl.zone.stands && !skip(sl)); if (!offers.length) break;
+      const mk = offers.map(sl => ({ z: sl.zone, q: { x: sl.door.x, y: sl.door.y, paid: 0, cls: sl.cls as number } })); for (const m of mk) m.z.stands!.push(m.q);
+      const d = derive(this.world); const gates = new Set(d.gates.map(g => g.id)); const ok = new Set<unknown>();
+      for (const sl of d.gateSlots) if (sl.on && sl.st && gates.has(sl.id)) { const q = this.world.zones.find(o => o.id === sl.st!.z)?.stands?.[sl.st.i]; if (q) ok.add(q); }
+      let kept = 0; for (const m of mk) if (ok.has(m.q)) kept++; else m.z.stands = m.z.stands!.filter(q => q !== m.q);
+      if (!kept) break; n += kept; this.sim.relayout();
+    }
+    return n;
+  }
   adoptStands() { if (this.adopt()) { this.refresh(true); this.ctl.save(); this.snap = this.snapshot(); } }
   /** The built stand that a slot stands on (the layout says which). */
   standOf(sl: GateSlot) {
@@ -2073,7 +2089,7 @@ export class UI {
       const full = sls.reduce((t, sl) => t + STAND.cost[sl.cls], 0);
       if (!this.sim.canAfford(full)) { this.toast(`Not enough money: ${money(full)}`, 'bad'); return false; }
       const mk = sls.map(sl => ({ z: sl.zone, q: { x: sl.door.x, y: sl.door.y, paid: this.sim.moneyOn ? STAND.cost[sl.cls] : 0, cls: sl.cls as number } }));
-      for (const m of mk) (m.z.stands ??= []).push(m.q);
+      for (const m of mk) { (m.z.stands ??= []).push(m.q); if (m.z.noStand) m.z.noStand = m.z.noStand.filter(q => Math.hypot(q.x - m.q.x, q.y - m.q.y) >= 15); }
       // try it: which of them are gates now?
       const d = derive(this.world); const gates = new Set(d.gates.map(g => g.id));
       const ok = new Set<unknown>(); for (const sl of d.gateSlots) if (sl.on && sl.st && gates.has(sl.id)) { const q = this.world.zones.find(o => o.id === sl.st!.z)?.stands?.[sl.st.i]; if (q) ok.add(q); }
@@ -2083,7 +2099,7 @@ export class UI {
     } else {
       // (highest index first, so the others' places in the list hold while these go)
       const qs = sls.map(sl => this.standOf(sl)).filter((q): q is { z: Zone; i: number; paid: number } => !!q).sort((a, b) => b.i - a.i);
-      for (const q of qs) { sum += q.paid * STAND.refund; q.z.stands!.splice(q.i, 1); n++; }
+      for (const q of qs) { sum += q.paid * STAND.refund; const st = q.z.stands![q.i]; (q.z.noStand ??= []).push({ x: st.x, y: st.y }); q.z.stands!.splice(q.i, 1); n++; }
       if (!n) return false;
       if (this.sim.moneyOn) this.sim.money += sum;
     }
