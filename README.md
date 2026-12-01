@@ -37,7 +37,14 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v1.03)
+## What's in the alpha (v1.04)
+
+- **Units of different frontage (v1.04):** a band of lots used to be cut into equal slices, so every shop along it was the same room. Now it is cut in a rhythm of small units, standard ones and an anchor now and then (0.6 to 1.55 of the band's usual frontage), scaled to fill the stretch. The rhythm starts from the stretch's own place, so stretching the far end of a concourse leaves the near units where they were.
+  - This changes which formats bid for which lot, and so the day's trading: every sim's figures moved a little. On the sample the lot count is still 60.
+  - A save's tenants are let afresh where a lot's place changed.
+  - The starter airport's check found something that was always there on that seed: on its third day a 28-knot crosswind across its one runway diverts a flight (163 passengers). The check now counts flights lost to wind apart from misses in the terminal.
+
+  ![Units of different frontage](docs/shots/v104-units-of-different-frontage.png)
 
 - **Drawn as a plan (v1.03):** up close the interior is now drawn the way a terminal plan is drawn, not as tinted boxes:
   - a **structural grid**: a column at each wall and each side of the walk, on bays of about 9 m along a concourse (halls span further), with the floor's joints on the bay lines; it bends and tapers with the building;
@@ -712,7 +719,7 @@ The sim never reads the renderer, and the renderer never writes the sim. That sp
 
 - A taxilane's way round obstacles (v0.37) turns at the corners of their bounding boxes, so round a bent pier or a free area it can be longer than it needs to be; it cannot go round the lake or a roundabout, or reach a taxiway more than 400 m from the stands.
 - Construction is instant; no build time or disruption yet.
-- Drawn as a plan (v1.03): lots are still equal slices of a band, so the shops are all one size; check-in, security and claim have the grid but their own fit-out is as before; the restroom core, the walkway and the things in the walk are in the plan only, not in the 3D model; passengers walk through the things in the middle of the walk.
+- Drawn as a plan (v1.03): lots differ in frontage since v1.04 but all run the band's full depth, with no corner units or set-back fronts; check-in, security and claim have the grid but their own fit-out is as before; the restroom core, the walkway and the things in the walk are in the plan only, not in the 3D model; passengers walk through the things in the middle of the walk.
 - Floor plans (v1.02): the furniture is a picture: passengers still stand where the sim puts them, not in the seats. Check-in, security and claim are unchanged. The seats a gate lounge shows are an estimate from its floor (1.7 m² a seat), not the ACRP figure the sim sizes it by.
 - Interchanges (v1.01): only the trumpet, for a road that ends at the highway. A road that crosses it (a diamond), two roads close together (a shared interchange), and a cloverleaf are not built. Ramps have no tapers, gores or signs yet, the loop is tight (44 m), and the bridge rises at about 9%. An interchange is free and cannot be chosen or moved except by moving the road.
 - The starter airport (v0.98) draws the same demand as the sample, because demand comes from the region and not from what the airport offers: its seven gates are busy from the first day. See E1 in docs/ROADMAP.md.

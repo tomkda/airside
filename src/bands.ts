@@ -262,8 +262,13 @@ export function carveConcourse(z: Zone, world: World, gates: Gate[]): Carved {
     }
     if (inDF(sg.side, (sg.u0 + sg.u1) / 2)) continue;
     const fr = sg.d < 8 ? 8 : sg.d < 15 ? 14 : 22;
-    const n = Math.max(1, Math.round(len / fr)); const step = len / n;
-    for (let k = 0; k < n; k++) lot(sg.side, sg.vWall, sg.vSpine, sg.u0 + k * step, sg.u0 + (k + 1) * step, sg.window);
+    // v1.04: units of different frontage, as a concessions plan has: small units, standard ones and an anchor now and
+    // then, in a rhythm that starts from the stretch's own place (so it holds while the building is stretched at its
+    // far end), scaled to fill the stretch exactly
+    const RH = [1, 0.62, 1.55, 0.8, 1.2, 0.62, 1, 1.4]; const r0 = Math.abs(Math.round(sg.u0 / 4) * 3 + (sg.side === 'A' ? 0 : 5) + z.id) % RH.length;
+    const ws: number[] = []; let sum = 0; while (sum + RH[(r0 + ws.length) % RH.length] * fr * 0.5 < len && ws.length < 64) { const w = RH[(r0 + ws.length) % RH.length] * fr; ws.push(w); sum += w; }
+    if (!ws.length) { ws.push(len); sum = len; }
+    let u = sg.u0; for (const w of ws) { const u1 = u + (w * len) / sum; lot(sg.side, sg.vWall, sg.vSpine, u, u1, sg.window); u = u1; }
   }
 
   const dA = Math.max(0, vs0 - hA), dB = Math.max(0, S - hB - vs1);
