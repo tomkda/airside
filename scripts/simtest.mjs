@@ -95,6 +95,17 @@ console.log('log:', sim.log.slice(0, 6));
     console.log('floor plans: ' + lots.length + ' lots (' + [...kinds].map(([k, n]) => n + ' ' + k).join(', ') + '), ' + empty + ' with no room laid out, ' + outside + ' pieces outside their lot | a 40 by 9 m gate lounge asked for 150 seats has ' + seats + ', ' + L.filter(f => f.c === 2).length + ' podium or bar');
     check('every lot is laid out as its tenant own room, inside the lot and the same every time, and a restaurant has more in it than a kiosk', lots.length > 40 && empty === 0 && outside === 0 && same === lots.length && (byKind('Restaurant') === 0 || byKind('Kiosk') === 0 || byKind('Restaurant') > byKind('Kiosk')));
     check('a gate lounge has seat blocks for most of the seats asked, clear of its boarding lane, and a podium by the door', seats >= 100 && seats <= 150 && L.some(f => f.c === 2) && L.filter(f => f.c === 5).length === 2); }
+  // v1.03: drawn as a plan. A restroom core has two rooms with cubicles and basins; a deep narrow one too; a shop has
+  // glazing or an open front and, where deep enough, a stock room; a long walk has things standing in its middle
+  { const core = FIT.corePlan('c', [{ x: 0, y: 0 }, { x: 16, y: 0 }, { x: 16, y: 7 }, { x: 0, y: 7 }], { x: 8, y: -20 }); const deep = FIT.corePlan('d', [{ x: 0, y: 0 }, { x: 8, y: 0 }, { x: 8, y: 30 }, { x: 0, y: 30 }], { x: 4, y: -20 });
+    const pans = F => F.filter(f => f.c === 8 && f.t === 'box').length, basins = F => F.filter(f => f.c === 8 && f.t === 'disc').length;
+    const w7 = sampleWorld(); const d7 = derive(w7); const lots = [...d7.shops.values()].flat(); let glazed = 0, stock = 0, kinds = new Set();
+    for (const sh of lots) { const F = FIT.lotPlan(sh.id, sh.kind, sh.pts, sh.door); if (F.some(f => f.c === 6)) glazed++; if (F.some(f => f.c === 7)) stock++; kinds.add(sh.kind + '/' + F.filter(f => f.c === 1).length); }
+    const sp = FIT.spinePlan('s', { x: 0, y: 0 }, { x: 300, y: 0 }, [[60, 120]]); const inSkip = sp.filter(f => f.pts.some(q => q.x > 58 && q.x < 122)).length;
+    console.log('drawn as a plan: a 16 by 7 m core has ' + pans(core) + ' pans and ' + basins(core) + ' basins, an 8 by 30 m one ' + pans(deep) + ' and ' + basins(deep) + ' | ' + glazed + ' of ' + lots.length + ' lots have a glazed front, ' + stock + ' a room behind, ' + kinds.size + ' different rooms | a 300 m walk has ' + sp.length + ' pieces in its middle, ' + inSkip + ' on its moving walkway');
+    check('a restroom core has pans and basins in both rooms, in a deep narrow core too', pans(core) >= 6 && basins(core) >= 4 && pans(deep) >= 10 && basins(deep) >= 10);
+    check('some lots are glazed and some open, deep ones have a room behind, and rooms of one kind differ', glazed > 5 && glazed < lots.length - 5 && stock > 10 && kinds.size > 12);
+    check('a long walk has things in its middle and none on its moving walkway', sp.length >= 8 && inSkip === 0); }
   if (bad) { console.log(bad + ' CHECK(S) FAILED'); process.exit(1); } }
 `;
 const dir = mkdtempSync(join(tmpdir(), 'simtest-'));

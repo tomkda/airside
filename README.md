@@ -37,7 +37,22 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v1.02)
+## What's in the alpha (v1.03)
+
+- **Drawn as a plan (v1.03):** up close the interior is now drawn the way a terminal plan is drawn, not as tinted boxes:
+  - a **structural grid**: a column at each wall and each side of the walk, on bays of about 9 m along a concourse (halls span further), with the floor's joints on the bay lines; it bends and tapers with the building;
+  - the concourse's outside wall is **glazing with mullions**;
+  - walls are solid, furniture is pale with a pen line round it, counters darker, sanitary fittings white;
+  - every room has a **shopfront of its own**: open with a grille line, glazed with a doorway, or glazed with a splayed, set-back entry; deep shops and cafés have a **stock room** behind a partition with a door, and a restaurant a kitchen with its range and cold room;
+  - each format has two or three arrangements (gondolas square or on the slant, or tables; a café's L of counter and banquette, or a straight counter and a window bar; a restaurant's side bar or island bar), tables have **chairs**, wall shelving is in bays;
+  - a **gate lounge** is beam seating drawn seat by seat with its backs, in bays that run along the glass or square to it;
+  - a **restroom core** is two rooms with screened entries, cubicles with their pans and doors, basins on a counter, and a family room between where there is width;
+  - a **moving walkway** has its balustrades, a comb plate at each end and arrows (the two run opposite ways);
+  - in the middle of the walk, off the walkways: flight-screen banks, planters with a bench round them, seating islands and information desks.
+  - Picture only: the sim reads none of it, and no figure moved. I could not get at published terminal drawings from this session (the network would not let me fetch them), so this is from knowing how such plans are drawn, not from a set of references.
+
+  ![Shops, the walk and a core](docs/shots/v103-shops-walkway-core.png)
+  ![Restaurants and a lounge](docs/shots/v103-restaurants-lounge.png)
 
 - **Floor plans (v1.02):** up close, a concourse used to be coloured rectangles with a word on each. Now every leased lot is **laid out as its tenant's own room**, from the lot's shape:
   - a **shop** has its till beside the door, gondolas in rows and shelving round the walls;
@@ -697,6 +712,7 @@ The sim never reads the renderer, and the renderer never writes the sim. That sp
 
 - A taxilane's way round obstacles (v0.37) turns at the corners of their bounding boxes, so round a bent pier or a free area it can be longer than it needs to be; it cannot go round the lake or a roundabout, or reach a taxiway more than 400 m from the stands.
 - Construction is instant; no build time or disruption yet.
+- Drawn as a plan (v1.03): lots are still equal slices of a band, so the shops are all one size; check-in, security and claim have the grid but their own fit-out is as before; the restroom core, the walkway and the things in the walk are in the plan only, not in the 3D model; passengers walk through the things in the middle of the walk.
 - Floor plans (v1.02): the furniture is a picture: passengers still stand where the sim puts them, not in the seats. Check-in, security and claim are unchanged. The seats a gate lounge shows are an estimate from its floor (1.7 m² a seat), not the ACRP figure the sim sizes it by.
 - Interchanges (v1.01): only the trumpet, for a road that ends at the highway. A road that crosses it (a diamond), two roads close together (a shared interchange), and a cloverleaf are not built. Ramps have no tapers, gores or signs yet, the loop is tight (44 m), and the bridge rises at about 9%. An interchange is free and cannot be chosen or moved except by moving the road.
 - The starter airport (v0.98) draws the same demand as the sample, because demand comes from the region and not from what the airport offers: its seven gates are busy from the first day. See E1 in docs/ROADMAP.md.

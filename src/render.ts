@@ -13,7 +13,7 @@ import { scenery } from './scenery';
 import { roadPlan } from './roads';
 import { carPoses, CAR_COLS } from './traffic';
 import { isRingRef, wayPts, wayMid , hwyDist } from './ways';
-import { lotPlan, loungePlan, Furn } from './fitout';
+import { lotPlan, loungePlan, corePlan, spinePlan, Furn } from './fitout';
 import { DECK } from './frontage';
 import { inJunction } from './shell';
 import { polyCentre, turn, centreOf, hallPts, shaped, gripsOf, Grip, zonePts, frameOf, bendPath, toWorld as shapeToWorld, heart, Shaped } from './shapes';
@@ -822,6 +822,7 @@ export class Renderer {
       return [sub(sub(c, a), b), add(sub(c, b), a), add(add(c, a), b), add(sub(c, a), b)];
     };
     void at; void rect;
+    this.structure(sim, zn, top, 0);
     this.drawItems(sim, zn, f, top);
     if (zn.type === 'claim' && z > 1) {
       const p = sim.procs.get(zn.id);
@@ -835,6 +836,7 @@ export class Renderer {
       const g = this.ctx;
       for (const sh of list) if (!sh.court) this.paintLot(sim, sh, top, zn.id);   // (v0.31: counters are painted with their space)
     }
+    this.structure(sim, zn, top, 1);
   }
 
   /** One commercial lot: let ones filled by type, vacant ones dashed ("for lease"); the commercial heat map fills every lot by footfall and labels it with its revenue. */
@@ -869,17 +871,54 @@ export class Renderer {
         }
   }
 
-  /** v1.02: a room's furniture (fitout.ts), in the plan: walls dark, counters darker than furniture, planting green,
-   *  seat blocks with a tick between seats when close. */
+  /** v1.02: a room's furniture (fitout.ts), in the plan. v1.03: drawn as a drawing: walls in solid poche, glazing as
+   *  a fine blue line, furniture pale with a pen line round it, counters darker, sanitary fittings white, and a seat
+   *  block seat by seat with its backs. */
   furniture(fs: Furn[], top: number) {
-    const g = this.ctx; const z = this.cam.zoom; const TONE = ['#4A443B', '#93897A', '#5F574B', '#869F72', '#74828E', '#6B6357'];
+    const g = this.ctx; const z = this.cam.zoom; const pen = z > 3.2; const PEN = 'rgba(40,36,30,0.72)';
+    const TONE = ['#2F2A24', pen ? '#EAE3D4' : '#93897A', pen ? '#9A8F7E' : '#5F574B', '#869F72', pen ? '#DDE4E7' : '#74828E', '#6B6357', '#4F86A3', 'rgba(40,36,30,0.10)', '#FBF8F1'];
+    const mix = (p: Pt, q: Pt, t: number) => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+    for (const f of fs) if (f.c === 7) this.poly(f.pts, TONE[7], top);
     for (const f of fs) {
+      if (f.c === 7) continue;
       if (f.t === 'box') { this.poly(f.pts, TONE[f.c], top);
-        if (f.c === 4 && f.n && z > 5) { g.strokeStyle = 'rgba(244,237,223,0.7)'; g.lineWidth = 0.6; for (let i = 1; i < f.n; i++) { const t = i / f.n; this.path([{ x: f.pts[0].x + (f.pts[1].x - f.pts[0].x) * t, y: f.pts[0].y + (f.pts[1].y - f.pts[0].y) * t }, { x: f.pts[3].x + (f.pts[2].x - f.pts[3].x) * t, y: f.pts[3].y + (f.pts[2].y - f.pts[3].y) * t }], top, false); g.stroke(); } } }
-      else if (f.t === 'disc') { if ((f.r ?? 0.3) * z > 0.7) this.disc(f.pts[0], f.r ?? 0.3, TONE[f.c]); }
+        if (pen && f.c !== 0) { g.strokeStyle = PEN; g.lineWidth = 0.7; this.path(f.pts, top); g.stroke(); }
+        if (f.c === 4 && f.n && pen) { const [p0, p1, p2, p3] = f.pts;
+          // (the backs: a strip along one long edge; then a line between seats)
+          this.poly(f.b ? [p0, p1, mix(p1, p2, 0.24), mix(p0, p3, 0.24)] : [mix(p0, p3, 0.76), mix(p1, p2, 0.76), p2, p3], '#6F7F8A', top);
+          g.strokeStyle = PEN; g.lineWidth = 0.5; for (let i = 1; i < f.n; i++) { this.path([mix(p0, p1, i / f.n), mix(p3, p2, i / f.n)], top, false); g.stroke(); } } }
+      else if (f.t === 'disc') { const r = f.r ?? 0.3; if (r * z > 0.7) { this.disc(f.pts[0], r, TONE[f.c]); if (pen && r * z > 1.6) this.ring(f.pts[0], r, 0, PEN); } }
       else if (f.c === 5) { g.setLineDash([2, 2]); this.line(f.pts[0], f.pts[1], f.w ?? 0.1, TONE[5], top, 'butt', 0.6); g.setLineDash([]); }
+      else if (f.c === 6) { this.line(f.pts[0], f.pts[1], (f.w ?? 0.12) * 2.4, '#F4F8FA', top, 'butt', 2.2); this.line(f.pts[0], f.pts[1], 0.05, TONE[6], top, 'butt', 0.9); }
       else this.line(f.pts[0], f.pts[1], f.w ?? 0.2, TONE[f.c], top, 'butt', 0.8);
     }
+  }
+
+  /** v1.03: the structure a plan is drawn on. Pass 0 (under the fit-out): the floor's joints on the bay lines. Pass 1
+   *  (over it): a column at every crossing of the grid, and round a concourse the glazed wall with its mullions.
+   *  The grid is the building's own frame, so it bends and tapers with it: bays of about 9 m along a concourse (a
+   *  common terminal bay, 30 ft), with a row of columns at each wall and each side of the walk; halls span further. */
+  structure(sim: Sim, zn: Zone, top: number, pass: 0 | 1) {
+    const z = this.cam.zoom; if (z < 1.5 || zn.sides || zn.poly || this.commerce) return;
+    if (!['concourse', 'checkin', 'claim', 'security', 'passport'].includes(zn.type)) return;
+    const g = this.ctx; const F = frameOf(zn); const horiz = F.w >= F.h; const L = horiz ? F.w : F.h, S = horiz ? F.h : F.w; const conc = zn.type === 'concourse';
+    const pt = (u: number, v: number) => shapeToWorld(zn, horiz ? { x: F.x + u, y: F.y + v } : { x: F.x + v, y: F.y + u });
+    const bay = conc ? 9 : 12; const n = Math.max(1, Math.round(L / bay)); const us: number[] = []; for (let i = 0; i <= n; i++) us.push(Math.max(0.6, Math.min(L - 0.6, i * L / n)));
+    let vs: number[];
+    if (conc) { const sw = sim.d.budgets.get(zn.id)?.spineW || 9; vs = S > sw + 10 ? [0.6, S / 2 - sw / 2 - 0.6, S / 2 + sw / 2 + 0.6, S - 0.6] : [0.6, S - 0.6]; }
+    else { const m = Math.max(1, Math.round(S / 20)); vs = []; for (let i = 0; i <= m; i++) vs.push(Math.max(0.6, Math.min(S - 0.6, i * S / m))); }
+    if (pass === 0) { if (z > FIT_ZOOM) for (const u of us) this.line(pt(u, 0.6), pt(u, S - 0.6), 0.05, 'rgba(40,36,30,0.09)', top, 'butt', 0.6); return; }
+    if (conc && z > FIT_ZOOM && (sim.d.shellOf.get(zn.id)?.ids.length ?? 1) < 2) {
+      // the glazed wall: a fine line inside the outline, a mullion every 1.5 m
+      const o = this.rectPts(zn); let ar = 0; o.forEach((q, i) => { const r = o[(i + 1) % o.length]; ar += q.x * r.y - r.x * q.y; }); const sg = ar > 0 ? 1 : -1;
+      let run = 0;
+      o.forEach((q, i) => { const r = o[(i + 1) % o.length]; const len = Math.hypot(r.x - q.x, r.y - q.y); if (len < 0.01) return; const ux = (r.x - q.x) / len, uy = (r.y - q.y) / len; const nx = -uy * sg * 0.4, ny = ux * sg * 0.4;
+        this.line({ x: q.x + nx, y: q.y + ny }, { x: r.x + nx, y: r.y + ny }, 0.05, '#4F86A3', top, 'butt', 0.8);
+        if (z > 3.2) { g.strokeStyle = 'rgba(40,36,30,0.6)'; g.lineWidth = 0.7; for (let t = (1.5 - (run % 1.5)) % 1.5; t < len; t += 1.5) { this.path([{ x: q.x + ux * t, y: q.y + uy * t }, { x: q.x + ux * t + nx, y: q.y + uy * t + ny }], top, false); g.stroke(); } }
+        run += len; });
+    }
+    const h = Math.max(0.3, 0.9 / z);   // (never under a pixel or so across)
+    for (const u of us) for (const v of vs) this.poly([pt(u - h, v - h), pt(u + h, v - h), pt(u + h, v + h), pt(u - h, v + h)], '#26221D', top);
   }
 
   /** Walk-through duty free: the winding path everyone follows between the displays. */
@@ -922,7 +961,17 @@ export class Renderer {
         case 'door': this.poly(it.pts, 'rgba(240,232,215,0.9)', top); break;
         case 'counter': case 'xray': this.poly(it.pts, open(it) ? ink : soft, top); break;
         case 'body': this.poly(it.pts, open(it) ? mid : soft, top); break;
-        case 'belt': case 'divest': case 'recompose': this.poly(it.pts, mid, top); break;
+        case 'belt':
+          if (zn.type === 'concourse' && z > FIT_ZOOM && it.pts.length === 4) {   // (v1.03: a moving walkway: pallets between balustrades, a comb plate at each end, arrows)
+            const [p0, p1, p2, p3] = it.pts; const len = Math.hypot(p1.x - p0.x, p1.y - p0.y); const mx = (q: Pt, r: Pt, t: number) => ({ x: q.x + (r.x - q.x) * t, y: q.y + (r.y - q.y) * t });
+            this.poly(it.pts, '#D9D4C8', top); g.strokeStyle = 'rgba(40,36,30,0.75)'; g.lineWidth = 1; this.path(it.pts, top); g.stroke();
+            const e = 1.6 / len; this.poly([p0, mx(p0, p1, e), mx(p3, p2, e), p3], '#8E8676', top); this.poly([mx(p0, p1, 1 - e), p1, p2, mx(p3, p2, 1 - e)], '#8E8676', top);
+            g.lineWidth = 0.6; g.strokeStyle = 'rgba(40,36,30,0.4)'; this.path([mx(p0, p3, 0.18), mx(p1, p2, 0.18)], top, false); g.stroke(); this.path([mx(p0, p3, 0.82), mx(p1, p2, 0.82)], top, false); g.stroke();
+            const rev = segDist(heart(zn), p0, p1) < segDist(heart(zn), p3, p2);   // (the two run opposite ways)
+            for (let d = 5; d < len - 4; d += 7) { const t = d / len, t2 = (d + (rev ? -0.9 : 0.9)) / len; this.path([mx(p0, p3, 0.3), mx(p0, p3, 0.5), mx(p0, p3, 0.7)].map((q, i) => { const r = [mx(p1, p2, 0.3), mx(p1, p2, 0.5), mx(p1, p2, 0.7)][i]; return mx(q, r, i === 1 ? t2 : t); }), top, false); g.stroke(); }
+            break; }
+          this.poly(it.pts, mid, top); break;
+        case 'divest': case 'recompose': this.poly(it.pts, mid, top); break;
         case 'kiosk': if (z > 0.6) this.poly(it.pts, ink, top); break;
         case 'stanchion': if (z > 0.7) { g.setLineDash([2, 2]); this.line(it.pts[0], it.pts[1], 0.15, mid, top, 'butt', 0.6); g.setLineDash([]); } break;
         case 'lane': if (z > 0.6) for (let i = 1; i < it.pts.length; i++) this.line(it.pts[i - 1], it.pts[i], 0.15, soft, top, 'butt', 0.5); break;   // (a polyline round a bent pier)
@@ -936,8 +985,15 @@ export class Renderer {
         case 'carousel-off': if (z > 0.5) { g.setLineDash([3, 4]); g.strokeStyle = soft; g.lineWidth = 1; this.path(it.pts, top); g.stroke(); g.setLineDash([]); } break;
         case 'feed': if (z > 0.6) this.line(it.pts[0], it.pts[1], 0.9, mid, top); break;
         case 'seat': if (z > 0.55 && !(z > FIT_ZOOM && zn.type === 'concourse')) this.line(it.pts[0], it.pts[1], 0.6, mid, top, 'butt', 0.6); break;   // (v1.02: up close a concourse's seats are its lounges' own)
-        case 'spine': if (z > 0.5) { g.setLineDash([6, 4]); for (let i = 1; i < it.pts.length; i++) this.line(it.pts[i - 1], it.pts[i], 0.3, soft, top, 'butt', 0.6); g.setLineDash([]); } break;
+        case 'spine': if (z > FIT_ZOOM && zn.type === 'concourse' && it.pts.length === 2) {   // (v1.03: what stands in the middle of the walk)
+            const [a, b] = it.pts; const L = Math.hypot(b.x - a.x, b.y - a.y) || 1; const sOf = (q: Pt) => ((q.x - a.x) * (b.x - a.x) + (q.y - a.y) * (b.y - a.y)) / L;
+            const skip = f.items.filter(q => q.k === 'belt' && q.pts.length === 4).map(q => { const ss = q.pts.map(sOf); return [Math.min(...ss), Math.max(...ss)] as [number, number]; });
+            this.furniture(spinePlan(String(zn.id), a, b, skip), top); }
+          if (z > 0.5) { g.setLineDash([6, 4]); for (let i = 1; i < it.pts.length; i++) this.line(it.pts[i - 1], it.pts[i], 0.3, soft, top, 'butt', 0.6); g.setLineDash([]); } break;
         case 'wc': case 'office':
+          if (it.k === 'wc' && z > FIT_ZOOM && it.pts.length === 4) {   // (v1.03: a restroom core drawn as its rooms)
+            const cp = corePlan(zn.id + 'wc' + Math.round(it.pts[0].x) + ',' + Math.round(it.pts[0].y), it.pts, heart(zn));
+            if (cp.length) { this.poly(it.pts, '#E4E7E4', top); this.furniture(cp, top); break; } }
           this.poly(it.pts, 'rgba(40,36,30,0.12)', top);
           g.strokeStyle = mid; g.lineWidth = 1; this.path(it.pts, top); g.stroke();
           if (z > 1.3 && it.label) { const c = { x: it.pts.reduce((s2, q) => s2 + q.x, 0) / it.pts.length, y: it.pts.reduce((s2, q) => s2 + q.y, 0) / it.pts.length }; this.label(it.label, c, top, 7.5, PAL.ink2, { weight: 700, spacing: 0.6 }); }
