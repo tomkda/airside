@@ -463,6 +463,17 @@ export class Renderer3D {
       }
     }
     // v0.67: footbridges: a slab with glazed sides on slender legs, and a stair and lift tower where it comes down
+    // v1.10: what facilities make together: a ground transport centre's canopy on its columns, a hotel's glazed link
+    for (const c of d.combos) {
+      if (c.kind === 'gtc' && c.box) { const b = c.box; misc.push({ x: b.x, y: b.y, w: b.w, h: b.h, z0: 6.2, z1: 6.7, c: '#F1ECE2' }, { x: b.x + 1, y: b.y + 1, w: b.w - 2, h: b.h - 2, z0: 6.7, z1: 6.9, c: '#C9D6DA', plain: true });
+        const long = b.w >= b.h; const L = long ? b.w : b.h; const n = Math.max(1, Math.round(L / 12));
+        for (let i = 0; i <= n; i++) for (const k of [1.5, (long ? b.h : b.w) - 1.5]) { const s = (L * i) / n; const q = long ? { x: b.x + s, y: b.y + k } : { x: b.x + k, y: b.y + s }; misc.push({ x: q.x - 0.3, y: q.y - 0.3, w: 0.6, h: 0.6, z0: 0, z1: 6.2, c: '#8C8576', plain: true }); } }
+      if (c.kind === 'link' && c.a && c.b) { const L = dist(c.a, c.b), ang = Math.atan2(c.b.y - c.a.y, c.b.x - c.a.x); const m = lerpPt(c.a, c.b, 0.5); const dv = norm(sub(c.b, c.a)); const z0 = c.z ?? 9.5; const W = 6;
+        const along = (cx: Pt, len: number, wd: number, za: number, zb: number, col: string) => misc.push({ x: cx.x - len / 2, y: cx.y - wd / 2, w: len, h: wd, z0: za, z1: zb, c: col, rot: ang });
+        along(m, L, W, z0 - 0.6, z0, '#D9D2C2'); along(m, L, W + 0.4, z0 + 3.2, z0 + 3.6, '#F1ECE2');
+        for (const k of [-1, 1]) along(add(m, { x: -dv.y * k * W / 2, y: dv.x * k * W / 2 }), L, 0.15, z0, z0 + 3.2, '#B9CACD');
+        for (let s = 8; s < L - 6; s += 16) { const q = add(c.a, mul(dv, s)); if (!d.roadPieces.some(o => !d.rampRefs.has(o.ref) && segDist(q, o.a, o.b) < (o.lanes >= 4 ? 8 : 4.5) + 1) && !d.zones.some(o => o.level === 0 && inZone(q, o, 1))) misc.push({ x: q.x - 0.45, y: q.y - 0.45, w: 0.9, h: 0.9, z0: 0, z1: z0 - 0.6, c: '#8C8576' }); } }
+    }
     for (const fb of d.footbridges) { const L = dist(fb.a, fb.b), ang = Math.atan2(fb.b.y - fb.a.y, fb.b.x - fb.a.x); const c = lerpPt(fb.a, fb.b, 0.5); const dv = norm(sub(fb.b, fb.a));
       const along = (cx: Pt, len: number, wd: number, z0: number, z1: number, col: string) => misc.push({ x: cx.x - len / 2, y: cx.y - wd / 2, w: len, h: wd, z0, z1, c: col, rot: ang });
       along(c, L, FOOT.width, fb.z - 0.5, fb.z, '#D9D2C2'); along(c, L, FOOT.width + 0.3, fb.z + 2.9, fb.z + 3.2, '#F1ECE2');

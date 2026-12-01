@@ -26,6 +26,7 @@ import { runwayExits, rapidExit, secondRunway, exitFactor } from './airfield';
 import { FORE, FACE_ID, FORECOURTS, RAMP_ID, EAR_ID, HEAD_ID } from './frontage';
 import type { RampGeo } from './world';
 import { sectionOf, sectionAlong, Section } from './section';
+import { comboHint } from './combine';
 import { EXITS, BAGS, PARK, ROUTES } from './config';
 import { carryStands, inZone, zonesOverlap, zoneBox, centreOf, shaped, polyArea, zonePts, Grip, Geom, GripLimits, geomOf, setGeom, gripsOf, regrip, arcOf, heart, endWidths, frameOf } from './shapes';
 import { parallelTaxi, canTurn, derive, Derived, gripsFor, canPlaceTurned, TURNABLE, BENDS, PlaceCheck } from './world';
@@ -2357,7 +2358,8 @@ export class UI {
         <dt>Connections</dt><dd class="small">${z.type === 'train' ? '' : laidR ? 'Laid its own access drive · ' : road ? 'Road at its edge · ' : ''}${laidW ? 'laid its own sidewalk' : 'sidewalk drawn or touching'}</dd>
         <dt>Does</dt><dd class="small">${what[z.type]}</dd>
         ${z.type !== 'hotel' && z.type !== 'train' ? `<dt>Heading here</dt><dd>${using} people${today ? ` · ${today} today (all)` : ''}</dd>` : ''}
-        <dt>Catchment</dt><dd class="small">+${Math.round(GROWTH.boost[z.type as 'bus'] * 100)}% demand while working</dd>`;
+        <dt>Catchment</dt><dd class="small">+${Math.round(GROWTH.boost[z.type as 'bus'] * 100)}% demand while working</dd>${comboHint(z, s.d.combos) ? `
+        <dt>Together</dt><dd class="small">${esc(comboHint(z, s.d.combos))}</dd>` : ''}`;
     } else if (z.type === 'concourse') {
       const gates = s.d.gates.filter(g => g.zone.id === z.id);
       const occ = gates.filter(g => s.gateBusy.get(g.id)).length;
