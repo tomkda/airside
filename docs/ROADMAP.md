@@ -44,6 +44,8 @@ Each item says what is wrong now, what it should become, and how we will know it
 - **A6. A deck set apart from the ground road** along the face, so arrivals and departures kerbs can differ in length.
 - **A7. Road furniture in plan and 3D:** signs, kerb islands, bus bays, taxi ranks drawn as such, crossings with signals.
 
+*(v1.08: the hunt re-run. Per 1,000 layouts: decks with no ramp 69 to 31, clean 553 to 609. Gone: a U of roads with legs 160 to 330 m out; a frontage road stopping short of the hall's ends; a road 45 to 58 m off. Still open: a deck with both ramps at one end and a turning head at the other is counted as a fault by the hunt but works (about 100); ramps low through a roundabout (21); a face or link road laid across a drawn road (31); turned halls.)*
+
 ## Track B: the building (concourse, gate area, interiors)
 
 - **B1. Rooms, not bands.** Split what "concourse" means. The **building** is the shell. Inside it the plan makes **rooms**: gate lounges (one per gate or shared between a pair), the **concourse** proper (the walk), **retail**, **food hall**, **lounge**, **restroom core**, **service core**. Each room is a shape with a name, an area, a capacity and a use the sim reads. The inspector lists them; the plan labels them. *Done when every square metre of a pier belongs to a named room and the budget table is a room schedule.*

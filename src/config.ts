@@ -356,7 +356,7 @@ export const GROWTH = {
 // first through lane; anything from minGap to maxGap is accepted so roads don't have to be drawn exactly.
 export const FRONTAGE = {
   minGap: 8,               // m, building face to road edge: below this there's no room for a curb
-  maxGap: 45,              // m: beyond this the road isn't fronting the building any more
+  maxGap: 58,              // m: beyond this the road isn't fronting the building any more
   ideal: 20,               // m: the road tool's guide line sits this far out (plus half the road)
   minLen: 30,              // m of shared frontage before a curb appears
   ramp: 60,                // m of ramp either end of an upper deck
