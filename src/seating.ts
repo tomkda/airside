@@ -29,12 +29,9 @@ function order(n: number): number[] { if (n < 3) return [...Array(n).keys()]; le
 
 interface Rooms { byGate: Map<string, number>; seats: Pt[][]; lots: Map<string, Pt[]> }
 let roomsOf: { d: unknown; rooms: Rooms } | null = null;
-let last: { d: unknown; t: number; n: number; map: Map<number, Pt> } | null = null;
-
-/** Where each seated passenger is drawn, by passenger id. Anyone not in the map is drawn where the sim has them. */
-export function seating(sim: Sim): Map<number, Pt> {
-  const d = sim.d;
-  if (last && last.d === d && last.t === sim.t && last.n === sim.pax.length) return last.map;
+/** v1.16: the gate lounges of a layout: which lounge each gate's door is in (`byGate`, by gate id) and each lounge's
+ *  seats in the order they are taken. Cached per derive. The sim counts seats from it. */
+export function lounges(d: Sim['d']): Rooms {
   if (!roomsOf || roomsOf.d !== d) { const byGate = new Map<string, number>(); const seats: Pt[][] = [];
     for (const z of d.zones) { if (z.type !== 'concourse') continue; const f = d.frames.get(z.id); if (!f) continue;
       for (const it of f.items) { if (it.k !== 'hold' || it.pts.length !== 4) continue;
@@ -42,7 +39,15 @@ export function seating(sim: Sim): Map<number, Pt> {
         const plan = loungePlan(z.id + ':' + Math.round(it.pts[0].x) + ',' + Math.round(it.pts[0].y), it.pts, heart(z), gs.map(q => q.door), Math.round(quadArea(it.pts) / 1.7));
         const pts = seatsOf(plan); const o = order(pts.length); seats.push(o.map(i => pts[i])); for (const q of gs) if (!byGate.has(q.id)) byGate.set(q.id, seats.length - 1); } }
     roomsOf = { d, rooms: { byGate, seats, lots: new Map() } }; }
-  const R = roomsOf.rooms; const map = new Map<number, Pt>(); const occ = new Map<Pt[], Set<number>>();
+  return roomsOf.rooms;
+}
+let last: { d: unknown; t: number; n: number; map: Map<number, Pt> } | null = null;
+
+/** Where each seated passenger is drawn, by passenger id. Anyone not in the map is drawn where the sim has them. */
+export function seating(sim: Sim): Map<number, Pt> {
+  const d = sim.d;
+  if (last && last.d === d && last.t === sim.t && last.n === sim.pax.length) return last.map;
+  const R = lounges(d); const map = new Map<number, Pt>(); const occ = new Map<Pt[], Set<number>>();
   /** A passenger's own seat (by id), or the next free one after it: so nobody changes seat because someone else left. */
   const sit = (p: { id: number }, pts: Pt[]) => { const n = pts.length; if (!n) return; let o = occ.get(pts); if (!o) occ.set(pts, o = new Set()); if (o.size >= n) return;
     let k = (p.id * 7) % n; while (o.has(k)) k = (k + 1) % n; o.add(k); map.set(p.id, pts[k]); };

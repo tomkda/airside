@@ -1,9 +1,10 @@
 // Simulation core. Pure logic: no DOM, no canvas. Deterministic for a given seed and command sequence.
 // Time unit: minutes of the day. One sim "day" stands in for several calendar days.
 // Everything moves on networks: aircraft on taxiways, cars on roads, people through doors, cores and sidewalks.
+import { lounges } from './seating';
 import { Pt, add, mul, dist, polyLen, along, rng, clamp, center, segDist } from './geom';
 import { COMBINE } from './combine';
-import { ROUTES, BAGS, PARK, BANK, Bank, GROUND, CLASSES, AcClass, Cls, AIRLINES, Airline, Level, SITE, TUNE, ZONES, ZoneType, ShopType, COMMERCE, GROWTH, UNLOCKS, Unlock, UnlockId, WEATHER, WeatherKind, Offer, Deal, ROADS, MOVER, YIELD } from './config';
+import { WANT, ROUTES, BAGS, PARK, BANK, Bank, GROUND, CLASSES, AcClass, Cls, AIRLINES, Airline, Level, SITE, TUNE, ZONES, ZoneType, ShopType, COMMERCE, GROWTH, UNLOCKS, Unlock, UnlockId, WEATHER, WeatherKind, Offer, Deal, ROADS, MOVER, YIELD } from './config';
 import { runwayExits } from './airfield';
 import { World, Derived, Zone, Gate, RunwayInfo, Wind, Route, Terminal, Shop, Flow, derive, runwayUsable, unitsOf, Frame } from './world';
 import { wayLen, waySegs, isRingRef, ringRef } from './ways';
@@ -29,6 +30,7 @@ export interface Pax {
   stage: 'walk' | 'queue' | 'service' | 'dwell' | 'waitBag' | 'curbWait' | 'shopping' | 'stuck' | 'done';
   proc?: Proc; since: number; serviceEnd: number; bagNo: number;
   walked: number; sat: number; mood: 0 | 1 | 2; why?: string; stranded: boolean; premium: boolean; shop?: Shop;
+  /** v1.16: the gate lounge they wait in, and that they found no seat there */ room?: number; stood?: boolean;
   browse?: boolean;            // in duty free: stopped to shop (true) or just walking the serpentine (false)
   ride?: boolean;              // on the AirTrain between two stations
   xfer?: boolean;              // v0.60: changing aircraft here (never landside)
@@ -85,6 +87,7 @@ export interface DayStats {
   walkSum: number; walkN: number; flights: number; delayed: number; cancelled: number; delaySum: number;
   rev: { slots: number; pax: number; shops: number; food: number; lounges: number; dutyfree: number; rent: number; parking: number; curb: number; hotel: number; rental: number; rideshare: number };
   cost: { staff: number; upkeep: number; /** v0.86: bags sent on after their flights */ bags: number };
+  /** v1.16: wants met and not met today, [met, unmet]: a seat at the gate, a restroom near it, a meal; and who stood, by gate id */ needs?: { seat: [number, number]; wc: [number, number]; food: [number, number]; stood: Record<string, number> };
   /** v0.86: bags checked for departing flights, and those that missed them */ bagsDep: number; bagsLate: number; /** v0.90: bags a flight waited for */ bagsHeld: number;
   /** v0.95: flights cancelled while the wind was across every runway */ windLost?: number;
   /** v0.96: cars that waited in a car park to meet a flight */ met?: number;
@@ -109,7 +112,7 @@ const emptyStats = (): DayStats => ({
   paxDep: 0, paxArr: 0, missed: 0, stranded: 0, satSum: 0, satN: 0,
   waits: { curb: { sum: 0, n: 0, max: 0 }, checkin: { sum: 0, n: 0, max: 0 }, security: { sum: 0, n: 0, max: 0 }, claim: { sum: 0, n: 0, max: 0 }, passport: { sum: 0, n: 0, max: 0 } },
   walkSum: 0, walkN: 0, flights: 0, delayed: 0, cancelled: 0, delaySum: 0,
-  rev: { slots: 0, pax: 0, shops: 0, food: 0, lounges: 0, dutyfree: 0, rent: 0, parking: 0, curb: 0, hotel: 0, rental: 0, rideshare: 0 }, cost: { staff: 0, upkeep: 0, bags: 0 }, bagsDep: 0, bagsLate: 0, bagsHeld: 0, lotFull: 0, xfer: 0, xferMissed: 0, ground: { moves: 0, taxi: 0, hold: 0, gate: 0, standoffs: 0, tows: 0 },
+  rev: { slots: 0, pax: 0, shops: 0, food: 0, lounges: 0, dutyfree: 0, rent: 0, parking: 0, curb: 0, hotel: 0, rental: 0, rideshare: 0 }, cost: { staff: 0, upkeep: 0, bags: 0 }, needs: { seat: [0, 0], wc: [0, 0], food: [0, 0], stood: {} }, bagsDep: 0, bagsLate: 0, bagsHeld: 0, lotFull: 0, xfer: 0, xferMissed: 0, ground: { moves: 0, taxi: 0, hold: 0, gate: 0, standoffs: 0, tows: 0 },
 });
 
 /** All revenue lines for a day. rent is the top-up when a lot's sales share falls short of its minimum guarantee. */
@@ -291,6 +294,8 @@ export class Sim {
     this.d = derive(this.world);
     this.airCache.clear(); this.roadCache.clear(); this.headCache.clear(); this.deckCache.clear(); this.kerbCache.clear(); this.avoidCache.clear(); this.meetCache.clear(); this.shopLoad.clear(); this.walkCache.clear();
     for (const f of this.flights) f.route = undefined;   // (v0.58: the airfield's nodes are new ones)
+    // (v1.16: the lounges are new ones: whoever is waiting is counted into the one their gate is in now)
+    this.loungeOcc.clear(); this.wcCache.clear(); { const L = lounges(this.d); for (const p of this.pax) if (p.stage === 'dwell' && p.room !== undefined) { const h = L.byGate.get(p.flight.gate.id); p.room = h; if (h !== undefined) this.loungeOcc.set(h, (this.loungeOcc.get(h) ?? 0) + 1); } }
     this.roadLoad = new Float32Array(this.d.road.edges.length);
     // v0.11: how much of its length each road edge can use. Traffic stops and starts at a crossroads or T, so an
     // edge that ends at one holds less; a roundabout keeps traffic moving, so its ring and its approaches do not lose any.
@@ -424,7 +429,7 @@ export class Sim {
     if (this.los.size) this.losLast = this.los; this.los = new Map();
     if (this.bagDay.size) this.bagLast = this.bagDay; this.bagDay = new Map(); this.bagQ.clear(); this.bagCredit.clear();
     if (this.ground.size || this.flights.length) this.groundLast = this.ground; this.ground = new Map();
-    this.flights = []; this.pax = []; this.cars = []; this.pending = [];
+    this.flights = []; this.pax = []; this.cars = []; this.pending = []; this.loungeOcc.clear();
     this.openArr.clear(); this.bagCounter = {}; this.noted.clear(); this.shopLoad.clear(); this.shopDay.clear(); this.lotDay.clear(); this.flowDay.clear();
     this.gateBusy.clear(); this.rwFree.clear();
     for (const p of this.procs.values()) {
@@ -1017,9 +1022,23 @@ export class Sim {
     this.advance(p);
   }
 
+  /** v1.16: a passenger reaches their gate: a seat in its lounge if one is free (else they stand), and for some a
+   *  restroom within reach. No random draws. */
+  loungeOcc = new Map<number, number>(); private wcCache = new Map<string, number>();
+  settle(p: Pax) {
+    const g = p.flight.gate, N = this.stats.needs!; const L = lounges(this.d); const h = L.byGate.get(g.id);
+    if (h !== undefined) { const n = this.loungeOcc.get(h) ?? 0; p.room = h; p.stood = n >= L.seats[h].length; this.loungeOcc.set(h, n + 1); }
+    if (p.id % 5 < WANT.wcOf) { let dm = this.wcCache.get(g.id);
+      if (dm === undefined) { dm = Infinity; for (const z of this.termOf(p.flight)?.zones ?? []) if (z.type === 'concourse') for (const it of this.d.frames.get(z.id)?.items ?? []) if (it.k === 'wc' && it.pts.length)
+          dm = Math.min(dm, Math.hypot(it.pts.reduce((t, q) => t + q.x, 0) / it.pts.length - g.door.x, it.pts.reduce((t, q) => t + q.y, 0) / it.pts.length - g.door.y)); this.wcCache.set(g.id, dm); }
+      if (dm <= WANT.wcFar) N.wc[0]++; else { N.wc[1]++; p.sat -= WANT.wcSat; } }
+  }
   board(p: Pax) {
     p.flight.boarded++;
     const dwell = this.t - p.since;
+    if (p.room !== undefined) { const N = this.stats.needs!;   // (v1.16: on their feet or in a seat)
+      if (p.stood) { N.seat[1]++; N.stood[p.flight.gate.num] = (N.stood[p.flight.gate.num] ?? 0) + 1; if (dwell > WANT.stand) p.sat -= Math.min(WANT.standMax, (dwell - WANT.stand) * WANT.standSat); }
+      else { N.seat[0]++; if (dwell > WANT.stand) p.sat += WANT.seatSat; } }
     if (dwell > 20 && p.flight.gate.zone.tier === 1) p.sat += 4;
     else if (dwell > 40) p.sat -= 3;
     const delay = p.flight.readyT - p.flight.schedDep;
@@ -1035,6 +1054,7 @@ export class Sim {
     if (p.stage === 'done') return;
     if (p.proc) { p.proc.queue = p.proc.queue.filter(q => q !== p); p.proc.busy = p.proc.busy.map(b => (b === p ? null : b)); }
     if (p.shop) { this.shopLoad.set(p.shop, Math.max(0, (this.shopLoad.get(p.shop) ?? 1) - 1)); p.shop = undefined; }
+    if (p.room !== undefined) { this.loungeOcc.set(p.room, Math.max(0, (this.loungeOcc.get(p.room) ?? 1) - 1)); p.room = undefined; }
     p.stage = 'done';
     this.stats.satSum += clamp(p.sat, 0, 100); this.stats.satN++;
     this.stats.walkSum += p.walked; this.stats.walkN++;
@@ -1072,6 +1092,7 @@ export class Sim {
         cands.sort((a, b) => a.c - b.c);
         const top = cands.slice(0, 6);
         const pick = top.length ? top[Math.floor(this.r() * top.length)].sh : undefined;
+        if (want === 'food') { const N = this.stats.needs!; if (pick && pick.type === 'food') N.food[0]++; else { N.food[1]++; p.sat -= WANT.foodSat; } }   // (v1.16: wanted a meal)
         const r = pick && go(pick.door, pick.zone.level);
         if (!pick || !r) { p.steps.shift(); this.advance(p); return; }
         p.shop = pick; this.shopLoad.set(pick, (this.shopLoad.get(pick) ?? 0) + 1);
@@ -1340,7 +1361,7 @@ export class Sim {
         p.x = c.x + (this.r() - .5) * 8; p.y = c.y + (this.r() - .5) * 6;
         return;
       }
-      case 'gate': p.stage = 'dwell'; p.since = this.t; return;
+      case 'gate': p.stage = 'dwell'; p.since = this.t; this.settle(p); return;
       case 'claim': p.stage = 'waitBag'; p.since = this.t; return;
       case 'curb': p.stage = 'curbWait'; p.since = this.t; this.tryPickup(p.party); return;
       case 'lot': {
