@@ -35,10 +35,11 @@ const path = require('path');
     console.log('  taxiway: parallel to within', (Math.acos(Math.min(1, tw.cos)) * 180 / Math.PI).toFixed(2), 'degrees,', tw.n - 1, 'links, runway', tw.len.toFixed(1), 'm');
     check('the runway laid its own parallel taxiway, linked to it three times or more', tw.cos > 0.9999 && tw.n >= 4);
     await p.evaluate(() => { window.__game.ui.opt.layout = true; }); await tool('site'); const hs = await drag(c.site, hint); console.log('  terminal:', hs.slice(0, 160));
-    await tool('road'); await drag(c.road);
+    // (v1.15: no road is drawn: the terminal brings its access road)
+    const rd = await p.evaluate(() => { const w = window.__game.sim.world; return w.ways.filter(q => q.kind === 'road').length; }); check('the terminal laid its own access road from the highway', rd === 1);
     const open = await p.evaluate(() => { const g = window.__game, d = g.sim.d; return { T: d.terminals.map(t => t.name + (t.active ? ' open, ' : ' closed, ') + t.gates + ' gates').join('; '), ok: d.terminals.length === 1 && d.terminals[0].active, gates: d.terminals[0]?.gates ?? 0, issues: d.issues.filter(i => i.level !== 'info').map(i => i.text), money: g.sim.money }; });
     console.log('  ' + open.T + ' · $' + (open.money / 1e6).toFixed(1) + 'M left' + (open.issues.length ? ' · ' + open.issues.join(' | ') : ''));
-    check('three drags open Terminal 1 with eight gates or more and money left', open.ok && open.gates >= 8 && open.money > 0);
+    check('two drags open Terminal 1 with eight gates or more and money left', open.ok && open.gates >= 8 && open.money > 0);
     check('the design check has no warning (the runway counts as long enough for an A320)', open.issues.length === 0);
     const days = await p.evaluate(() => { const sim = window.__game.sim; const out = []; const old = sim.onDayEnd; sim.onDayEnd = r => { out.push({ pax: r.stats.paxDep, missed: r.stats.missed, stranded: r.stats.stranded }); old && old(r); };
       let n = 0; while (out.length < 3 && n++ < 40000) sim.step(0.25); sim.onDayEnd = old; return out; });

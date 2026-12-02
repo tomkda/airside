@@ -379,6 +379,9 @@ export const HALL = { minDia: 60, maxDia: 400, shapes: [{ sides: 32, name: 'Roun
 // v0.45: `dwell` is the stop at each station a train passes through on a line of several (minutes): automated people
 // movers stop for about half a minute at each station (doors open 20–30 s; Atlanta's Plane Train and Denver's run
 // 30–40 s), so a ride through two stations costs one boarding wait and one stop, not two waits.
+/** v1.15: a new terminal's access road ends this far out from its hall's landside face (m; tried in turn): room for
+ *  the forecourt, its ramps and a car park between (the starter's is 190). */
+export const ACCESS = { out: [190, 240, 150] };
 export const MOVER = { reach: 1800, speed: 8, wait: 1.5, dwell: 0.5, upkeepPerM: 14 };
 export const SITES = {
   minW: 80, minH: 60,      // smallest terminal site, m

@@ -11,8 +11,8 @@ import {
   designators, runwayCost, runwayWidth, wayWidth, wayCostPerM, wayName, autoConnectors, runwayTaxi, RW_TAXI, followRunwayEnd, WaySpec, Runway, rwyClassLabel,
   Site, siteOf, fitSite, isTerminalModule, inBuildable, padRect,
 } from './world';
-import { rectsOverlap, rectSegDist, segsIntersect, segDist } from './geom';
-import { ROUNDS, MOVER, PIER, HALL } from './config';
+import { rectsOverlap, rectSegDist, segsIntersect, segDist, add, mul } from './geom';
+import { ROUNDS, MOVER, PIER, HALL, ACCESS } from './config';
 import { hwyNear, hwyDist } from './ways';
 import { canPlacePier, followBend } from './world';
 import { simplePoly, polyBox, polyCentre } from './shapes';
@@ -1602,6 +1602,30 @@ export class UI {
     return { parts, air, ok: true };
   }
 
+  /** v1.15: the access road a new terminal brings. Where the layout just built has no kerb a road serves, try a
+   *  straight two-lane road from the highway to a point out in front of the hall (`ACCESS.out` m off its landside face,
+   *  abreast of its middle, then to either side), and keep the first that opens the terminal on a trial layout and the
+   *  money covers. Returns what it cost (0: none laid; the zones are in the world, `changed()` has not run). */
+  layAccess(site: number): number {
+    const hall = this.world.zones.find(z => z.site === site && z.type === 'checkin'), conc = this.world.zones.find(z => z.site === site && z.type === 'concourse'); if (!hall || !conc) return 0;
+    let d0: Derived; try { d0 = derive(this.world); } catch { return 0; }
+    const open = (d: Derived) => !!d.terminals.find(t => t.site?.id === site)?.active;
+    if (open(d0) || d0.zones.some(c => c.auto && c.auto.module === hall.id)) return 0;
+    const hc = center4(hall), cc = center4(conc); const dx = hc.x - cc.x, dy = hc.y - cc.y;
+    const out: Pt = Math.abs(dx) > Math.abs(dy) ? { x: Math.sign(dx), y: 0 } : { x: 0, y: Math.sign(dy) }; const along: Pt = { x: -out.y, y: out.x };
+    const half = Math.abs(out.x) * hall.w / 2 + Math.abs(out.y) * hall.h / 2, len = Math.abs(along.x) * hall.w + Math.abs(along.y) * hall.h;
+    for (const off of ACCESS.out) for (const k of [0, 0.5, -0.5, 1, -1]) {
+      const p = add(add(hc, mul(out, half + off)), mul(along, k * (len / 2 + 40))); const q = hwyNear(p);
+      if (dist(p, q) < 60 || dot(sub(q, p), out) < 0) continue;   // (the highway is behind the terminal: the player draws this one)
+      if (!canPlaceWay(this.world, 'road', q, p, this.aprons, undefined, 0).ok) continue;
+      const cost = dist(p, q) * wayCostPerM('road', 0, 2); if (!this.sim.canAfford(cost)) return 0;
+      const w: Way = { id: this.world.nextId, kind: 'road', a: q, b: p, cls: 0, lanes: 2 }; this.world.ways.push(w);
+      let ok = false; try { ok = open(derive(this.world)); } catch { /* not this one */ }
+      if (ok) { this.world.nextId++; this.sim.spend(cost); return cost; }
+      this.world.ways.pop();
+    }
+    return 0;
+  }
   buildSite(r: Rect) {
     const st: Site = { id: this.world.nextId++, ...r };
     (this.world.sites ??= []).push(st);
@@ -1619,9 +1643,11 @@ export class UI {
       });
       // a second terminal needs its own people: the first one's agents and screeners are not shared out thinner
       if (others > 0) { this.sim.staff.agents += 10; this.sim.staff.screeners += 12; }
+      const acc = this.layAccess(st.id);   // (v1.15: with no road in reach, its access road comes with it)
       this.changed();
       const T = this.sim.d.terminals.find(t => t.site?.id === st.id); const name = this.siteName(st);
-      this.ren.float(`− ${money(cost)}`, center4(st), PAL_BAD);
+      this.ren.float(`− ${money(cost + acc)}`, center4(st), PAL_BAD);
+      if (acc) this.toast(`An access road is laid from the highway to ${name} · ${money(acc)}. Move or redraw it as you like: the forecourt follows.`);
       this.select({ kind: 'site', site: st });
       this.toast(`${name} laid out: concourse, security and the hall · ${money(cost)}${others > 0 ? ' · 10 check-in agents and 12 screeners hired for it' : ''}`);
       const gates = T?.gates ?? 0; const curb = this.sim.d.zones.some(c => c.auto && this.sim.d.termOf.get(c.auto.module)?.site?.id === st.id);
