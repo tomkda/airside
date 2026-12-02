@@ -158,6 +158,21 @@ console.log('log:', sim.log.slice(0, 6));
     const t3 = runwayTaxi(E2, { x: 2600, y: 1400 }, { x: 4700, y: 1400 }, []), t4 = runwayTaxi(E, { x: 2600, y: 1400 }, { x: 3600, y: 1400 }, []);
     console.log('a runway with its taxiway: ' + (t1.length - 1) + ' links east to west, the parallel at y ' + (t1[0] ? t1[0].a.y : '-') + ' | ' + (t2.length - 1) + ' links 15 degrees off | ' + t3.length + ' ways where a parallel is drawn already, ' + t4.length + ' for a 1,000 m strip');
     check('a new runway brings a parallel taxiway 200 m off on the landside with three links or more, and none where one is drawn or the strip is too short', t1.length >= 4 && t1[0].a.y === 1600 && t1[0].b.y === 1600 && t2.length >= 4 && t3.length === 0 && t4.length === 0); }
+  // v1.16: passengers who want things. A day on the sample: nearly everyone finds a seat at their gate and a restroom
+  // within reach; a lounge already full leaves the next passenger standing, and a long stand costs them
+  { const s9 = new Sim(sampleWorld(), 7); s9.relayout(); s9.startDay(); while (s9.day < 1 && s9.t < 23.9 * 60) s9.step(0.25); const N = s9.stats.needs;
+    const L = SEAT.lounges(s9.d); const g = s9.d.gates[3]; const h = L.byGate.get(g.id); const fl = s9.flights.find(f => f.gate.id === g.id) ?? { ...s9.flights[0], gate: g };
+    s9.loungeOcc.set(h, L.seats[h].length); const fake = { id: 3, flight: fl, sat: 80, since: s9.t - 40, stage: 'dwell' }; s9.settle(fake); const stood = fake.stood;
+    const b0 = s9.stats.needs.seat[1]; fl.boarded = fl.boarded ?? 0; s9.board(fake); const lost = 80 - fake.sat;
+    const pc = a => Math.round(100 * a[0] / Math.max(1, a[0] + a[1]));
+    console.log('wants: a seat at the gate ' + pc(N.seat) + '% of ' + (N.seat[0] + N.seat[1]) + ' | a restroom in reach ' + pc(N.wc) + '% of ' + (N.wc[0] + N.wc[1]) + ' | a meal ' + pc(N.food) + '% of ' + (N.food[0] + N.food[1]) + ' | a full lounge: the next one stands (' + stood + ') and 40 minutes on their feet costs ' + lost.toFixed(1));
+    check('on the sample nine in ten find a seat at their gate and a restroom in reach, and most who want a meal get one', N.seat[0] + N.seat[1] > 2000 && pc(N.seat) >= 90 && N.wc[0] + N.wc[1] > 600 && pc(N.wc) >= 90 && N.food[0] > N.food[1]);
+    // (a concourse 30 m wide has shallow lots: cafés are few, and the advisor says so)
+    const s10 = new Sim(sampleWorld(), 7); { const c = s10.world.zones.find(z => z.type === 'concourse'); c.y += 30; c.h -= 30; } s10.relayout(); s10.startDay(); while (s10.day < 1 && s10.t < 23.9 * 60) s10.step(0.25);
+    const M = s10.stats.needs; const card = advise(s10).find(a => a.key === 'meals');
+    console.log('wants in a concourse 30 m wide: a meal ' + pc(M.food) + '% of ' + (M.food[0] + M.food[1]) + ' | the advisor: ' + (card ? card.title : 'nothing'));
+    check('in a narrow concourse a quarter or more of those who want a meal go without, and the advisor says so; on the sample it does not', pc(M.food) <= 75 && !!card && !advise(s9).some(a => a.key === 'meals' || a.key === 'seats' || a.key === 'restrooms'));
+    check('a passenger who reaches a full lounge stands, is counted, and minds a long wait', stood === true && s9.stats.needs.seat[1] === b0 + 1 && lost >= 4 && lost <= 12); }
   if (bad) { console.log(bad + ' CHECK(S) FAILED'); process.exit(1); } }
 `;
 const dir = mkdtempSync(join(tmpdir(), 'simtest-'));

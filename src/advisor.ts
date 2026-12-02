@@ -1,6 +1,7 @@
 // v0.59: the advisor. It reads the day (the schedule's turned-away flights, the airfield's holds, each module's level
 // of service) and says what is holding the airport back, worst first, each with the one upgrade that would lift it.
 // Pure: it reads the sim and decides nothing about cost or room; ui.ts works those out and lays the upgrade.
+import { WANT } from './config';
 import { ROUTES, TUNE, ZONES, LOS, BANK, BAGS, CLASSES, WEATHER, PARK, SITE, GROWTH, UNLOCKS } from './config';
 import { runwayExits, rapidExit, exitFactor, secondRunway } from './airfield';
 import type { Sim } from './sim';
@@ -113,6 +114,14 @@ export function advise(sim: Sim): Advice[] {
     if (p.bankTooFar > 0) { const T = d.terminals.filter(q => q.active).map(q => ({ q, m: sim.terminalMct(q) })).sort((x, y) => y.m.min - x.m.min)[0];
       out.push({ key: 'mct', kind: 'info', weight: 50 + Math.min(40, p.bankTooFar / 10), title: 'Gates too far apart to connect',
         why: `${p.bankTooFar} connection${p.bankTooFar === 1 ? ' was' : 's were'} not sold today: the walk between the two gates would not fit between the flights.${T ? ` ${T.q.name} needs ${Math.round(T.m.min)} minutes for a change between its furthest gates (${Math.round(T.m.walk)} of them walking); a bank leaves ${BANK.window + BANK.connect} at most.` : ''} Keep a bank's gates together, shorten the way between them (a concourse over 300 m gets moving walkways, a satellite its people mover), or build stands nearer the middle.` }); }
+    { const N = (sim.stats.paxDep >= 400 ? sim.stats : sim.history[sim.history.length - 1]?.stats)?.needs;   // (v1.16: what passengers wanted and did not find)
+      if (N) { const sh = (a: [number, number]) => a[0] + a[1] >= 100 ? a[1] / (a[0] + a[1]) : 0; const worst = Object.entries(N.stood).sort((x, y) => y[1] - x[1])[0];
+        if (sh(N.seat) > 0.15) out.push({ key: 'seats', kind: 'info', weight: 30 + sh(N.seat) * 40, title: 'Standing room only at the gates',
+          why: `${Math.round(sh(N.seat) * 100)}% of passengers found no seat in their gate's lounge (${N.seat[1]} of them${worst ? `, most at ${worst[0]}` : ''}). A wider concourse gives deeper lounges, gates set further apart share fewer seats, and flights spread through the day fill them less.` });
+        if (sh(N.wc) > 0.15) out.push({ key: 'restrooms', kind: 'info', weight: 28 + sh(N.wc) * 30, title: 'Restrooms too far from the gates',
+          why: `${Math.round(sh(N.wc) * 100)}% of those who looked had no restroom within ${WANT.wcFar} m of their gate. Cores are laid about every 160 m along a concourse's bands: a pier with no room for a band, or gates round a hub, can be left without one.` });
+        if (sh(N.food) > 0.25) out.push({ key: 'meals', kind: 'info', weight: 26 + sh(N.food) * 30, title: 'Nowhere to eat',
+          why: `${Math.round(sh(N.food) * 100)}% of passengers who wanted a meal found no café or restaurant with room (${N.food[1]} of them). Lots deeper than 8 m take cafés and over 15 m restaurants; more of them let as footfall grows.` }); } }
     if (st && st.xfer >= 20 && st.xferMissed > st.xfer * 0.05) out.push({ key: 'xfer', kind: 'info', weight: 60 + st.xferMissed, title: 'Connections are being missed',
       why: `${st.xferMissed} of ${st.xfer} connecting passengers saw their onward flight leave without them. Their aircraft landed late or stood on a taxiway, or the walk between gates is too long: keep a bank's gates together, clear the taxiways, or link the concourses.` }); }
   if (p.rejectedIntl > 0) out.push({ key: 'intl', kind: 'info', weight: p.rejectedIntl * 6, title: 'Passport control',

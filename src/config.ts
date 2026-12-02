@@ -379,6 +379,12 @@ export const HALL = { minDia: 60, maxDia: 400, shapes: [{ sides: 32, name: 'Roun
 // v0.45: `dwell` is the stop at each station a train passes through on a line of several (minutes): automated people
 // movers stop for about half a minute at each station (doors open 20–30 s; Atlanta's Plane Train and Denver's run
 // 30–40 s), so a ride through two stations costs one boarding wait and one stop, not two waits.
+/** v1.16: what a passenger waiting airside wants, and what it does to their satisfaction (game tuning; no published
+ *  figure). `stand`: minutes on their feet at the gate before it tells, then `standSat` a minute up to `standMax`;
+ *  `seatSat` for a seat through a wait that long. `wcOf` in five look for a restroom while they wait, and mind
+ *  (`wcSat`) one over `wcFar` m from their gate (the plan lays cores about every 160 m, so nobody in a planned
+ *  concourse is further than that). `foodSat`: wanted a meal and found none to be had. */
+export const WANT = { stand: 15, standSat: 0.2, standMax: 6, seatSat: 1, wcOf: 2, wcFar: 120, wcSat: 2, foodSat: 2 };
 /** v1.15: a new terminal's access road ends this far out from its hall's landside face (m; tried in turn): room for
  *  the forecourt, its ramps and a car park between (the starter's is 190). */
 export const ACCESS = { out: [190, 240, 150] };

@@ -12,7 +12,7 @@ import {
   Site, siteOf, fitSite, isTerminalModule, inBuildable, padRect,
 } from './world';
 import { rectsOverlap, rectSegDist, segsIntersect, segDist, add, mul } from './geom';
-import { ROUNDS, MOVER, PIER, HALL, ACCESS } from './config';
+import { ROUNDS, MOVER, PIER, HALL, ACCESS, WANT } from './config';
 import { hwyNear, hwyDist } from './ways';
 import { canPlacePier, followBend } from './world';
 import { simplePoly, polyBox, polyCentre } from './shapes';
@@ -2931,6 +2931,9 @@ export class UI {
         <div><b>${p.rejectedGates + p.rejectedRunway + p.rejectedAircraft}</b><span>turned away</span></div>
       </div>
       <p class="limit"><span class="label">Limit today</span> ${esc(p.limit)}. ${limitText[p.limit] ?? ''}</p>
+      ${(() => { const N = (s.stats.satN >= 200 ? s.stats : s.history[s.history.length - 1]?.stats ?? s.stats).needs; if (!N) return '';   // (v1.16: what passengers wanted)
+        const pc = (a: [number, number]) => a[0] + a[1] ? `${Math.round(100 * a[0] / (a[0] + a[1]))}%` : '—'; const worst = Object.entries(N.stood).sort((p, q) => q[1] - p[1])[0];
+        return `<p class="limit"><span class="label">Wants met</span> a seat at the gate ${pc(N.seat)} · a restroom within ${WANT.wcFar} m ${pc(N.wc)} · a meal ${pc(N.food)}${worst && worst[1] >= 10 ? ` · most stood at ${worst[0]} (${worst[1]})` : ''}</p>`; })()}
       ${s.routes < 1 ? `<p class="limit"><span class="label">Routes</span> ${Math.round(s.routes * 100)}% of the region's demand. Airlines add ${Math.round(ROUTES.step * 100)}% after each good day (satisfaction ${ROUTES.good} or better, nobody stranded, no flight turned away). ${esc(s.routesNote)}</p>` : ''}
       <table class="tbl"><thead><tr><th>Airline</th><th>Fleet</th><th>Asked</th><th>Got</th></tr></thead><tbody>${rows}</tbody></table>
       ${sj}
