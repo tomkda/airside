@@ -13,7 +13,7 @@ import * as STARTER from './src/sample';
 import * as FIT from './src/fitout';
 import * as SEAT from './src/seating';
 import * as HRS from './src/hours';
-import { derive } from './src/world';
+import { derive, runwayTaxi } from './src/world';
 import { advise } from './src/advisor';
 const sim = new Sim(sampleWorld(), 7);
 console.log('issues:', sim.d.issues.map(i => i.level + ': ' + i.text));
@@ -150,6 +150,14 @@ console.log('log:', sim.log.slice(0, 6));
     console.log('opening hours: ' + n0 + ' of ' + lots().length + ' rooms open at ' + (4) + ':00, shutters part up at ' + part + ' looks before the first departure, ' + mid + ' still shut an hour after it, ' + inShut + ' people in a shut room | gate signs right at ' + signs + ' of ' + stands + ' looks, ' + board + ' boarding');
     check('rooms are shut before the day, open one by one ahead of the first departure, are all open by mid-morning, and nobody is in a shut room', n0 === 0 && part >= 2 && mid === 0 && inShut === 0);
     check('a gate with a flight on its stand names it, and says boarding before it leaves', stands > 100 && signs === stands && board > 20); }
+  // v1.14: a runway brings its taxiway. On the empty site a 2,100 m runway gets a parallel 200 m off on the highway's
+  // side with three links or more; turned 15 degrees too; with a parallel already there, or too short for airlines, none
+  { const W = STARTER.newWorld ? STARTER.newWorld() : null; const E = W ?? { ...sampleWorld(), zones: [], ways: [], runways: [], rounds: [], sites: [] };
+    const t1 = runwayTaxi(E, { x: 2600, y: 1400 }, { x: 4700, y: 1400 }, []), t2 = runwayTaxi(E, { x: 2600, y: 1900 }, { x: 4600, y: 1260 }, []);
+    const E2 = { ...E, ways: [{ id: 1, kind: 'taxi', a: { x: 2600, y: 1640 }, b: { x: 4700, y: 1640 }, cls: 2, lanes: 0 }] };
+    const t3 = runwayTaxi(E2, { x: 2600, y: 1400 }, { x: 4700, y: 1400 }, []), t4 = runwayTaxi(E, { x: 2600, y: 1400 }, { x: 3600, y: 1400 }, []);
+    console.log('a runway with its taxiway: ' + (t1.length - 1) + ' links east to west, the parallel at y ' + (t1[0] ? t1[0].a.y : '-') + ' | ' + (t2.length - 1) + ' links 15 degrees off | ' + t3.length + ' ways where a parallel is drawn already, ' + t4.length + ' for a 1,000 m strip');
+    check('a new runway brings a parallel taxiway 200 m off on the landside with three links or more, and none where one is drawn or the strip is too short', t1.length >= 4 && t1[0].a.y === 1600 && t1[0].b.y === 1600 && t2.length >= 4 && t3.length === 0 && t4.length === 0); }
   if (bad) { console.log(bad + ' CHECK(S) FAILED'); process.exit(1); } }
 `;
 const dir = mkdtempSync(join(tmpdir(), 'simtest-'));
