@@ -14,6 +14,7 @@ import { roadPlan } from './roads';
 import { carPoses, CAR_COLS } from './traffic';
 import { isRingRef, wayPts, wayMid , hwyDist } from './ways';
 import { lotPlan, loungePlan, corePlan, spinePlan, gridOf, Furn } from './fitout';
+import { shopOpen, gateSign } from './hours';
 import { seating } from './seating';
 import { DECK } from './frontage';
 import { inJunction } from './shell';
@@ -830,13 +831,16 @@ export class Renderer {
       const p = sim.procs.get(zn.id);
       f.slots.forEach((c, i) => { const fl = p?.carousels?.[i]; if (fl) this.label(fl.code, c, top, 8, PAL.ink, { weight: 700, spacing: 0.5, bg: 'rgba(240,232,215,0.85)' }); });
     } else if (zn.type === 'concourse') {
-      if (z > 1.1) for (const gt of sim.d.gates) if (gt.zone.id === zn.id) this.label(gt.num, add(gt.door, mul(gt.outward, -3)), top, 9, PAL.ink, { weight: 700, spacing: 1, bg: 'rgba(240,232,215,0.85)' });
+      if (z > 1.1) for (const gt of sim.d.gates) if (gt.zone.id === zn.id) { this.label(gt.num, add(gt.door, mul(gt.outward, -3)), top, 9, PAL.ink, { weight: 700, spacing: 1, bg: 'rgba(240,232,215,0.85)' }); }
       // commercial lots: leased ones filled by type, vacant ones dashed ("for lease"). The commercial heatmap
       // fills every lot by footfall instead and labels it with its revenue.
       const list = sim.d.shops.get(zn.id) ?? [];
       const fill: Record<string, string> = { shop: 'rgba(70,62,50,0.42)', food: 'rgba(168,112,48,0.5)', lounge: 'rgba(47,93,124,0.45)' };
       const g = this.ctx;
       for (const sh of list) if (!sh.court) this.paintLot(sim, sh, top, zn.id);   // (v0.31: counters are painted with their space)
+      if (z > FIT_ZOOM) for (const gt of sim.d.gates) if (gt.zone.id === zn.id) {
+        // (v1.13: up close, the gate's sign: its flight and what it is doing)
+        const sg = z > FIT_ZOOM ? gateSign(sim, gt) : null; if (sg) this.label(gt.num + '  ' + sg.code + '  ' + sg.text, add(gt.door, mul(gt.outward, 4)), top, 6.5, sg.state === 'boarding' ? '#F6D36B' : '#F4EDDF', { weight: 800, spacing: 0.5, bg: sg.state === 'next' ? 'rgba(48,43,36,0.55)' : 'rgba(28,36,48,0.9)' }); }
     }
     this.structure(sim, zn, top, 1);
   }
@@ -845,14 +849,18 @@ export class Renderer {
   paintLot(sim: Sim, sh: Shop, top: number, zoneId: number) {
       const z = this.cam.zoom; const g = this.ctx; const soft = 'rgba(40,36,30,0.22)';
       const fill: Record<string, string> = { shop: 'rgba(70,62,50,0.42)', food: sh.court ? 'rgba(168,112,48,0.85)' : 'rgba(168,112,48,0.5)', lounge: 'rgba(47,93,124,0.45)' };
-        const on = sim.leased(sh); const df = sh.tenant === 'dutyfree';
+        const on = sim.leased(sh); const df = sh.tenant === 'dutyfree'; const shut = on && !this.commerce && !shopOpen(sim, sh);
         const c = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 };
         if (this.commerce) {
           this.poly(sh.pts, heatRamp(sh.footScore, on ? 1 : 0.45), top);
           if (!on) { g.setLineDash([3, 3]); g.strokeStyle = soft; g.lineWidth = 1; this.path(sh.pts, top); g.stroke(); g.setLineDash([]); }
         } else if (df) this.poly(sh.pts, 'rgba(94,122,85,0.5)', top);
-        else if (on && z > FIT_ZOOM) { this.poly(sh.pts, FLOOR[sh.type] ?? FLOOR.shop, top); this.furniture(lotPlan(sh.id, sh.kind, sh.pts, sh.door), top); }   // (v1.02: up close, the tenant's own room)
-        else if (on) this.poly(sh.pts, fill[sh.type], top);
+        else if (on && z > FIT_ZOOM) { this.poly(sh.pts, FLOOR[sh.type] ?? FLOOR.shop, top); this.furniture(lotPlan(sh.id, sh.kind, sh.pts, sh.door), top);   // (v1.02: up close, the tenant's own room)
+          if (shut) { this.poly(sh.pts, 'rgba(46,42,36,0.46)', top);   // (v1.13: closed: the room in the dark behind a shutter across its front)
+            let k = 0, bd = 1e9; for (let i = 0; i < sh.pts.length; i++) { const a = sh.pts[i], b = sh.pts[(i + 1) % sh.pts.length]; const dd = Math.hypot((a.x + b.x) / 2 - sh.door.x, (a.y + b.y) / 2 - sh.door.y); if (dd < bd) { bd = dd; k = i; } }
+            const a = sh.pts[k], b = sh.pts[(k + 1) % sh.pts.length]; const [ax, ay] = this.P(a.x, a.y, top), [bx, by] = this.P(b.x, b.y, top);
+            g.strokeStyle = 'rgba(40,36,30,0.9)'; g.lineWidth = Math.max(2, 0.45 * z); g.setLineDash([Math.max(2, 0.5 * z), Math.max(1, 0.18 * z)]); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.setLineDash([]); } }
+        else if (on) this.poly(sh.pts, shut ? 'rgba(70,62,50,0.2)' : fill[sh.type], top);
         else { g.setLineDash([3, 3]); g.strokeStyle = soft; g.lineWidth = 1; this.path(sh.pts, top); g.stroke(); g.setLineDash([]); }
         if (df && z > 0.6) this.serpentine(sh.pts, top);
         const sel = this.selected?.kind === 'zone' && this.selected.id === zoneId && this.selected.key === sh.key;
@@ -866,7 +874,7 @@ export class Renderer {
         } else if (!this.commerce && z > FIT_ZOOM && on) {
           // (its name on a sign band over the shopfront)
           const fr = { x: sh.door.x + (c.x - sh.door.x) * 0.02, y: sh.door.y + (c.y - sh.door.y) * 0.02 };
-          if (wpx > sh.kind.length * 4.6 + 8) this.label(sh.kind.toUpperCase(), fr, top, 6.5, '#F4EDDF', { weight: 800, spacing: 0.6, bg: 'rgba(48,43,36,0.82)' });
+          if (wpx > sh.kind.length * 4.6 + 8) this.label(sh.kind.toUpperCase(), fr, top, 6.5, shut ? 'rgba(244,237,223,0.55)' : '#F4EDDF', { weight: 800, spacing: 0.6, bg: shut ? 'rgba(48,43,36,0.6)' : 'rgba(48,43,36,0.82)' });
         } else if (!this.commerce && z > 1.6 && on) {
           const big = wpx > sh.kind.length * 5.6 + 10;
           this.label(big ? sh.kind.toUpperCase() : df ? 'DF' : sh.type === 'shop' ? 'S' : sh.type === 'food' ? 'F' : 'L', c, top, big ? 7 : 8, '#F4EDDF', { weight: 800, spacing: big ? 0.6 : 0 });

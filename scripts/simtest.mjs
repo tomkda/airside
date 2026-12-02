@@ -12,6 +12,7 @@ import { sampleWorld } from './src/sample';
 import * as STARTER from './src/sample';
 import * as FIT from './src/fitout';
 import * as SEAT from './src/seating';
+import * as HRS from './src/hours';
 import { derive } from './src/world';
 import { advise } from './src/advisor';
 const sim = new Sim(sampleWorld(), 7);
@@ -136,6 +137,19 @@ console.log('log:', sim.log.slice(0, 6));
       if (dw.length > best.dw) best = { dw: dw.length, sat, dine, dup, out, t: s7.t }; best.dup += dup && best.t !== s7.t ? dup : 0; best.out += out && best.t !== s7.t ? out : 0; }
     console.log('sitting down: at the busiest look ' + best.sat + ' of ' + best.dw + ' waiting at gates are in a seat of their lounge, ' + best.dine + ' more at a table or bar | ' + best.dup + ' seats taken twice, ' + best.out + ' outside the concourse');
     check('most people waiting at a gate sit in its lounge, nobody shares a seat and every seat is in the building', best.dw > 100 && best.sat > best.dw * 0.5 && best.dup === 0 && best.out === 0); }
+  // v1.13: rooms follow the day. On the sample every let room is shut when the day starts, shutters go up one by
+  // one before the first departure, every room is open mid-morning, nobody is ever in a shut room, and every gate
+  // with a flight on its stand says so
+  { const s8 = new Sim(sampleWorld(), 7); s8.relayout(); s8.startDay(); const lots = () => [...s8.d.shops.values()].flat().filter(sh => s8.leased(sh));
+    const first = Math.min(...s8.flights.map(f => f.schedDep)); const n0 = lots().filter(sh => HRS.shopOpen(s8, sh)).length; let part = 0, mid = -1, inShut = 0, signs = 0, stands = 0, board = 0;
+    while (s8.day < 1) { s8.step(0.25); if (Math.round(s8.t * 4) % 20) continue; const L = lots(); const op = L.filter(sh => HRS.shopOpen(s8, sh)).length;
+      if (op > 0 && op < L.length && s8.t < first) part++; if (mid < 0 && s8.t >= first + 60) mid = L.length - op;
+      for (const p of s8.pax) if (p.shop && !HRS.shopOpen(s8, p.shop)) inShut++;
+      for (const g of s8.d.gates) { const f = s8.gateBusy.get(g.id); if (!f || f.state !== 'stand') continue; stands++; const sg = HRS.gateSign(s8, g); if (sg && sg.code === f.code && (sg.state === 'boarding' || sg.state === 'dep')) signs++; if (sg && sg.state === 'boarding') board++; } }
+    const late = lots().filter(sh => HRS.shopOpen(s8, sh)).length;
+    console.log('opening hours: ' + n0 + ' of ' + lots().length + ' rooms open at ' + (4) + ':00, shutters part up at ' + part + ' looks before the first departure, ' + mid + ' still shut an hour after it, ' + inShut + ' people in a shut room | gate signs right at ' + signs + ' of ' + stands + ' looks, ' + board + ' boarding');
+    check('rooms are shut before the day, open one by one ahead of the first departure, are all open by mid-morning, and nobody is in a shut room', n0 === 0 && part >= 2 && mid === 0 && inShut === 0);
+    check('a gate with a flight on its stand names it, and says boarding before it leaves', stands > 100 && signs === stands && board > 20); }
   if (bad) { console.log(bad + ' CHECK(S) FAILED'); process.exit(1); } }
 `;
 const dir = mkdtempSync(join(tmpdir(), 'simtest-'));
