@@ -12,7 +12,8 @@ import {
   Site, siteOf, fitSite, isTerminalModule, inBuildable, padRect,
 } from './world';
 import { rectsOverlap, rectSegDist, segsIntersect, segDist, add, mul } from './geom';
-import { ROUNDS, MOVER, PIER, HALL, ACCESS, WANT } from './config';
+import { ROUNDS, MOVER, PIER, HALL, ACCESS, WANT, USES } from './config';
+import type { Use } from './world';
 import { hwyNear, hwyDist } from './ways';
 import { canPlacePier, followBend } from './world';
 import { simplePoly, polyBox, polyCentre } from './shapes';
@@ -2497,6 +2498,8 @@ export class UI {
       .map(([t, v]) => `<dt class="small">${TENANTS[t].label}${t === sh.tenant ? ' ✓' : ''}</dt><dd>${bar(v, v.toFixed(2))}</dd>`).join('');
     return `</dl><h3>Lot ${esc(sh.key)} · ${esc(sh.kind)}${leased ? '' : ' <span class="muted">(for lease)</span>'}</h3><dl class="kv">
       <dt>Size</dt><dd>${n0(sh.frontage)} m frontage × ${n0(sh.depth)} m deep · ${n0(sh.area)} m² · ${sh.tenant === 'dutyfree' ? 'walk-through store' : depthClass(sh.depth)}${sh.window ? ' · apron view' : ''}</dd>
+      ${sh.tenant === 'dutyfree' || sh.court ? '' : `<dt>Use</dt><dd><div class="seg">${([['', 'Best bidder'], ['food', 'Food'], ['retail', 'Shops'], ['lounge', 'Lounge'], ['seating', 'Seating'], ['garden', 'Garden']] as [string, string][]).map(([u, l]) => `<button data-act="use:${u}" aria-pressed="${(sh.use ?? '') === u}">${l}</button>`).join('')}</div>
+        <div class="muted small">${sh.use === 'seating' ? `Open seating of the airport's own: no rent. Passengers with no seat in a gate lounge within ${USES.spill} m sit here.` : sh.use === 'garden' ? `A garden of the airport's own: no rent. Passengers waiting at gates within ${USES.gardenNear} m are the happier for it.` : sh.use ? 'Let to this kind of tenant whatever the bids say.' : `Say what this room is to be, or leave it to the best bidder. Seating and a garden are the airport's own: they pay no rent and cost ${money(USES.cost.seating)} and ${money(USES.cost.garden)} a m² to fit out.`}</div></dd>`}
       <dt>Footfall</dt><dd>${bar(sh.footScore, `${n0(sh.foot)} a day, weighted by time to spare${sh.measured ? '' : ' (estimated from the plan until passengers are counted)'}`)}</dd>
       <dt>Visibility</dt><dd>${bar(sh.vis, `${Math.round(sh.vis * 100)}% of the spine sees it`)}</dd>
       <dt>Dwell</dt><dd>${bar(sh.dwellScore, `${n0(sh.dwell)} min to spare, on average`)}</dd>
@@ -3152,6 +3155,12 @@ export class UI {
       if (a === 'mezz1' && !z.mezz) { if (!pay(floorArea(z) * GROWTH.mezzCostPerM2 * 0.3)) return; z.mezz = true; this.toast('Mezzanine added over the spine: one more lounge, double lounge capacity'); }
       else if (a === 'mezz0') z.mezz = false;
       this.changed();
+    }
+    else if (a.startsWith('use:') && z && z.type === 'concourse' && sel?.kind === 'zone' && sel.key) {   // v1.17: say what a lot is to be
+      const u = a.slice(4) as Use | ''; const sh = (s.d.shops.get(z.id) ?? []).find(q => q.key === sel.key); if (!sh || (sh.use ?? '') === u) return;
+      const c = u === 'seating' || u === 'garden' ? sh.area * USES.cost[u] : 0; if (c && !pay(c)) return;
+      z.uses ??= {}; if (u) z.uses[sh.key] = u; else delete z.uses[sh.key]; if (!Object.keys(z.uses).length) delete z.uses;
+      this.changed(); this.toast(u === 'seating' ? `Lot ${sh.key} is open seating${c ? ` · ${money(c)}` : ''}` : u === 'garden' ? `Lot ${sh.key} is a garden${c ? ` · ${money(c)}` : ''}` : u ? `Lot ${sh.key} is kept for ${u === 'food' ? 'food' : u === 'retail' ? 'shops' : 'a lounge'}` : `Lot ${sh.key} goes to the best bidder`);
     }
     else if ((a === 'df0' || a === 'df1') && z && z.type === 'concourse') {
       z.dutyFree = a === 'df1'; this.changed();

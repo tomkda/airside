@@ -33,6 +33,7 @@ export interface Zone {
   poly?: Pt[];
   /** Concourses (v0.7): walk-through duty free at the security exit, who holds each lot, and the running footfall count. */
   dutyFree?: boolean; tenants?: Record<string, TenantId>; flow?: Flow;
+  /** v1.17: what the player has said a lot is to be, by lot key (absent: let to the best bidder) */ uses?: Record<string, Use>;
   /** v0.10: parking decks (1 = surface lot), and a mezzanine floor over a concourse's spine. */
   floors?: number; mezz?: boolean;
   /** v0.8: the terminal site this module belongs to. */
@@ -108,6 +109,7 @@ export function migrateWorld(w: World): World {
   for (const z of w.zones) if (z.staff !== undefined && !((z.type === 'checkin' || z.type === 'security' || z.type === 'passport') && Number.isFinite(z.staff) && z.staff >= 0)) delete z.staff; else if (z.staff !== undefined) z.staff = Math.round(z.staff);
   // v0.56: built stands are points with the price paid; anything else is dropped (the concourse then has what it had).
   for (const z of w.zones) if (z.stands !== undefined) {
+    if (z.type !== 'concourse' || !z.uses || typeof z.uses !== 'object') delete z.uses; else for (const k of Object.keys(z.uses)) if (!USE_IDS.includes(z.uses[k])) delete z.uses[k];
     if (z.type !== 'concourse' || !Array.isArray(z.noStand)) delete z.noStand; else z.noStand = z.noStand.filter(q => q && isFinite(q.x) && isFinite(q.y)).map(q => ({ x: q.x, y: q.y }));
     if (z.type !== 'concourse' || !Array.isArray(z.stands)) delete z.stands;
     else z.stands = z.stands.filter(q => q && isFinite(q.x) && isFinite(q.y)).map(q => ({ x: q.x, y: q.y, paid: isFinite(q.paid) && q.paid > 0 ? q.paid : 0, ...(q.cls! >= 0 && q.cls! <= 3 ? { cls: Math.round(q.cls!) } : {}) }));
@@ -228,7 +230,11 @@ export interface Crosswalk { p: Pt; ang: number; width: number }
 export interface Footbridge { a: Pt; b: Pt; z: number; ends: ['tower' | 'hall' | 'join', 'tower' | 'hall' | 'join']; way: number }
 export interface TaxiLabel { text: string; p: Pt; ang: number }
 /** A commercial lot carved from a concourse: what it is, how big, and how many customers it holds. */
+/** v1.17: a use the player gives a lot: a kind of tenant, or a room of the airport's own (open seating, a garden). */
+export type Use = 'food' | 'retail' | 'lounge' | 'seating' | 'garden';
+export const USE_IDS: Use[] = ['food', 'retail', 'lounge', 'seating', 'garden'];
 export interface Shop {
+  /** v1.17: the use the player gave it */ use?: Use;
   zone: Zone; i: number; pts: Pt[]; door: Pt; type: ShopType; kind: string; area: number; cap: number; window: boolean; rank: number;
   /** key: stable within the concourse while the lot keeps its place (side + frontage). id: zone id + key, unique overall. */
   key: string; id: string;

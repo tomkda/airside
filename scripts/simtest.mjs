@@ -173,6 +173,22 @@ console.log('log:', sim.log.slice(0, 6));
     console.log('wants in a concourse 30 m wide: a meal ' + pc(M.food) + '% of ' + (M.food[0] + M.food[1]) + ' | the advisor: ' + (card ? card.title : 'nothing'));
     check('in a narrow concourse a quarter or more of those who want a meal go without, and the advisor says so; on the sample it does not', pc(M.food) <= 75 && !!card && !advise(s9).some(a => a.key === 'meals' || a.key === 'seats' || a.key === 'restrooms'));
     check('a passenger who reaches a full lounge stands, is counted, and minds a long wait', stood === true && s9.stats.needs.seat[1] === b0 + 1 && lost >= 4 && lost <= 12); }
+  // v1.17: say what a room is. On the sample a lot kept for food is food, one made open seating or a garden is fitted
+  // out at once and pays no rent; a passenger who finds the gate lounge full sits in open seating near the gate; a
+  // garden by the gates is counted; and a day flies with nobody missed
+  { const w = sampleWorld(); const s11 = new Sim(w, 7); s11.relayout(); const c = w.zones.find(z => z.type === 'concourse');
+    const lots = s11.d.shops.get(c.id).filter(q => !q.court && q.tenant !== 'dutyfree').sort((p, q) => p.u0 - q.u0); const g = s11.d.gates[5];
+    const near = lots.filter(q => Math.hypot(q.door.x - g.door.x, q.door.y - g.door.y) < 60); const shopLot = lots.find(q => q.type === 'shop' && q.depth >= 8 && !near.includes(q));
+    c.uses = { [near[0].key]: 'seating', [near[1].key]: 'garden', [shopLot.key]: 'food' }; s11.relayout();
+    const by = k => s11.d.shops.get(c.id).find(q => q.key === k); const se = by(near[0].key), ga = by(near[1].key), fo = by(shopLot.key);
+    const seats = SEAT.seatsOf(FIT.lotPlan(se.id, se.kind, se.pts, se.door)).length;
+    s11.startDay(); const L = SEAT.lounges(s11.d); const h = L.byGate.get(g.id); s11.loungeOcc.set(h, L.seats[h].length);
+    const fl = s11.flights.find(f => f.gate.id === g.id) ?? { ...s11.flights[0], gate: g }; const fake = { id: 3, flight: fl, sat: 80, since: s11.t, stage: 'dwell' }; s11.settle(fake); const sat = !fake.stood && fake.seatLot === se.id;
+    s11.finishPax({ ...fake, stage: 'dwell', room: fake.room, seatLot: fake.seatLot, walked: 0 }); s11.loungeOcc.set(h, 0); s11.stats.satSum = 0; s11.stats.satN = 0; s11.stats.walkSum = 0; s11.stats.walkN = 0;
+    while (s11.day < 1 && s11.t < 23.9 * 60) s11.step(0.25); const N = s11.stats.needs;
+    console.log('rooms by choice: ' + se.kind + ' (' + seats + ' seats, rent ' + se.rent + ', let ' + s11.leased(se) + ') | ' + ga.kind + ' (rent ' + ga.rent + ') | kept for food: ' + fo.kind + ' | a full lounge: seated in the open seating ' + sat + ' | waited near a garden ' + (N.garden ?? 0) + ' | missed ' + s11.stats.missed);
+    check('a lot made open seating or a garden is fitted out at once with no rent, and one kept for food is let to food', se.kind === 'Seating' && seats >= 12 && se.rent === 0 && s11.leased(se) && ga.kind === 'Garden' && ga.rent === 0 && s11.leased(ga) && fo.type === 'food' && fo.use === 'food');
+    check('a passenger with no seat in the gate lounge sits in open seating near the gate, a garden by the gates is counted, and the day misses nobody', sat && (N.garden ?? 0) > 100 && s11.stats.missed === 0); }
   if (bad) { console.log(bad + ' CHECK(S) FAILED'); process.exit(1); } }
 `;
 const dir = mkdtempSync(join(tmpdir(), 'simtest-'));

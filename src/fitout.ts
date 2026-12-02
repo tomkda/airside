@@ -69,6 +69,23 @@ export function lotPlan(id: string, kind: string, pts: Pt[], door: Pt): Furn[] {
   if (R) {
     const { W, at } = R; const D0 = R.D; const seed = hash(id), s2 = hash(id + 'b'), s3 = hash(id + 'c'); const flip = seed > 0.5;
     const k = kind.toLowerCase(); const small = k.includes('kiosk') || k.includes('grab'); const eats = k.includes('restaurant');
+    if (k === 'seating' || k === 'garden') {   // v1.17: rooms of the airport's own, open to the walk: no shopfront, no walls
+      const q = (x0: number, y0: number, x1: number, y1: number, c: Furn['c'], h: number, n?: number, b?: boolean) => { if (x1 - x0 < 0.4 || y1 - y0 < 0.3 || x0 < 0.2 || x1 > W - 0.2 || y1 > D0 - 0.2) return; out.push({ t: 'box', pts: [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)], c, h, ...(n ? { n, b } : {}) }); };
+      const dk = (x: number, y: number, r: number, c: Furn['c'], h: number) => { if (x > r + 0.2 && x < W - r - 0.2 && y > r + 0.2 && y < D0 - r - 0.2) out.push({ t: 'disc', pts: [at(x, y)], r, c, h }); };
+      if (k === 'seating') {   // (beam seating back to back in bays of six, a planter at each end of a row, a high table to work at)
+        for (let y = 1.4, r = 0; y + 1.3 < D0 - 0.6; y += 3.1, r++) { let x = 1.2 + (r % 2) * 0.9;
+          while (x + 3.3 < W - 1.0) { q(x, y, x + 3.3, y + 0.62, 4, 0.9, 6, false); q(x, y + 0.68, x + 3.3, y + 1.3, 4, 0.9, 6, true); x += 3.3 + 1.3; }
+          dk(0.75, y + 0.65, 0.42, 3, 1.1); dk(W - 0.75, y + 0.65, 0.42, 3, 1.1); }
+        if (D0 > 9 && W > 7) q(W / 2 - 2.2, D0 - 1.1, W / 2 + 2.2, D0 - 0.5, 2, 1.05);
+      } else {   // (planting beds either side of a path from the walk, trees in them, benches along the path)
+        out.push({ t: 'box', pts: [at(0.2, 0.2), at(W - 0.2, 0.2), at(W - 0.2, D0 - 0.2), at(0.2, D0 - 0.2)], c: 7, h: 0 });
+        const pw = Math.min(3, W * 0.3), px = W * (0.35 + 0.3 * seed);
+        q(0.5, 0.8, px - pw / 2, D0 - 0.5, 3, 0.35); q(px + pw / 2, 0.8, W - 0.5, D0 - 0.5, 3, 0.35);
+        for (let y = 2.2, i = 0; y < D0 - 1.6; y += 3.4 + s2, i++) { dk(Math.max(1.8, (px - pw / 2) * (0.35 + 0.3 * ((i * 0.37 + seed) % 1))), y, 1.25, 3, 4.5); dk(Math.min(W - 1.8, px + pw / 2 + (W - px - pw / 2) * (0.4 + 0.3 * ((i * 0.53 + s3) % 1))), y + 1.1, 1.4, 3, 5); }
+        for (let y = 2.0; y + 1.7 < D0 - 1; y += 4.6) { q(px - pw / 2 + 0.1, y, px - pw / 2 + 0.6, y + 1.7, 4, 0.5, 1, false); }
+      }
+      memo.set(key, out); return out;
+    }
     const T = tools(W, D0, at, out, flip); const { box, rbox, disc, line, chair, round, square, bays } = T;
     const dr = flip ? W - R.door : R.door;
     // ---- the shell: party walls, and at the back a stock room (a kitchen, for a restaurant) behind a partition with its door
