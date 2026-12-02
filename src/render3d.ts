@@ -19,6 +19,7 @@ import { roadPlan } from './roads';
 import { carPoses, CAR_COLS } from './traffic';
 import { inZone, turn, centreOf, shaped, hallPts, barPieces, zonePts , heart } from './shapes';
 import { aircraftGeo, treeGeo, towerGeo, poleGeo, glowTexture, textTexture, skyTexture, PlaneGeo } from './models3d';
+import { shopOpen, openCount } from './hours';
 import { seating } from './seating';
 import { lotPlan, loungePlan, corePlan, spinePlan, walkwayPlan, gridOf, Furn } from './fitout';
 
@@ -210,7 +211,7 @@ export class Renderer3D {
     const now = performance.now();
     if (sim.d !== this.dRef) { this.dRef = sim.d; this.dGen++; if (!this.ren.liveEdit) this.noteBirths(sim, now); }   // (v0.51: a draft is not built yet: it does not rise)
     const rising = [...this.born.entries()].filter(([, t]) => now - t < RISE_MS).map(([id]) => id);
-    const key = [this.dGen, this.ren.lod, this.ren.focus, this.ren.level, JSON.stringify(this.ren.selected), this.ren.commerce, sim.world.sites?.length, rising.join(',')].join('|');
+    const key = [this.dGen, this.ren.lod, this.ren.focus, this.ren.level, JSON.stringify(this.ren.selected), this.ren.commerce, sim.world.sites?.length, rising.join(','), this.ren.lod === 'terminal' ? openCount(sim) : 0].join('|');   // (v1.13: and when a shutter moves)
     // (v0.43: while a grip is dragged the layout changes every frame; the model follows at most every LIVE_3D_MS, and at
     //  once when the drag ends)
     if (key !== this.key && (!this.ren.liveEdit || now - this.builtAt >= LIVE_3D_MS)) { this.key = key; this.buildStatic(sim, new Set(rising)); this.builtAt = now; }
@@ -684,6 +685,9 @@ export class Renderer3D {
         // v1.02: the tenant's own room (fitout.ts): its floor, then walls to door height and furniture as small blocks
         const b = bbox(sh.pts); fit.push({ ...b, z0: L.z0 + 0.5, z1: L.z0 + 0.56, c: sh.tenant === 'dutyfree' ? '#C9D6C0' : FLOOR3[sh.type] ?? '#E3DBCB', plain: true });
         for (const q of lotPlan(sh.id, sh.kind, sh.pts, sh.door)) if (q.c !== 5) fit.push(furnBox(q, L.z0 + 0.56));
+        if (!shopOpen(sim, sh)) {   // (v1.13: closed: a shutter across its front)
+          let k = 0, bd = 1e9; for (let i = 0; i < sh.pts.length; i++) { const a = sh.pts[i], c = sh.pts[(i + 1) % sh.pts.length]; const dd = Math.hypot((a.x + c.x) / 2 - sh.door.x, (a.y + c.y) / 2 - sh.door.y); if (dd < bd) { bd = dd; k = i; } }
+          fit.push({ ...furnBox({ t: 'line', pts: [sh.pts[k], sh.pts[(k + 1) % sh.pts.length]], w: 0.18, c: 0, h: 2.7 }, L.z0 + 0.56), c: '#6B655B' }); }
       }
       // (and each gate lounge: its seat blocks, podium and bar)
       if (z.type === 'concourse') for (const it of f?.items ?? []) { if (it.k !== 'hold' || it.pts.length !== 4) continue; const hb = bbox(it.pts);
