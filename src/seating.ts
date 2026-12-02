@@ -53,7 +53,9 @@ export function seating(sim: Sim): Map<number, Pt> {
     let k = (p.id * 7) % n; while (o.has(k)) k = (k + 1) % n; o.add(k); map.set(p.id, pts[k]); };
   const ps = sim.pax.filter(p => p.stage === 'dwell' || (p.stage === 'shopping' && p.shop)).sort((a, b) => a.id - b.id);
   for (const p of ps) {
-    if (p.stage === 'dwell') { const h = R.byGate.get(p.flight.gate.id); if (h === undefined) continue; sit(p, R.seats[h]); }
+    if (p.stage === 'dwell' && p.seatLot !== undefined) { const sh = (d.shops.get(p.flight.gate.zone.id) ?? []).find(q => q.id === p.seatLot); if (!sh) continue;   // (v1.17: in open seating near the gate)
+      let pts = R.lots.get(sh.id); if (!pts) { const all = seatsOf(lotPlan(sh.id, sh.kind, sh.pts, sh.door)); const o = order(all.length); pts = o.map(i => all[i]); R.lots.set(sh.id, pts); } sit(p, pts); }
+    else if (p.stage === 'dwell') { const h = R.byGate.get(p.flight.gate.id); if (h === undefined || p.stood) continue; sit(p, R.seats[h]); }
     else { const sh = p.shop!; if (sh.type === 'shop' || p.browse !== undefined) continue;   // (in a shop one stands and looks)
       let pts = R.lots.get(sh.id); if (!pts) { const all = seatsOf(lotPlan(sh.id, sh.kind, sh.pts, sh.door)); const o = order(all.length); pts = o.map(i => all[i]); R.lots.set(sh.id, pts); }
       sit(p, pts); }

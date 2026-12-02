@@ -385,6 +385,10 @@ export const HALL = { minDia: 60, maxDia: 400, shapes: [{ sides: 32, name: 'Roun
  *  (`wcSat`) one over `wcFar` m from their gate (the plan lays cores about every 160 m, so nobody in a planned
  *  concourse is further than that). `foodSat`: wanted a meal and found none to be had. */
 export const WANT = { stand: 15, standSat: 0.2, standMax: 6, seatSat: 1, wcOf: 2, wcFar: 120, wcSat: 2, foodSat: 2 };
+/** v1.17: rooms of the airport's own. `cost` to fit one out, a m² (game tuning). `spill`: a passenger with no seat
+ *  in their gate's lounge takes one in open seating this near the gate (m). A garden within `gardenNear` m of the gate
+ *  adds `gardenSat` to a waiting passenger's satisfaction. */
+export const USES = { cost: { seating: 350, garden: 700 } as Record<string, number>, spill: 70, gardenNear: 90, gardenSat: 1.5 };
 /** v1.15: a new terminal's access road ends this far out from its hall's landside face (m; tried in turn): room for
  *  the forecourt, its ramps and a car park between (the starter's is 190). */
 export const ACCESS = { out: [190, 240, 150] };

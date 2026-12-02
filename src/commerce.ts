@@ -103,7 +103,12 @@ export function letLots(world: World, shops: Map<number, Shop[]>, budgets: Map<n
     // lounges first, by quota: one per ~10 gates (at least one on a long pier), plus one with the premium fit-out
     let quota = Math.max(B.long >= 150 ? 1 : 0, Math.round(B.gates / SC.loungePerGates)) + (z.tier ? 1 : 0) + (z.mezz ? 1 : 0);   // a mezzanine adds a lounge upstairs
     const taken = new Set<Shop>();
-    for (const sh of lots.filter(q => q.bids.lounge !== undefined).sort((p, q) => q.bids.lounge! * sitting(q, 'lounge') - p.bids.lounge! * sitting(p, 'lounge'))) {
+    // v1.17: lots the player has given a use: that tenant (or the airport's own room) whatever the bids say
+    for (const sh of lots) { sh.use = undefined; const u = sh.court ? undefined : z.uses?.[sh.key]; if (!u) continue;
+      if (u === 'seating' || u === 'garden') { fit(sh, 'retail'); sh.kind = u === 'seating' ? 'Seating' : 'Garden'; sh.cap = 0; sh.bid = 0; sh.rent = 0; }
+      else { const t: TenantId = u === 'retail' ? 'retail' : u === 'lounge' ? 'lounge' : TENANTS.dining.kinds[depthIdx(sh.depth)] && ((sh.bids.dining ?? 0) >= (sh.bids.grab ?? 0) || TENANTS.grab.kinds[depthIdx(sh.depth)] === 'Convenience') ? 'dining' : 'grab'; fit(sh, t); }
+      sh.use = u; taken.add(sh); }
+    for (const sh of lots.filter(q => !taken.has(q) && q.bids.lounge !== undefined).sort((p, q) => q.bids.lounge! * sitting(q, 'lounge') - p.bids.lounge! * sitting(p, 'lounge'))) {
       if (quota <= 0) break; fit(sh, 'lounge'); taken.add(sh); quota--;
     }
     // everyone else: strongest lots first, so they set the mix their neighbours react to
@@ -120,7 +125,7 @@ export function letLots(world: World, shops: Map<number, Shop[]>, budgets: Map<n
     }
     for (const sh of list) if (sh.tenant === 'dutyfree') { sh.bids = {}; fit(sh, 'dutyfree'); sh.cap = Math.max(20, Math.round(sh.area / 10)); }
     // best scores lease first
-    [...list].sort((p, q) => Number(q.tenant === 'dutyfree') - Number(p.tenant === 'dutyfree') || Number(!!p.court) - Number(!!q.court) || q.bid - p.bid || p.i - q.i).forEach((sh, k) => (sh.rank = k));
+    [...list].sort((p, q) => Number(!!p.use) - Number(!!q.use) || Number(q.tenant === 'dutyfree') - Number(p.tenant === 'dutyfree') || Number(!!p.court) - Number(!!q.court) || q.bid - p.bid || p.i - q.i).forEach((sh, k) => (sh.rank = k));
     const kinds: Record<string, number> = {};
     for (const sh of list) kinds[sh.kind] = (kinds[sh.kind] ?? 0) + 1;
     B.kinds = kinds;
