@@ -8,7 +8,7 @@ import { holdDepth, spineWidth, depthClass } from './bands';
 import { Renderer, Sel } from './render';
 import {
   World, Zone, Way, WayKind, canPlaceZone, canPlaceRunway, canPlaceWay, crosswind, windSamples, runwayUsable, segDistWay,
-  designators, runwayCost, runwayWidth, wayWidth, wayCostPerM, wayName, autoConnectors, followRunwayEnd, WaySpec, Runway, rwyClassLabel,
+  designators, runwayCost, runwayWidth, wayWidth, wayCostPerM, wayName, autoConnectors, runwayTaxi, RW_TAXI, followRunwayEnd, WaySpec, Runway, rwyClassLabel,
   Site, siteOf, fitSite, isTerminalModule, inBuildable, padRect,
 } from './world';
 import { rectsOverlap, rectSegDist, segsIntersect, segDist } from './geom';
@@ -968,9 +968,12 @@ export class UI {
       const cov = this.coverageWith(designators(a, b));
       // v0.92: on an empty site, what the runway leaves for the rest of a first airport
       const first = this.sim.moneyOn && !this.world.runways.length && !this.world.zones.length; const left = this.sim.money - cost;
-      const need = TUNE.openingTerminal + TUNE.openingTaxiPerM * len; const thin = first && ok && left < need;
-      const leaves = !first ? '' : thin ? ` · leaves ${money(left)}, too little for a taxiway, a terminal and a road (about ${money(need)}): a shorter runway can be lengthened later` : ` · leaves ${money(left)}`;
-      this.hint(chk.ok ? (ok ? `Runway ${designators(a, b)} · ${n0(len)} m · ${cls} · wind coverage ${Math.round(cov * 100)}% · ${money(cost)}${leaves}` : `Not enough money: ${money(cost)}`) : chk.reason!, !ok || thin);
+      // (v1.14: its taxiway comes with it, and is in the price)
+      const tw = chk.ok ? runwayTaxi(this.world, a, b, this.aprons) : []; const twCost = tw.reduce((t, x) => t + dist(x.a, x.b) * wayCostPerM('taxi', x.cls, 0), 0); const withTw = tw.length > 0 && this.sim.canAfford(cost + twCost);
+      const all = cost + (withTw ? twCost : 0); const left2 = this.sim.money - all;
+      const need = TUNE.openingTerminal + (withTw ? 0 : TUNE.openingTaxiPerM * len); const thin = first && ok && left2 < need;
+      const leaves = !first ? '' : thin ? ` · leaves ${money(left2)}, too little for ${withTw ? '' : 'a taxiway, '}a terminal and a road (about ${money(need)}): a shorter runway can be lengthened later` : ` · leaves ${money(left2)}`;
+      this.hint(chk.ok ? (ok ? `Runway ${designators(a, b)} · ${n0(len)} m · ${cls} · wind coverage ${Math.round(cov * 100)}% · ${money(all)}${withTw ? ' with its taxiway' : ''}${leaves}` : `Not enough money: ${money(cost)}`) : chk.reason!, !ok || thin);
       return;
     }
     if (dr.mode === 'way') {
@@ -1677,15 +1680,19 @@ export class UI {
   }
 
   buildRunway(a: Pt, b: Pt) {
-    const cost = runwayCost(a, b);
+    let cost = runwayCost(a, b);
+    // v1.14: it brings its parallel taxiway and the links to it, where there is none and the money is there
+    let tw = runwayTaxi(this.world, a, b, this.aprons); const twCost = tw.reduce((t, x) => t + dist(x.a, x.b) * wayCostPerM('taxi', x.cls, 0), 0);
+    if (!this.sim.canAfford(cost + twCost)) tw = []; else cost += twCost;
     this.sim.spend(cost);
     const id = this.world.nextId++;
     this.world.runways.push({ id, a, b });
+    for (const x of tw) this.world.ways.push({ id: this.world.nextId++, kind: 'taxi', a: x.a, b: x.b, cls: x.cls, lanes: 0 });
     this.changed();
     this.ren.float(`− ${money(cost)}`, lerpPt(a, b, 0.5), PAL_BAD);
     const r = this.sim.d.runways.find(x => x.rw.id === id)!;
     this.select({ kind: 'runway', id });
-    this.toast(`Runway ${r.labels.join('/')} built · ${n0(r.length)} m · ${money(cost)}. Connect it with taxiways.`);
+    this.toast(`Runway ${r.labels.join('/')} built · ${n0(r.length)} m · ${money(cost)}. ${tw.length ? `Its taxiway is laid ${RW_TAXI} m off, with ${tw.length - 1} links: draw a terminal beside it.` : 'Connect it with taxiways.'}`);
   }
 
   /** Curve tool: where the control point goes. In line with a road the new one starts from (or ends at); else round a corner. */

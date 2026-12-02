@@ -1582,6 +1582,31 @@ export function parallelTaxi(world: World, w: Way, aprons: Apron[]): { ways: (Wa
   }
   return { why, has };
 }
+/** v1.14: a runway comes with its taxiway. `RW_TAXI`: how far off its centre line the parallel is laid (m; ICAO Annex
+ *  14 Table 3-1 asks 172.5 to 190 m between an instrument code 4 runway and a parallel taxiway for code E and F
+ *  aircraft, so 200 serves every class). */
+export const RW_TAXI = 200;
+/** The parallel taxiway and links a new runway a–b would bring: none if a straight taxiway already runs parallel to
+ *  it within reach, or neither side takes one. The side with the terminal modules first (with none: the highway's,
+ *  where the landside will be). The first is the parallel; the rest link it to the runway. */
+export function runwayTaxi(world: World, a: Pt, b: Pt, aprons: Apron[]): WaySpec[] {
+  const L = dist(a, b); const c = rwyClass(L); if (c < 0 || L < 300) return [];
+  const rd = norm(sub(b, a)), n = perpLeft(rd);
+  for (const w of world.ways) { if (w.kind !== 'taxi' || w.c) continue; const wd = norm(sub(w.b, w.a)); if (Math.abs(dot(wd, rd)) < 0.996) continue;
+    const off = Math.abs(dot(sub(lerpPt(w.a, w.b, 0.5), a), n)); if (off < PAR_MIN || off > PAR_MAX) continue;
+    const ta = dot(sub(w.a, a), rd), tb = dot(sub(w.b, a), rd); if (Math.min(Math.max(ta, tb), L) - Math.max(Math.min(ta, tb), 0) >= 250) return []; }
+  const mid = lerpPt(a, b, 0.5); const ms = world.zones.filter(isTerminalModule);
+  const want = ms.length ? dot(sub({ x: ms.reduce((t, z) => t + z.x + z.w / 2, 0) / ms.length, y: ms.reduce((t, z) => t + z.y + z.h / 2, 0) / ms.length }, mid), n)
+    : hwyDist(add(mid, mul(n, -RW_TAXI))) - hwyDist(add(mid, mul(n, RW_TAXI)));
+  const tmp: World = { ...world, runways: [...world.runways, { id: -1, a, b }] };
+  for (const sg of want >= 0 ? [1, -1] : [-1, 1]) {
+    const spec: WaySpec = { a: add(a, mul(n, sg * RW_TAXI)), b: add(b, mul(n, sg * RW_TAXI)), cls: c };
+    if (!canPlaceWay(tmp, 'taxi', spec.a, spec.b, aprons, undefined, c).ok) continue;
+    const links = autoConnectors(tmp, spec, aprons).filter(l => Math.min(segDist(l.a, a, b), segDist(l.b, a, b)) < 1); if (links.length < 2) continue;
+    return [spec, ...links];
+  }
+  return [];
+}
 export function autoConnectors(world: World, w: WaySpec, aprons: Apron[]): WaySpec[] {
   const out: WaySpec[] = [];
   const wd = norm(sub(w.b, w.a));
