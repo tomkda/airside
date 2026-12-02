@@ -15,7 +15,7 @@ const path = require('path');
     for (const [a, b2] of [[[2600, 1600], [4700, 1600]], [[2600, 1400], [2600, 1600]], [[4700, 1400], [4700, 1600]], [[3300, 1400], [3300, 1600]], [[4000, 1400], [4000, 1600]]]) w.ways.push({ id: id(), kind: 'taxi', a: { x: a[0], y: a[1] }, b: { x: b2[0], y: b2[1] }, cls: 2, lanes: 0 });
     // (what the runway and taxiway cost when drawn by hand: scripts/firstairport.cjs draws them with the mouse)
     g.sim.money = 420e6 - 87.9e6 - 27.9e6; ui.changed(); ui.opt.layout = true; ui.buildSite({ x: 3400, y: 1760, w: 460, h: 300 });
-    w.ways.push({ id: id(), kind: 'road', a: { x: 3640, y: 5700 }, b: { x: 3640, y: 2250 }, cls: 0, lanes: 2 }); g.sim.money -= 11.5e6; ui.changed(); ui.tab = 'ops'; document.body.classList.add('panel-open'); });
+    /* (v1.15: the terminal brings its access road) */ if (!w.ways.some(q => q.kind === 'road')) { w.ways.push({ id: id(), kind: 'road', a: { x: 3640, y: 5700 }, b: { x: 3640, y: 2250 }, cls: 0, lanes: 2 }); g.sim.money -= 11.5e6; ui.changed(); } ui.tab = 'ops'; document.body.classList.add('panel-open'); });
   const days = []; const did = [];
   for (let day = 1; day <= 16; day++) {
     const r = await p.evaluate(() => { const g = window.__game, sim = g.sim; let rep = null; const old = sim.onDayEnd; sim.onDayEnd = q => { rep = q; old && old(q); }; let n = 0; while (!rep && n++ < 20000) sim.step(0.25); sim.onDayEnd = old;
