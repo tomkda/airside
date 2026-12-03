@@ -15,6 +15,7 @@ This overrides the order of work below. What it means for the list:
   - *v1.11:* stands come with the building (no building them one by one, no taxiway to line up), and a round hub standing by itself has gates all round.
   - *Next candidates:* a runway and its taxiway in one drag; a terminal's access road laid with the terminal; taxiway classes and widening hidden unless asked for; the forecourt's scheme chosen silently.
 - *v1.12:* people sit in the seats that are drawn (gate lounges, cafés, restaurants, lounges).
+- *v1.20:* the lantern in the section, and glazed with mullions in the model.
 - *v1.19:* a square under a glazed lantern: the first tall space, and the first room that lifts its neighbours. Next for volume: the lantern in the section, a double-height check-in hall, a mezzanine that looks down into a square.
 - *v1.18:* lots joined into one room from the panel (a seating hall, a garden in bays, a large restaurant). Still to come for the brush: a drag along the band, and more kinds of room.
 - *v1.17:* say what a room is: a lot kept for food, shops or a lounge, or made open seating or a garden of the airport's own. The first form of the brush. Still to come for it: painting a stretch across several lots as one room, more kinds (a play area, a quiet room, an anchor store, an open square), and uses that follow the building when it is reshaped.

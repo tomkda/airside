@@ -634,7 +634,10 @@ export class Renderer3D {
     // v1.19: a square's lantern: a glazed box standing above the roof over the room, under a cap (not while the terminal is opened up)
     if (this.ren.lod !== 'terminal') for (const z of d.zones) if (z.type === 'concourse') for (const sh of d.shops.get(z.id) ?? []) { if (sh.use !== 'square' || sh.pts.length !== 4) continue;
       const c0 = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 }; const at = (k: number) => sh.pts.map(p => ({ x: c0.x + (p.x - c0.x) * k, y: c0.y + (p.y - c0.y) * k })); const top = LEVELS[z.level].z1;
-      glazing.push({ ...furnBox({ t: 'box', pts: at(0.86), c: 6, h: USES.lantern }, top), c: GLASS.concourse, plain: false });
+      glazing.push({ ...furnBox({ t: 'box', pts: at(0.86), c: 6, h: USES.lantern }, top), c: '#B4CCD8', plain: false });
+      // (v1.20: its mullions, about every 3 m round it, so it reads as glazed)
+      { const q = at(0.865); for (let e = 0; e < 4; e++) { const a = q[e], b = q[(e + 1) % 4]; const Le = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.round(Le / 3));
+          for (let i = 0; i < n; i++) { const t = i / n; const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t; roofs.push({ x: x - 0.14, y: y - 0.14, w: 0.28, h: 0.28, z0: top, z1: top + USES.lantern, c: styleOf(z).finC ?? '#6E675B', plain: true }); } } }
       roofs.push({ ...furnBox({ t: 'box', pts: at(0.94), c: 0, h: 0.5 }, top + USES.lantern), c: styleOf(z).roofC, plain: true }); }
     for (const z of d.zones) {
       const S = styleOf(z);

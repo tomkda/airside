@@ -14,6 +14,7 @@ import * as FIT from './src/fitout';
 import * as SEAT from './src/seating';
 import * as HRS from './src/hours';
 import { derive, runwayTaxi } from './src/world';
+import { sectionAlong } from './src/section';
 import { advise } from './src/advisor';
 const sim = new Sim(sampleWorld(), 7);
 console.log('issues:', sim.d.issues.map(i => i.level + ': ' + i.text));
@@ -206,6 +207,10 @@ console.log('log:', sim.log.slice(0, 6));
     const sq = own().find(q => q.use === 'square'); const up = own().filter(q => q.onSquare && q.vis > (vis0.get(q.key) ?? 1) + 0.01).length; const far = own().filter(q => !q.onSquare && q !== sq).every(q => Math.abs(q.vis - vis0.get(q.key)) < 1e-9);
     const seats = SEAT.seatsOf(FIT.lotPlan(sq.id, sq.kind, sq.pts, sq.door)).length; s13.startDay(); while (s13.day < 1 && s13.t < 23.9 * 60) s13.step(0.25);
     console.log('a square: ' + sq.kind + ', rent ' + sq.rent + ', ' + seats + ' places to sit | ' + up + ' shopfronts beside it seen by more of the walk, the rest unchanged ' + far + ' | waited within reach of it ' + (s13.stats.needs.garden ?? 0) + ' | missed ' + s13.stats.missed);
+    // (v1.20: a cut through the square shows its lantern on the roof; a cut that misses it shows none)
+    const cc = w.zones.find(z => z.type === 'concourse'); const mx = (sq.pts[0].x + sq.pts[2].x) / 2; const cutA = sectionAlong(w, s13.d, { x: mx, y: cc.y + cc.h + 200 }, { x: mx, y: cc.y - 150 }, 'x'), cutB = sectionAlong(w, s13.d, { x: mx + 120, y: cc.y + cc.h + 200 }, { x: mx + 120, y: cc.y - 150 }, 'x');
+    const ln = cutA.lanterns[0]; console.log('the section through the square: ' + cutA.lanterns.length + ' lantern, ' + (ln ? Math.round(ln.s1 - ln.s0) + ' m across, from +' + ln.z0 + ' to +' + ln.z1 : '-') + ' | 120 m along: ' + cutB.lanterns.length);
+    check('a section through the square shows its lantern standing on the concourse roof, and one that misses it shows none', cutA.lanterns.length === 1 && ln.z0 === 18 && ln.z1 > ln.z0 + 4 && ln.s1 - ln.s0 > 8 && cutB.lanterns.length === 0);
     check('a square pays no rent and has benches, lifts the shopfronts beside it and no others, is counted for the gates in reach, and the day misses nobody', sq.kind === 'Square' && sq.rent === 0 && seats >= 6 && up >= 2 && far && (s13.stats.needs.garden ?? 0) > 300 && s13.stats.missed === 0); }
   if (bad) { console.log(bad + ' CHECK(S) FAILED'); process.exit(1); } }
 `;

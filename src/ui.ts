@@ -3335,5 +3335,10 @@ function sectionSVG(sec: Section, W: number, H: number): string {
   text(W - 12, 13, 'heights drawn ' + (vk / k).toFixed(1) + '× the lengths', 8, 'end', 'rgba(40,36,30,0.6)', 500);
   const bar = sec.len > 500 ? 100 : 50; line(W - 14 - bar * k, H - 12, W - 14, H - 12, INK, 1.4); for (const x of [W - 14 - bar * k, W - 14]) line(x, H - 15, x, H - 9, INK, 1.2); text(W - 14 - bar * k / 2, H - 16, `${bar} m`, 8, 'middle', INK, 500);
   text(pad, H - 9, 'A', 10, 'middle', INK, 800); text(W - 26 - bar * k, H - 9, 'A', 10, 'middle', INK, 800);
+  // v1.20: lanterns over squares: a glazed box on the roof with its mullions, a cap, and the daylight falling to the floor
+  for (const q of sec.lanterns ?? []) { const x0 = X(q.s0), x1 = X(q.s1);
+    out.push(`<polygon points="${f(x0)},${f(Y(q.z0))} ${f(x1)},${f(Y(q.z0))} ${f(x1 + (q.z0 - LEVELS[1].z0) * vk * 0.35)},${f(Y(LEVELS[1].z0))} ${f(x0 - (q.z0 - LEVELS[1].z0) * vk * 0.35)},${f(Y(LEVELS[1].z0))}" fill="rgba(255,244,200,0.35)" stroke="none"/>`);
+    rect(x0, Y(q.z0), x1, Y(q.z1), 'rgba(170,200,215,0.55)', INK, 0.9); for (let s = q.s0 + 3; s < q.s1 - 1; s += 3) line(X(s), Y(q.z0), X(s), Y(q.z1), 'rgba(40,36,30,0.55)', 0.6);
+    rect(x0 - 3, Y(q.z1), x1 + 3, Y(q.z1 + 0.5), '#cfc8b8', INK, 0.9); if (x1 - x0 > 34) text((x0 + x1) / 2, Y(q.z1 + 0.5) - 4, 'LANTERN', 7.5); }
   return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Section through ${esc(sec.name)}" font-family="inherit">${out.join('')}</svg>`;
 }
