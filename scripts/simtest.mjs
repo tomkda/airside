@@ -212,6 +212,12 @@ console.log('log:', sim.log.slice(0, 6));
     const ln = cutA.lanterns[0]; console.log('the section through the square: ' + cutA.lanterns.length + ' lantern, ' + (ln ? Math.round(ln.s1 - ln.s0) + ' m across, from +' + ln.z0 + ' to +' + ln.z1 : '-') + ' | 120 m along: ' + cutB.lanterns.length);
     check('a section through the square shows its lantern standing on the concourse roof, and one that misses it shows none', cutA.lanterns.length === 1 && ln.z0 === 18 && ln.z1 > ln.z0 + 4 && ln.s1 - ln.s0 > 8 && cutB.lanterns.length === 0);
     check('a square pays no rent and has benches, lifts the shopfronts beside it and no others, is counted for the gates in reach, and the day misses nobody', sq.kind === 'Square' && sq.rent === 0 && seats >= 6 && up >= 2 && far && (s13.stats.needs.garden ?? 0) > 300 && s13.stats.missed === 0); }
+  // v1.21: a passenger's story. Mid-morning on the sample everyone waiting at a gate can say where they are bound,
+  // what they are doing and how they feel, and most have something to report
+  { const s14 = new Sim(sampleWorld(), 7); s14.relayout(); s14.startDay(); while (s14.t < 13.5 * 60) s14.step(0.25);
+    const dw = s14.pax.filter(p => p.stage === 'dwell'); const st = dw.map(p => s14.story(p)); const ok = st.filter((t, k) => t.startsWith('Flying ' + dw[k].flight.code + ' from ' + dw[k].flight.gate.num + ' at ') && t.includes(' · now waiting to board · ') && ['content', 'fine', 'put out', 'unhappy'].some(m => t.includes(' · ' + m + ' ('))).length;
+    const told = dw.filter(p => (p.log ?? []).length >= 2).length; console.log('stories: ' + ok + ' of ' + dw.length + ' waiting passengers tell theirs, ' + told + ' with two things or more to report | e.g. ' + st[0]);
+    check('every waiting passenger has a story of where they are bound, what they are doing and how they feel', dw.length > 50 && ok === dw.length && told > dw.length * 0.5); }
   if (bad) { console.log(bad + ' CHECK(S) FAILED'); process.exit(1); } }
 `;
 const dir = mkdtempSync(join(tmpdir(), 'simtest-'));

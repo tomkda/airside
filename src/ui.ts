@@ -1,4 +1,5 @@
 // DOM UI and input. Translates player gestures into world edits; reads sim state for panels.
+import { seating } from './seating';
 import { Pt, Rect, snap, sub, dist, clamp, area, rad, projT, lerpPt, inRect, norm, dot, pointInPoly } from './geom';
 import { ZONES, ZoneType, Level, TUNE, SITE, LEVELS, CLASSES, Cls, TAXI_CLASSES, ROAD_LANES, WALK, rwyClass, COMMERCE, TENANTS, TenantId, Lod, LOD, SITES, FRONTAGE, GROWTH, UNLOCKS, Unlock, UnlockId, WEATHER, AIRLINES, STAND, LOS, GROUND, BANK, STYLES } from './config';
 import { Sim, DAY_START, DAY_END, revTotal } from './sim';
@@ -134,7 +135,11 @@ export class UI {
   /** A live edit showed a layout the sim never took up: the sim must be laid out again before it runs on. */
   private liveStale = false;
   /** v0.49: a hint shown for a grip or roof under the pointer in 3D, to be put back when it leaves */
-  private hoverHint = false;
+  private hoverHint = false; private paxHint = false;
+  /** v1.21: the passenger under the pointer (within 1.3 m, on the level shown; where they are drawn if they are seated). */
+  paxAt(p: Pt) { const seats = seating(this.sim); const lv = this.ren.lod === 'terminal' ? this.ren.level : undefined; let best: (typeof this.sim.pax)[number] | undefined, bd = 1.3;
+    for (const q of this.sim.pax) { if (q.stage === 'done' || (lv !== undefined && q.level !== lv)) continue; const at = seats.get(q.id) ?? q; const dd = Math.hypot(at.x - p.x, at.y - p.y); if (dd < bd) { bd = dd; best = q; } }
+    return best; }
 
   /** v0.12: sound. `nextSound` lets an edit say what it sounded like before `changed()` plays it. */
   snd = new Sound(); nextSound: 'place' | 'demolish' | 'none' = 'place';
@@ -787,6 +792,9 @@ export class UI {
         this.ren.gripHot = vi >= 0 ? (`v${vi}` as Grip) : null;
         if (vi >= 0) { this.ren.canvas.style.cursor = 'grab'; this.ren.hover = null; this.hint('Drag this corner of the cut-out · the building follows · Esc puts it back'); }
       } else this.ren.gripHot = null;
+      // v1.21: over a passenger, up close in the plan: their journey in the hint line
+      if (this.tool === 'select' && this.ren.cam.zoom > 2.4 && !this.ren.canvas.style.cursor.startsWith('gra')) { const who = this.paxAt(p);
+        if (who) { this.paxHint = true; this.hint(this.sim.story(who)); } else if (this.paxHint) { this.paxHint = false; this.hint(this.toolHint()); } }
       return;
     }
     if ((dr.mode === 'cutgrip' || dr.mode === 'cutmove') && dr.cut && dr.pts0) {
