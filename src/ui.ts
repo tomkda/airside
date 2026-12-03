@@ -14,6 +14,7 @@ import {
 import { rectsOverlap, rectSegDist, segsIntersect, segDist, add, mul } from './geom';
 import { ROUNDS, MOVER, PIER, HALL, ACCESS, WANT, USES } from './config';
 import type { Use, Shop } from './world';
+import { OWN_USE } from './world';
 import { hwyNear, hwyDist } from './ways';
 import { canPlacePier, followBend } from './world';
 import { simplePoly, polyBox, polyCentre } from './shapes';
@@ -2503,10 +2504,10 @@ export class UI {
       .map(([t, v]) => `<dt class="small">${TENANTS[t].label}${t === sh.tenant ? ' ✓' : ''}</dt><dd>${bar(v, v.toFixed(2))}</dd>`).join('');
     return `</dl><h3>Lot ${esc(sh.key)} · ${esc(sh.kind)}${leased ? '' : ' <span class="muted">(for lease)</span>'}</h3><dl class="kv">
       <dt>Size</dt><dd>${n0(sh.frontage)} m frontage × ${n0(sh.depth)} m deep · ${n0(sh.area)} m² · ${sh.tenant === 'dutyfree' ? 'walk-through store' : depthClass(sh.depth)}${sh.window ? ' · apron view' : ''}</dd>
-      ${sh.tenant === 'dutyfree' || sh.court ? '' : `<dt>Use</dt><dd><div class="seg">${([['', 'Best bidder'], ['food', 'Food'], ['retail', 'Shops'], ['lounge', 'Lounge'], ['seating', 'Seating'], ['garden', 'Garden']] as [string, string][]).map(([u, l]) => `<button data-act="use:${u}" aria-pressed="${(sh.use ?? '') === u}">${l}</button>`).join('')}</div>
+      ${sh.tenant === 'dutyfree' || sh.court ? '' : `<dt>Use</dt><dd><div class="seg">${([['', 'Best bidder'], ['food', 'Food'], ['retail', 'Shops'], ['lounge', 'Lounge'], ['seating', 'Seating'], ['garden', 'Garden'], ['square', 'Square']] as [string, string][]).map(([u, l]) => `<button data-act="use:${u}" aria-pressed="${(sh.use ?? '') === u}">${l}</button>`).join('')}</div>
         ${(() => { const rm = z.rooms?.find(r => r.side === sh.side && (sh.u0 + sh.u1) / 2 > r.u0 && (sh.u0 + sh.u1) / 2 < r.u1); const nb = (d: number) => this.lotBeside(z, sh, d);
           return `<div class="seg" style="margin-top:6px"><button data-act="room:-1" ${nb(-1) ? '' : 'disabled'}>◀ Take in the next lot</button><button data-act="room:1" ${nb(1) ? '' : 'disabled'}>Take in the next lot ▶</button>${rm ? '<button data-act="room:0">Split again</button>' : ''}</div>`; })()}
-        <div class="muted small">${sh.use === 'seating' ? `Open seating of the airport's own: no rent. Passengers with no seat in a gate lounge within ${USES.spill} m sit here.` : sh.use === 'garden' ? `A garden of the airport's own: no rent. Passengers waiting at gates within ${USES.gardenNear} m are the happier for it.` : sh.use ? 'Let to this kind of tenant whatever the bids say.' : `Say what this room is to be, or leave it to the best bidder. Seating and a garden are the airport's own: they pay no rent and cost ${money(USES.cost.seating)} and ${money(USES.cost.garden)} a m² to fit out.`}</div></dd>`}
+        <div class="muted small">${sh.use === 'seating' ? `Open seating of the airport's own: no rent. Passengers with no seat in a gate lounge within ${USES.spill} m sit here.` : sh.use === 'square' ? `A square under a glazed lantern, of the airport's own: no rent. Passengers waiting at gates within ${USES.squareNear} m are the happier for it, those with no seat sit on its benches, and the shopfronts within ${USES.front} m are seen by more of the walk.` : sh.use === 'garden' ? `A garden of the airport's own: no rent. Passengers waiting at gates within ${USES.gardenNear} m are the happier for it.` : sh.use ? 'Let to this kind of tenant whatever the bids say.' : `Say what this room is to be, or leave it to the best bidder. Seating and a garden are the airport's own: they pay no rent and cost ${money(USES.cost.seating)} and ${money(USES.cost.garden)} a m² to fit out.`}</div></dd>`}
       <dt>Footfall</dt><dd>${bar(sh.footScore, `${n0(sh.foot)} a day, weighted by time to spare${sh.measured ? '' : ' (estimated from the plan until passengers are counted)'}`)}</dd>
       <dt>Visibility</dt><dd>${bar(sh.vis, `${Math.round(sh.vis * 100)}% of the spine sees it`)}</dd>
       <dt>Dwell</dt><dd>${bar(sh.dwellScore, `${n0(sh.dwell)} min to spare, on average`)}</dd>
@@ -3168,7 +3169,7 @@ export class UI {
       const mid = (q: Shop) => (q.u0 + q.u1) / 2; const k = (z.rooms ?? []).findIndex(r => r.side === sh.side && mid(sh) > r.u0 && mid(sh) < r.u1);
       if (!dir) { if (k < 0) return; z.rooms!.splice(k, 1); if (!z.rooms!.length) delete z.rooms; this.changed(); this.toast('The room is split into its lots again'); return; }
       const nb = this.lotBeside(z, sh, dir); if (!nb) return;
-      const use = sh.use ?? nb.use; const own = use === 'seating' || use === 'garden'; const c = own && nb.use !== use ? nb.area * USES.cost[use!] : 0; if (c && !pay(c)) return;
+      const use = sh.use ?? nb.use; const own = !!use && !!OWN_USE[use]; const c = own && nb.use !== use ? nb.area * USES.cost[use!] : 0; if (c && !pay(c)) return;
       const k2 = (z.rooms ?? []).findIndex(r => r.side === nb.side && mid(nb) > r.u0 && mid(nb) < r.u1);
       const room = { side: sh.side as string, u0: Math.min(sh.u0, nb.u0) - 0.2, u1: Math.max(sh.u1, nb.u1) + 0.2, ...(use ? { use } : {}) };
       const was = { rooms: z.rooms ? z.rooms.map(r => ({ ...r })) : undefined, uses: z.uses ? { ...z.uses } : undefined, m: this.sim.money };
@@ -3181,12 +3182,12 @@ export class UI {
     }
     else if (a.startsWith('use:') && z && z.type === 'concourse' && sel?.kind === 'zone' && sel.key) {   // v1.17: say what a lot is to be
       const u = a.slice(4) as Use | ''; const sh = (s.d.shops.get(z.id) ?? []).find(q => q.key === sel.key); if (!sh || (sh.use ?? '') === u) return;
-      const c = u === 'seating' || u === 'garden' ? sh.area * USES.cost[u] : 0; if (c && !pay(c)) return;
+      const c = u && OWN_USE[u] ? sh.area * USES.cost[u] : 0; if (c && !pay(c)) return;
       const rm = z.rooms?.find(r => r.side === sh.side && (sh.u0 + sh.u1) / 2 > r.u0 && (sh.u0 + sh.u1) / 2 < r.u1);   // (a joined room carries its own use)
       if (rm) { if (u) rm.use = u; else delete rm.use; }
       else { z.uses ??= {}; if (u) z.uses[sh.key] = u; else delete z.uses[sh.key]; if (!Object.keys(z.uses).length) delete z.uses; }
-      if (rm) { this.changed(); this.toast(u ? `The room is ${u === 'seating' ? 'open seating' : u === 'garden' ? 'a garden' : 'kept for ' + (u === 'food' ? 'food' : u === 'retail' ? 'shops' : 'a lounge')}${c ? ` · ${money(c)}` : ''}` : 'The room goes to the best bidder'); return; }
-      this.changed(); this.toast(u === 'seating' ? `Lot ${sh.key} is open seating${c ? ` · ${money(c)}` : ''}` : u === 'garden' ? `Lot ${sh.key} is a garden${c ? ` · ${money(c)}` : ''}` : u ? `Lot ${sh.key} is kept for ${u === 'food' ? 'food' : u === 'retail' ? 'shops' : 'a lounge'}` : `Lot ${sh.key} goes to the best bidder`);
+      if (rm) { this.changed(); this.toast(u ? `The room is ${u === 'seating' ? 'open seating' : u === 'garden' ? 'a garden' : u === 'square' ? 'a square under a lantern' : 'kept for ' + (u === 'food' ? 'food' : u === 'retail' ? 'shops' : 'a lounge')}${c ? ` · ${money(c)}` : ''}` : 'The room goes to the best bidder'); return; }
+      this.changed(); this.toast(u === 'seating' ? `Lot ${sh.key} is open seating${c ? ` · ${money(c)}` : ''}` : u === 'garden' ? `Lot ${sh.key} is a garden${c ? ` · ${money(c)}` : ''}` : u === 'square' ? `Lot ${sh.key} is a square under a lantern${c ? ` · ${money(c)}` : ''}` : u ? `Lot ${sh.key} is kept for ${u === 'food' ? 'food' : u === 'retail' ? 'shops' : 'a lounge'}` : `Lot ${sh.key} goes to the best bidder`);
     }
     else if ((a === 'df0' || a === 'df1') && z && z.type === 'concourse') {
       z.dutyFree = a === 'df1'; this.changed();

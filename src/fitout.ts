@@ -69,7 +69,7 @@ export function lotPlan(id: string, kind: string, pts: Pt[], door: Pt): Furn[] {
   if (R) {
     const { W, at } = R; const D0 = R.D; const seed = hash(id), s2 = hash(id + 'b'), s3 = hash(id + 'c'); const flip = seed > 0.5;
     const k = kind.toLowerCase(); const small = k.includes('kiosk') || k.includes('grab'); const eats = k.includes('restaurant');
-    if (k === 'seating' || k === 'garden') {   // v1.17: rooms of the airport's own, open to the walk: no shopfront, no walls
+    if (k === 'seating' || k === 'garden' || k === 'square') {   // v1.17: rooms of the airport's own, open to the walk: no shopfront, no walls
       const q = (x0: number, y0: number, x1: number, y1: number, c: Furn['c'], h: number, n?: number, b?: boolean) => { if (x1 - x0 < 0.4 || y1 - y0 < 0.3 || x0 < 0.2 || x1 > W - 0.2 || y1 > D0 - 0.2) return; out.push({ t: 'box', pts: [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)], c, h, ...(n ? { n, b } : {}) }); };
       const dk = (x: number, y: number, r: number, c: Furn['c'], h: number) => { if (x > r + 0.2 && x < W - r - 0.2 && y > r + 0.2 && y < D0 - r - 0.2) out.push({ t: 'disc', pts: [at(x, y)], r, c, h }); };
       if (k === 'seating') {   // (beam seating back to back in bays of six, a planter at each end of a row, a high table to work at)
@@ -77,6 +77,15 @@ export function lotPlan(id: string, kind: string, pts: Pt[], door: Pt): Furn[] {
           while (x + 3.3 < W - 1.0) { q(x, y, x + 3.3, y + 0.62, 4, 0.9, 6, false); q(x, y + 0.68, x + 3.3, y + 1.3, 4, 0.9, 6, true); x += 3.3 + 1.3; }
           dk(0.75, y + 0.65, 0.42, 3, 1.1); dk(W - 0.75, y + 0.65, 0.42, 3, 1.1); }
         if (D0 > 9 && W > 7) q(W / 2 - 2.2, D0 - 1.1, W / 2 + 2.2, D0 - 0.5, 2, 1.05);
+      } else if (k === 'square') {   // v1.19: an open square under a lantern: stone paving, a feature in the middle, trees in a ring, benches round them, café tables at one end
+        out.push({ t: 'box', pts: [at(0.2, 0.2), at(W - 0.2, 0.2), at(W - 0.2, D0 - 0.2), at(0.2, D0 - 0.2)], c: 7, h: 0 });
+        const cx = W / 2, cy = D0 / 2, R = Math.min(W, D0) * 0.36;
+        out.push({ t: 'disc', pts: [at(cx, cy)], r: Math.max(1.2, R * 0.28), c: 2, h: 0.45 }); out.push({ t: 'disc', pts: [at(cx, cy)], r: Math.max(0.5, R * 0.1), c: 0, h: 3.5 });
+        const nT = Math.max(4, Math.round((2 * Math.PI * R) / 6));
+        for (let i = 0; i < nT; i++) { const a = (i + 0.5 * seed) / nT * Math.PI * 2; const x = cx + Math.cos(a) * R * Math.max(1, W / D0 * 0.8), y = cy + Math.sin(a) * R; dk(x, y, 1.1, 3, 6);
+          const bx = cx + Math.cos(a) * R * 0.62 * Math.max(1, W / D0 * 0.8), by = cy + Math.sin(a) * R * 0.62; if (i % 2 === 0) q(bx - 0.9, by - 0.25, bx + 0.9, by + 0.25, 4, 0.5, 3, false); }
+        for (const ex of [1.6, W - 1.6]) for (let y = 2; y < D0 - 1.5; y += 2.6) { if (Math.hypot(ex - cx, y - cy) < R * 1.25) continue; dk(ex, y, 0.42, 1, 0.75); dk(ex - 0.75, y, 0.18, 1, 0.45); dk(ex + 0.75, y, 0.18, 1, 0.45); }
+        for (const [x, y] of [[0.3, 0.3], [W - 0.3, 0.3], [W - 0.3, D0 - 0.3], [0.3, D0 - 0.3]]) out.push({ t: 'disc', pts: [at(x, y)], r: 0.3, c: 0, h: 12 });   // (the lantern's four columns)
       } else {   // (planting beds either side of a path from the walk, trees in them, benches along the path)
         out.push({ t: 'box', pts: [at(0.2, 0.2), at(W - 0.2, 0.2), at(W - 0.2, D0 - 0.2), at(0.2, D0 - 0.2)], c: 7, h: 0 });
         // (v1.18: a wide garden is several bays, each a pair of beds either side of its own path, with a lawn in every other bed)

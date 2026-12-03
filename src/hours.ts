@@ -28,7 +28,7 @@ function spanOf(sim: Sim, sh: Shop): [number, number] | null {
 /** Is this room open now? (Only a let room is asked.) */
 export function shopOpen(sim: Sim, sh: Shop): boolean {
   if (!occ || occ.sim !== sim || occ.t !== sim.t || occ.n !== sim.pax.length) { const set = new Set<Shop>(); for (const p of sim.pax) if (p.shop) set.add(p.shop); occ = { sim, t: sim.t, n: sim.pax.length, set }; }
-  if (occ.set.has(sh) || sh.use === 'seating' || sh.use === 'garden') return true;   // (the airport's own rooms have no shutter)
+  if (occ.set.has(sh) || sh.use === 'seating' || sh.use === 'garden' || sh.use === 'square') return true;   // (the airport's own rooms have no shutter)
   const s = spanOf(sim, sh); if (!s) return false;
   return sim.t >= s[0] - HOURS.lead - hash(sh.id) * HOURS.stagger && sim.t <= s[1];
 }

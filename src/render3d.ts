@@ -7,6 +7,7 @@
 //
 // The static scene is rebuilt only when the layout, the level of detail or the selection changes; aircraft,
 // bridges, vehicles, cars and people are instanced and move every frame. New buildings rise into place.
+import { USES } from './config';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Pt, Rect, dist, sub, norm, add, mul, lerpPt, polyLen, sliceLine, offsetLine, segDist } from './geom';
@@ -630,6 +631,11 @@ export class Renderer3D {
     }
     // ---- buildings: a glazed box under a white roof, or opened up (glass walls, floor and fit-out)
     const solid: Box[] = []; const glazing: Box[] = []; const see: Box[] = []; const fit: Box[] = []; const roofs: Box[] = [];
+    // v1.19: a square's lantern: a glazed box standing above the roof over the room, under a cap (not while the terminal is opened up)
+    if (this.ren.lod !== 'terminal') for (const z of d.zones) if (z.type === 'concourse') for (const sh of d.shops.get(z.id) ?? []) { if (sh.use !== 'square' || sh.pts.length !== 4) continue;
+      const c0 = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 }; const at = (k: number) => sh.pts.map(p => ({ x: c0.x + (p.x - c0.x) * k, y: c0.y + (p.y - c0.y) * k })); const top = LEVELS[z.level].z1;
+      glazing.push({ ...furnBox({ t: 'box', pts: at(0.86), c: 6, h: USES.lantern }, top), c: GLASS.concourse, plain: false });
+      roofs.push({ ...furnBox({ t: 'box', pts: at(0.94), c: 0, h: 0.5 }, top + USES.lantern), c: styleOf(z).roofC, plain: true }); }
     for (const z of d.zones) {
       const S = styleOf(z);
       if (!ZONES[z.type].terminal || rising.has(z.id)) continue;

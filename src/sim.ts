@@ -1026,12 +1026,12 @@ export class Sim {
 
   /** v1.16: a passenger reaches their gate: a seat in its lounge if one is free (else they stand), and for some a
    *  restroom within reach. No random draws. */
-  loungeOcc = new Map<number, number>(); private wcCache = new Map<string, number>(); seatOcc = new Map<string, number>(); private seatCap = new Map<string, number>(); private gardenCache = new Map<string, boolean>();
+  loungeOcc = new Map<number, number>(); private wcCache = new Map<string, number>(); seatOcc = new Map<string, number>(); private seatCap = new Map<string, number>(); private gardenCache = new Map<string, number>();
   settle(p: Pax) {
     const g = p.flight.gate, N = this.stats.needs!; const L = lounges(this.d); const h = L.byGate.get(g.id);
     if (h !== undefined) { const n = this.loungeOcc.get(h) ?? 0; p.room = h; p.stood = n >= L.seats[h].length; this.loungeOcc.set(h, n + 1); }
     // (v1.17: no seat in the lounge: one in open seating near the gate, if the player has laid any)
-    if (p.stood) for (const sh of this.d.shops.get(g.zone.id) ?? []) { if (sh.use !== 'seating' || Math.hypot(sh.door.x - g.door.x, sh.door.y - g.door.y) > USES.spill) continue;
+    if (p.stood) for (const sh of this.d.shops.get(g.zone.id) ?? []) { if ((sh.use !== 'seating' && sh.use !== 'square') || Math.hypot(sh.door.x - g.door.x, sh.door.y - g.door.y) > USES.spill) continue;
       let cap = this.seatCap.get(sh.id); if (cap === undefined) this.seatCap.set(sh.id, cap = seatsOf(lotPlan(sh.id, sh.kind, sh.pts, sh.door)).length);
       const n = this.seatOcc.get(sh.id) ?? 0; if (n >= cap) continue; this.seatOcc.set(sh.id, n + 1); p.seatLot = sh.id; p.stood = false; break; }
     if (p.id % 5 < WANT.wcOf) { let dm = this.wcCache.get(g.id);
@@ -1045,9 +1045,10 @@ export class Sim {
     if (p.room !== undefined) { const N = this.stats.needs!;   // (v1.16: on their feet or in a seat)
       if (p.stood) { N.seat[1]++; N.stood[p.flight.gate.num] = (N.stood[p.flight.gate.num] ?? 0) + 1; if (dwell > WANT.stand) p.sat -= Math.min(WANT.standMax, (dwell - WANT.stand) * WANT.standSat); }
       else { N.seat[0]++; if (dwell > WANT.stand) p.sat += WANT.seatSat; } }
-    { const g = p.flight.gate; let near = this.gardenCache.get(g.id);   // (v1.17: a garden by the gate)
-      if (near === undefined) { near = false; for (const z of this.termOf(p.flight)?.zones ?? []) if (z.type === 'concourse') for (const sh of this.d.shops.get(z.id) ?? []) if (sh.use === 'garden' && Math.hypot(sh.door.x - g.door.x, sh.door.y - g.door.y) <= USES.gardenNear) near = true; this.gardenCache.set(g.id, near); }
-      if (near && dwell > 5) { p.sat += USES.gardenSat; const N = this.stats.needs!; N.garden = (N.garden ?? 0) + 1; } }
+    { const g = p.flight.gate; let near = this.gardenCache.get(g.id);   // (v1.17: a garden by the gate; v1.19: or a square under its lantern, felt from further off)
+      if (near === undefined) { near = 0; for (const z of this.termOf(p.flight)?.zones ?? []) if (z.type === 'concourse') for (const sh of this.d.shops.get(z.id) ?? []) { const dd = Math.hypot(sh.door.x - g.door.x, sh.door.y - g.door.y);
+          if (sh.use === 'garden' && dd <= USES.gardenNear) near = Math.max(near, USES.gardenSat); if (sh.use === 'square' && dd <= USES.squareNear) near = Math.max(near, USES.squareSat); } this.gardenCache.set(g.id, near); }
+      if (near && dwell > 5) { p.sat += near; const N = this.stats.needs!; N.garden = (N.garden ?? 0) + 1; } }
     if (dwell > 20 && p.flight.gate.zone.tier === 1) p.sat += 4;
     else if (dwell > 40) p.sat -= 3;
     const delay = p.flight.readyT - p.flight.schedDep;

@@ -855,13 +855,17 @@ export class Renderer {
           this.poly(sh.pts, heatRamp(sh.footScore, on ? 1 : 0.45), top);
           if (!on) { g.setLineDash([3, 3]); g.strokeStyle = soft; g.lineWidth = 1; this.path(sh.pts, top); g.stroke(); g.setLineDash([]); }
         } else if (df) this.poly(sh.pts, 'rgba(94,122,85,0.5)', top);
-        else if (on && z > FIT_ZOOM) { this.poly(sh.pts, sh.use === 'garden' ? '#CFD8B8' : sh.use === 'seating' ? '#DCD6C8' : FLOOR[sh.type] ?? FLOOR.shop, top); this.furniture(lotPlan(sh.id, sh.kind, sh.pts, sh.door), top);   // (v1.02: up close, the tenant's own room)
+        else if (on && z > FIT_ZOOM) { this.poly(sh.pts, sh.use === 'garden' ? '#CFD8B8' : sh.use === 'seating' ? '#DCD6C8' : sh.use === 'square' ? '#E6E0D2' : FLOOR[sh.type] ?? FLOOR.shop, top); this.furniture(lotPlan(sh.id, sh.kind, sh.pts, sh.door), top);   // (v1.02: up close, the tenant's own room)
           if (shut) { this.poly(sh.pts, 'rgba(46,42,36,0.46)', top);   // (v1.13: closed: the room in the dark behind a shutter across its front)
             let k = 0, bd = 1e9; for (let i = 0; i < sh.pts.length; i++) { const a = sh.pts[i], b = sh.pts[(i + 1) % sh.pts.length]; const dd = Math.hypot((a.x + b.x) / 2 - sh.door.x, (a.y + b.y) / 2 - sh.door.y); if (dd < bd) { bd = dd; k = i; } }
             const a = sh.pts[k], b = sh.pts[(k + 1) % sh.pts.length]; const [ax, ay] = this.P(a.x, a.y, top), [bx, by] = this.P(b.x, b.y, top);
             g.strokeStyle = 'rgba(40,36,30,0.9)'; g.lineWidth = Math.max(2, 0.45 * z); g.setLineDash([Math.max(2, 0.5 * z), Math.max(1, 0.18 * z)]); g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.setLineDash([]); } }
-        else if (on) this.poly(sh.pts, sh.use === 'garden' ? 'rgba(110,140,90,0.55)' : sh.use === 'seating' ? 'rgba(120,112,98,0.3)' : shut ? 'rgba(70,62,50,0.2)' : fill[sh.type], top);
+        else if (on) this.poly(sh.pts, sh.use === 'garden' ? 'rgba(110,140,90,0.55)' : sh.use === 'seating' ? 'rgba(120,112,98,0.3)' : sh.use === 'square' ? 'rgba(236,228,206,0.75)' : shut ? 'rgba(70,62,50,0.2)' : fill[sh.type], top);
         else { g.setLineDash([3, 3]); g.strokeStyle = soft; g.lineWidth = 1; this.path(sh.pts, top); g.stroke(); g.setLineDash([]); }
+        if (sh.use === 'square' && on && z > 0.8) {   // (v1.19: the lantern over it, as a roof light is drawn: a dashed outline with its diagonals)
+          const c0 = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 }; const q = sh.pts.map(p => ({ x: c0.x + (p.x - c0.x) * 0.86, y: c0.y + (p.y - c0.y) * 0.86 }));
+          g.setLineDash([6, 4]); g.strokeStyle = 'rgba(60,90,120,0.6)'; g.lineWidth = 1.1; this.path(q, top); g.stroke();
+          g.beginPath(); for (const [a, b] of [[q[0], q[2]], [q[1], q[3]]]) { const [ax, ay] = this.P(a.x, a.y, top), [bx, by] = this.P(b.x, b.y, top); g.moveTo(ax, ay); g.lineTo(bx, by); } g.lineWidth = 0.7; g.stroke(); g.setLineDash([]); }
         if (df && z > 0.6) this.serpentine(sh.pts, top);
         const sel = this.selected?.kind === 'zone' && this.selected.id === zoneId && this.selected.key === sh.key;
         if (sel) { g.strokeStyle = PAL.select; g.lineWidth = 2.5; this.path(sh.pts, top); g.stroke(); }
