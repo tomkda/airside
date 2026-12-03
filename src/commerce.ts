@@ -104,7 +104,7 @@ export function letLots(world: World, shops: Map<number, Shop[]>, budgets: Map<n
     let quota = Math.max(B.long >= 150 ? 1 : 0, Math.round(B.gates / SC.loungePerGates)) + (z.tier ? 1 : 0) + (z.mezz ? 1 : 0);   // a mezzanine adds a lounge upstairs
     const taken = new Set<Shop>();
     // v1.17: lots the player has given a use: that tenant (or the airport's own room) whatever the bids say
-    for (const sh of lots) { sh.use = undefined; const u = sh.court ? undefined : z.uses?.[sh.key]; if (!u) continue;
+    for (const sh of lots) { sh.use = undefined; const rm = sh.court ? undefined : z.rooms?.find(r => r.side === sh.side && (sh.u0 + sh.u1) / 2 > r.u0 && (sh.u0 + sh.u1) / 2 < r.u1); const u = sh.court ? undefined : rm ? rm.use : z.uses?.[sh.key]; if (!u) continue;
       if (u === 'seating' || u === 'garden') { fit(sh, 'retail'); sh.kind = u === 'seating' ? 'Seating' : 'Garden'; sh.cap = 0; sh.bid = 0; sh.rent = 0; }
       else { const t: TenantId = u === 'retail' ? 'retail' : u === 'lounge' ? 'lounge' : TENANTS.dining.kinds[depthIdx(sh.depth)] && ((sh.bids.dining ?? 0) >= (sh.bids.grab ?? 0) || TENANTS.grab.kinds[depthIdx(sh.depth)] === 'Convenience') ? 'dining' : 'grab'; fit(sh, t); }
       sh.use = u; taken.add(sh); }
