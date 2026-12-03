@@ -388,7 +388,10 @@ export const WANT = { stand: 15, standSat: 0.2, standMax: 6, seatSat: 1, wcOf: 2
 /** v1.17: rooms of the airport's own. `cost` to fit one out, a m² (game tuning). `spill`: a passenger with no seat
  *  in their gate's lounge takes one in open seating this near the gate (m). A garden within `gardenNear` m of the gate
  *  adds `gardenSat` to a waiting passenger's satisfaction. */
-export const USES = { cost: { seating: 350, garden: 700 } as Record<string, number>, spill: 70, gardenNear: 90, gardenSat: 1.5 };
+export const USES = { cost: { seating: 350, garden: 700, square: 1500 } as Record<string, number>, spill: 70, gardenNear: 90, gardenSat: 1.5,
+  /** v1.19: a square under a lantern: felt from further off and more (`squareNear`, `squareSat`); the shopfronts within
+   *  `front` m of it are seen by `vis` more of the walk; its lantern stands `lantern` m above the roof. */
+  squareNear: 130, squareSat: 2.5, front: 35, vis: 0.15, lantern: 6 };
 /** v1.15: a new terminal's access road ends this far out from its hall's landside face (m; tried in turn): room for
  *  the forecourt, its ramps and a car park between (the starter's is 190). */
 export const ACCESS = { out: [190, 240, 150] };

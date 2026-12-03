@@ -198,6 +198,15 @@ console.log('log:', sim.log.slice(0, 6));
     const seats = SEAT.seatsOf(FIT.lotPlan(one.id, one.kind, one.pts, one.door)).length; s12.startDay(); while (s12.day < 1 && s12.t < 23.9 * 60) s12.step(0.25);
     console.log('joined rooms: ' + a.key + ' (' + Math.round(a.frontage) + ' m) and ' + b.key + ' (' + Math.round(b.frontage) + ' m) are one ' + one.kind + ' of ' + Math.round(one.frontage) + ' m with ' + seats + ' seats | lots ' + before.size + ' → ' + own().length + ', the others unchanged ' + same + ' | missed ' + s12.stats.missed);
     check('two lots joined are one room of their joint frontage with its use, every other lot is as it was, and the day misses nobody', own().length === before.size - 1 && Math.abs(one.frontage - a.frontage - b.frontage) < 2 && one.kind === 'Seating' && seats > 40 && same && s12.stats.missed === 0); }
+  // v1.19: a square under a lantern. Two lots joined as a square pay no rent and have benches; the shopfronts beside
+  // it are seen by more of the walk than before; passengers at gates within reach are counted; the day misses nobody
+  { const w = sampleWorld(); const s13 = new Sim(w, 7); s13.relayout(); const c = w.zones.find(z => z.type === 'concourse'); const own = () => s13.d.shops.get(c.id).filter(q => !q.court && q.tenant !== 'dutyfree');
+    const L0 = own().filter(q => q.side === 'B').sort((p, q) => p.u0 - q.u0); const i = L0.findIndex((q, k) => k > 3 && L0[k + 1] && Math.abs(L0[k + 1].u0 - q.u1) < 0.6 && Math.abs(L0[k + 1].depth - q.depth) < 1); const a = L0[i], b = L0[i + 1];
+    const vis0 = new Map(own().map(q => [q.key, q.vis])); c.rooms = [{ side: 'B', u0: a.u0 - 0.2, u1: b.u1 + 0.2, use: 'square' }]; s13.relayout();
+    const sq = own().find(q => q.use === 'square'); const up = own().filter(q => q.onSquare && q.vis > (vis0.get(q.key) ?? 1) + 0.01).length; const far = own().filter(q => !q.onSquare && q !== sq).every(q => Math.abs(q.vis - vis0.get(q.key)) < 1e-9);
+    const seats = SEAT.seatsOf(FIT.lotPlan(sq.id, sq.kind, sq.pts, sq.door)).length; s13.startDay(); while (s13.day < 1 && s13.t < 23.9 * 60) s13.step(0.25);
+    console.log('a square: ' + sq.kind + ', rent ' + sq.rent + ', ' + seats + ' places to sit | ' + up + ' shopfronts beside it seen by more of the walk, the rest unchanged ' + far + ' | waited within reach of it ' + (s13.stats.needs.garden ?? 0) + ' | missed ' + s13.stats.missed);
+    check('a square pays no rent and has benches, lifts the shopfronts beside it and no others, is counted for the gates in reach, and the day misses nobody', sq.kind === 'Square' && sq.rent === 0 && seats >= 6 && up >= 2 && far && (s13.stats.needs.garden ?? 0) > 300 && s13.stats.missed === 0); }
   if (bad) { console.log(bad + ' CHECK(S) FAILED'); process.exit(1); } }
 `;
 const dir = mkdtempSync(join(tmpdir(), 'simtest-'));

@@ -233,10 +233,12 @@ export interface Footbridge { a: Pt; b: Pt; z: number; ends: ['tower' | 'hall' |
 export interface TaxiLabel { text: string; p: Pt; ang: number }
 /** A commercial lot carved from a concourse: what it is, how big, and how many customers it holds. */
 /** v1.17: a use the player gives a lot: a kind of tenant, or a room of the airport's own (open seating, a garden). */
-export type Use = 'food' | 'retail' | 'lounge' | 'seating' | 'garden';
-export const USE_IDS: Use[] = ['food', 'retail', 'lounge', 'seating', 'garden'];
+export type Use = 'food' | 'retail' | 'lounge' | 'seating' | 'garden' | 'square';
+export const USE_IDS: Use[] = ['food', 'retail', 'lounge', 'seating', 'garden', 'square'];
+/** The uses that are rooms of the airport's own (no tenant, no rent), and what each is called. */
+export const OWN_USE: Partial<Record<Use, string>> = { seating: 'Seating', garden: 'Garden', square: 'Square' };
 export interface Shop {
-  /** v1.17: the use the player gave it */ use?: Use;
+  /** v1.17: the use the player gave it */ use?: Use; /** v1.19: it fronts a square */ onSquare?: boolean;
   zone: Zone; i: number; pts: Pt[]; door: Pt; type: ShopType; kind: string; area: number; cap: number; window: boolean; rank: number;
   /** key: stable within the concourse while the lot keeps its place (side + frontage). id: zone id + key, unique overall. */
   key: string; id: string;

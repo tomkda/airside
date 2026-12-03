@@ -9,6 +9,8 @@
 //
 // Each tenant format bids for each lot it fits (by depth). The best bid wins, a sitting tenant keeps the lot
 // unless out-bid by COMMERCE.relet, and rent (the minimum guarantee) follows the winning score.
+import { OWN_USE } from './world';
+import { USES } from './config';
 import { COMMERCE as SC, TENANTS, TenantId, TUNE, ShopType } from './config';
 import type { World, Zone, Shop, Flow } from './world';
 import { Budget, hash } from './bands';
@@ -98,6 +100,9 @@ export function letLots(world: World, shops: Map<number, Shop[]>, budgets: Map<n
   for (const [id, list] of shops) {
     const z = zoneOf.get(id)!; const B = budgets.get(id)!; const was = z.tenants ?? {};
     const lots = list.filter(sh => sh.tenant !== 'dutyfree');
+    // v1.19: shopfronts on a square are seen by more of the walk
+    { const useOf = (sh: Shop) => sh.court ? undefined : (z.rooms?.find(r => r.side === sh.side && (sh.u0 + sh.u1) / 2 > r.u0 && (sh.u0 + sh.u1) / 2 < r.u1)?.use ?? z.uses?.[sh.key]);
+      const sq = lots.filter(q => useOf(q) === 'square'); if (sq.length) for (const sh of lots) if (!sq.includes(sh) && !sh.onSquare && sq.some(q => Math.hypot(q.door.x - sh.door.x, q.door.y - sh.door.y) <= USES.front + q.frontage / 2)) { sh.onSquare = true; sh.vis = Math.min(1, sh.vis + USES.vis); } }
     for (const sh of lots) sh.bids = bidsFor(sh);
     const sitting = (sh: Shop, t: TenantId) => (was[sh.key] === t ? 1 + SC.relet : 1);
     // lounges first, by quota: one per ~10 gates (at least one on a long pier), plus one with the premium fit-out
@@ -105,7 +110,7 @@ export function letLots(world: World, shops: Map<number, Shop[]>, budgets: Map<n
     const taken = new Set<Shop>();
     // v1.17: lots the player has given a use: that tenant (or the airport's own room) whatever the bids say
     for (const sh of lots) { sh.use = undefined; const rm = sh.court ? undefined : z.rooms?.find(r => r.side === sh.side && (sh.u0 + sh.u1) / 2 > r.u0 && (sh.u0 + sh.u1) / 2 < r.u1); const u = sh.court ? undefined : rm ? rm.use : z.uses?.[sh.key]; if (!u) continue;
-      if (u === 'seating' || u === 'garden') { fit(sh, 'retail'); sh.kind = u === 'seating' ? 'Seating' : 'Garden'; sh.cap = 0; sh.bid = 0; sh.rent = 0; }
+      if (OWN_USE[u]) { fit(sh, 'retail'); sh.kind = OWN_USE[u]!; sh.cap = 0; sh.bid = 0; sh.rent = 0; }
       else { const t: TenantId = u === 'retail' ? 'retail' : u === 'lounge' ? 'lounge' : TENANTS.dining.kinds[depthIdx(sh.depth)] && ((sh.bids.dining ?? 0) >= (sh.bids.grab ?? 0) || TENANTS.grab.kinds[depthIdx(sh.depth)] === 'Convenience') ? 'dining' : 'grab'; fit(sh, t); }
       sh.use = u; taken.add(sh); }
     for (const sh of lots.filter(q => !taken.has(q) && q.bids.lounge !== undefined).sort((p, q) => q.bids.lounge! * sitting(q, 'lounge') - p.bids.lounge! * sitting(p, 'lounge'))) {
