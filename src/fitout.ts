@@ -79,10 +79,13 @@ export function lotPlan(id: string, kind: string, pts: Pt[], door: Pt): Furn[] {
         if (D0 > 9 && W > 7) q(W / 2 - 2.2, D0 - 1.1, W / 2 + 2.2, D0 - 0.5, 2, 1.05);
       } else {   // (planting beds either side of a path from the walk, trees in them, benches along the path)
         out.push({ t: 'box', pts: [at(0.2, 0.2), at(W - 0.2, 0.2), at(W - 0.2, D0 - 0.2), at(0.2, D0 - 0.2)], c: 7, h: 0 });
-        const pw = Math.min(3, W * 0.3), px = W * (0.35 + 0.3 * seed);
-        q(0.5, 0.8, px - pw / 2, D0 - 0.5, 3, 0.35); q(px + pw / 2, 0.8, W - 0.5, D0 - 0.5, 3, 0.35);
-        for (let y = 2.2, i = 0; y < D0 - 1.6; y += 3.4 + s2, i++) { dk(Math.max(1.8, (px - pw / 2) * (0.35 + 0.3 * ((i * 0.37 + seed) % 1))), y, 1.25, 3, 4.5); dk(Math.min(W - 1.8, px + pw / 2 + (W - px - pw / 2) * (0.4 + 0.3 * ((i * 0.53 + s3) % 1))), y + 1.1, 1.4, 3, 5); }
-        for (let y = 2.0; y + 1.7 < D0 - 1; y += 4.6) { q(px - pw / 2 + 0.1, y, px - pw / 2 + 0.6, y + 1.7, 4, 0.5, 1, false); }
+        // (v1.18: a wide garden is several bays, each a pair of beds either side of its own path, with a lawn in every other bed)
+        const nb = Math.max(1, Math.round(W / 15)), bw = W / nb;
+        for (let b = 0; b < nb; b++) { const x0 = b * bw, sb = (seed + b * 0.37) % 1; const pw = Math.min(3, bw * 0.3), px = x0 + bw * (0.35 + 0.3 * sb);
+          q(x0 + 0.5, 0.8, px - pw / 2, D0 - 0.5, 3, b % 2 ? 0.12 : 0.35); q(px + pw / 2, 0.8, x0 + bw - 0.5, D0 - 0.5, 3, b % 2 ? 0.35 : 0.12);
+          for (let y = 2.2, i = 0; y < D0 - 1.6; y += 3.4 + s2, i++) { dk(Math.max(x0 + 1.8, x0 + (px - x0 - pw / 2) * (0.35 + 0.3 * ((i * 0.37 + sb) % 1))), y, 1.25, 3, 4.5); if ((i + b) % 2 === 0) dk(Math.min(x0 + bw - 1.8, px + pw / 2 + (x0 + bw - px - pw / 2) * (0.4 + 0.3 * ((i * 0.53 + s3) % 1))), y + 1.1, 1.4, 3, 5); }
+          for (let y = 2.0; y + 1.7 < D0 - 1; y += 4.6) q(px - pw / 2 + 0.1, y, px - pw / 2 + 0.6, y + 1.7, 4, 0.5, 1, false);
+          if (D0 > 12) { const cy = D0 * (0.4 + 0.2 * sb); out.push({ t: 'box', pts: [at(x0 + 0.5, cy - 1.1), at(x0 + bw - 0.5, cy - 1.1), at(x0 + bw - 0.5, cy + 1.1), at(x0 + 0.5, cy + 1.1)], c: 7, h: 0 }); } }   // (a cross path)
       }
       memo.set(key, out); return out;
     }

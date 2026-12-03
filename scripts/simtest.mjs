@@ -189,6 +189,15 @@ console.log('log:', sim.log.slice(0, 6));
     console.log('rooms by choice: ' + se.kind + ' (' + seats + ' seats, rent ' + se.rent + ', let ' + s11.leased(se) + ') | ' + ga.kind + ' (rent ' + ga.rent + ') | kept for food: ' + fo.kind + ' | a full lounge: seated in the open seating ' + sat + ' | waited near a garden ' + (N.garden ?? 0) + ' | missed ' + s11.stats.missed);
     check('a lot made open seating or a garden is fitted out at once with no rent, and one kept for food is let to food', se.kind === 'Seating' && seats >= 12 && se.rent === 0 && s11.leased(se) && ga.kind === 'Garden' && ga.rent === 0 && s11.leased(ga) && fo.type === 'food' && fo.use === 'food');
     check('a passenger with no seat in the gate lounge sits in open seating near the gate, a garden by the gates is counted, and the day misses nobody', sat && (N.garden ?? 0) > 100 && s11.stats.missed === 0); }
+  // v1.18: lots joined into one room. Two lots side by side on the sample become one of their joint frontage, every
+  // other lot keeps its key and size, the room takes its use, and a day flies with nobody missed
+  { const w = sampleWorld(); const s12 = new Sim(w, 7); s12.relayout(); const c = w.zones.find(z => z.type === 'concourse'); const own = () => s12.d.shops.get(c.id).filter(q => !q.court && q.tenant !== 'dutyfree');
+    const L0 = own().filter(q => q.side === 'B').sort((p, q) => p.u0 - q.u0); const i = L0.findIndex((q, k) => k > 3 && L0[k + 1] && Math.abs(L0[k + 1].u0 - q.u1) < 0.6 && Math.abs(L0[k + 1].depth - q.depth) < 1); const a = L0[i], b = L0[i + 1];
+    const before = new Map(own().map(q => [q.key, Math.round(q.frontage * 10)])); c.rooms = [{ side: 'B', u0: a.u0 - 0.2, u1: b.u1 + 0.2, use: 'seating' }]; s12.relayout();
+    const one = own().find(q => q.side === 'B' && (q.u0 + q.u1) / 2 > a.u0 && (q.u0 + q.u1) / 2 < b.u1); const same = own().filter(q => q !== one).every(q => before.get(q.key) === Math.round(q.frontage * 10));
+    const seats = SEAT.seatsOf(FIT.lotPlan(one.id, one.kind, one.pts, one.door)).length; s12.startDay(); while (s12.day < 1 && s12.t < 23.9 * 60) s12.step(0.25);
+    console.log('joined rooms: ' + a.key + ' (' + Math.round(a.frontage) + ' m) and ' + b.key + ' (' + Math.round(b.frontage) + ' m) are one ' + one.kind + ' of ' + Math.round(one.frontage) + ' m with ' + seats + ' seats | lots ' + before.size + ' → ' + own().length + ', the others unchanged ' + same + ' | missed ' + s12.stats.missed);
+    check('two lots joined are one room of their joint frontage with its use, every other lot is as it was, and the day misses nobody', own().length === before.size - 1 && Math.abs(one.frontage - a.frontage - b.frontage) < 2 && one.kind === 'Seating' && seats > 40 && same && s12.stats.missed === 0); }
   if (bad) { console.log(bad + ' CHECK(S) FAILED'); process.exit(1); } }
 `;
 const dir = mkdtempSync(join(tmpdir(), 'simtest-'));

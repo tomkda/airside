@@ -268,7 +268,12 @@ export function carveConcourse(z: Zone, world: World, gates: Gate[]): Carved {
     const RH = [1, 0.62, 1.55, 0.8, 1.2, 0.62, 1, 1.4]; const r0 = Math.abs(Math.round(sg.u0 / 4) * 3 + (sg.side === 'A' ? 0 : 5) + z.id) % RH.length;
     const ws: number[] = []; let sum = 0; while (sum + RH[(r0 + ws.length) % RH.length] * fr * 0.5 < len && ws.length < 64) { const w = RH[(r0 + ws.length) % RH.length] * fr; ws.push(w); sum += w; }
     if (!ws.length) { ws.push(len); sum = len; }
-    let u = sg.u0; for (const w of ws) { const u1 = u + (w * len) / sum; lot(sg.side, sg.vWall, sg.vSpine, u, u1, sg.window); u = u1; }
+    // v1.18: lots the player has joined into one room (`z.rooms`: a stretch of this side) are laid as one lot, from
+    // the first of them to the last; the others are cut exactly as before
+    const cuts: [number, number][] = []; { let u = sg.u0; for (const w of ws) { const u1 = u + (w * len) / sum; cuts.push([u, u1]); u = u1; } }
+    const roomAt = (a: number, b: number) => (z.rooms ?? []).findIndex(r => r.side === sg.side && (a + b) / 2 > r.u0 && (a + b) / 2 < r.u1);
+    for (let i = 0; i < cuts.length; i++) { const r = roomAt(cuts[i][0], cuts[i][1]); let j = i; if (r >= 0) while (j + 1 < cuts.length && roomAt(cuts[j + 1][0], cuts[j + 1][1]) === r) j++;
+      lot(sg.side, sg.vWall, sg.vSpine, cuts[i][0], cuts[j][1], sg.window); i = j; }
   }
 
   const dA = Math.max(0, vs0 - hA), dB = Math.max(0, S - hB - vs1);
