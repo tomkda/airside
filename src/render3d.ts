@@ -7,7 +7,7 @@
 //
 // The static scene is rebuilt only when the layout, the level of detail or the selection changes; aircraft,
 // bridges, vehicles, cars and people are instanced and move every frame. New buildings rise into place.
-import { USES, TOWER, GREAT } from './config';
+import { USES, TOWER, GREAT, ROOFS } from './config';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Pt, Rect, dist, sub, norm, add, mul, lerpPt, polyLen, sliceLine, offsetLine, segDist } from './geom';
@@ -1021,6 +1021,15 @@ function massing(z: Zone, z0: number, z1: number, sel: boolean, solid: Box[], gl
     for (let k = 0; k < N; k++) { const t0 = (k / N) * Math.PI / 2, t1 = ((k + 1) / N) * Math.PI / 2; const hw = a * Math.cos(t0);
       roofs.push({ ...along(in0, long - in0, across / 2 - hw, across / 2 + hw), z0: top + rise * Math.sin(t0), z1: top + rise * Math.sin(t1) + 0.05, c: roofC, plain: k > 0 }); }
     const rw = Math.min(3, across * 0.08); const r0 = piece ? in0 : in0 + 2; glazing.push({ ...along(r0, long - r0, across / 2 - rw, across / 2 + rw), z0: top + rise, z1: top + rise + 0.9, c: GLASS.concourse });
+    return;
+  }
+  if ((S.roof === 'wave' || S.roof === 'folded') && big && across >= 18) {
+    // v1.24: a roof that moves: strips across the building, each at the height of the wave (or the fold) where it stands
+    // along the whole building, so a bent pier's lengths carry one roof; oversailing by the eave
+    const amp = Math.min(ROOFS.max, across * ROOFS.amp), wave = S.roof === 'wave';
+    for (let q0 = 0; q0 < long - 0.05; q0 += ROOFS.strip) { const q1 = Math.min(long, q0 + ROOFS.strip), s = off + (q0 + q1) / 2;
+      const h = wave ? amp * (0.5 - 0.5 * Math.cos((2 * Math.PI * s) / ROOFS.waveLen)) : amp * (1 - Math.abs(((s % ROOFS.foldLen) / ROOFS.foldLen) * 2 - 1));
+      roofs.push({ ...along(q0, q1, -e * 0.5, across + e * 0.5), z0: top, z1: top + 0.45 + h, c: roofC, plain: true }); }
     return;
   }
   if (S.roof === 'monitors' && big && across >= 18 && total >= 30) {

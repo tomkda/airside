@@ -582,10 +582,16 @@ export interface Bank { id: number; airline: string; hour: number; n: number; un
  *  form over the body (a flat slab with a clerestory, a barrel vault along the long axis, or a flat slab with
  *  roof lights across it every few bays); `eave` how far the roof oversails the wall, `fins` vertical blades outside
  *  the long walls at half-bay centres, `band` a solid spandrel under the glass (metres high, 0 for none). */
-export interface Style { name: string; note: string; roof: 'flat' | 'vault' | 'monitors'; roofC: string; edgeC: string; plinth: string; mullion: string; glass?: string; eave: number; fins: boolean; finC: string; band: number; bandC: string }
+export interface Style { name: string; note: string; roof: 'flat' | 'vault' | 'monitors' | 'wave' | 'folded'; roofC: string; edgeC: string; plinth: string; mullion: string; glass?: string; eave: number; fins: boolean; finC: string; band: number; bandC: string }
 export const STYLES: Style[] = [
   { name: 'Model white', note: 'flat white roof, clerestory, slim mullions', roof: 'flat', roofC: '#F1ECE2', edgeC: '#F1ECE2', plinth: '#8C8576', mullion: '#E4DDCF', eave: 0.8, fins: false, finC: '#E4DDCF', band: 0, bandC: '#8C8576' },
   { name: 'Vaulted', note: 'a long barrel vault with a glazed ridge, white steel', roof: 'vault', roofC: '#F4F0E8', edgeC: '#E6E0D3', plinth: '#8C8576', mullion: '#F0EBE0', glass: '#C3D0D2', eave: 1.6, fins: false, finC: '#F0EBE0', band: 0, bandC: '#8C8576' },
   { name: 'Timber and fins', note: 'warm timber roof with deep eaves, vertical fins, roof lights', roof: 'monitors', roofC: '#D9C7A6', edgeC: '#B38B5A', plinth: '#7A6E5E', mullion: '#9A7447', glass: '#AFC0BF', eave: 3.2, fins: true, finC: '#B38B5A', band: 0, bandC: '#7A6E5E' },
   { name: 'Concrete bands', note: 'board-marked concrete, a deep spandrel under ribbon glazing, heavy roof', roof: 'monitors', roofC: '#CFCABF', edgeC: '#B9B3A6', plinth: '#8E897D', mullion: '#A8A295', glass: '#9DAEB3', eave: 1.8, fins: false, finC: '#A8A295', band: 2.2, bandC: '#C2BCAF' },
+  // v1.24: roofs that move
+  { name: 'Wave', note: 'a white roof that rises and falls along the building, deep eaves, pale glass', roof: 'wave', roofC: '#F3EFE6', edgeC: '#E2DCCF', plinth: '#8C8576', mullion: '#ECE6DA', glass: '#BFD0D6', eave: 2.8, fins: false, finC: '#ECE6DA', band: 0, bandC: '#8C8576' },
+  { name: 'Folded plate', note: 'a folded roof in bronze, ridge after ridge, with fins and dark glass', roof: 'folded', roofC: '#B79A72', edgeC: '#8E744E', plinth: '#6F665A', mullion: '#8E744E', glass: '#93A8AE', eave: 2.2, fins: true, finC: '#8E744E', band: 0, bandC: '#6F665A' },
 ];
+/** v1.24: the moving roofs: a wave `waveLen` m from crest to crest, a fold every `foldLen` m; both rise up to `amp` of the
+ *  building's width (at most `max` m) and are built in strips `strip` m wide across the building. */
+export const ROOFS = { waveLen: 60, foldLen: 15, amp: 0.11, max: 6, strip: 3 };
