@@ -1,6 +1,7 @@
 // Canvas renderer. Reads sim state, never writes it.
 // Far zoom reads as an airport-diagram print; zooming in reveals fit-out, people and vehicles.
 // "2.5D" is an oblique projection: y compresses and heights lift toward the top of the screen.
+import { TOWER } from './config';
 import { runwayExits } from './airfield';
 import { Pt, Rect, add, mul, sub, norm, clamp, center, dist, sliceLine, offsetLine, polyLen, along, ribbon, segDist } from './geom';
 import { PAL, SITE, ZONES, LEVELS, Level, TUNE, TAXI_CLASSES, CLASSES, COMMERCE, FRONTAGE, Lod, GROWTH, WeatherKind, MOVER, LOS, STYLES, Style, FOOT , HIGHWAY } from './config';
@@ -866,6 +867,12 @@ export class Renderer {
           const c0 = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 }; const q = sh.pts.map(p => ({ x: c0.x + (p.x - c0.x) * 0.86, y: c0.y + (p.y - c0.y) * 0.86 }));
           g.setLineDash([6, 4]); g.strokeStyle = 'rgba(60,90,120,0.6)'; g.lineWidth = 1.1; this.path(q, top); g.stroke();
           g.beginPath(); for (const [a, b] of [[q[0], q[2]], [q[1], q[3]]]) { const [ax, ay] = this.P(a.x, a.y, top), [bx, by] = this.P(b.x, b.y, top); g.moveTo(ax, ay); g.lineTo(bx, by); } g.lineWidth = 0.7; g.stroke(); g.setLineDash([]); }
+        if (sh.use === 'tower' && sh.floors && on && z > 0.8) {   // (v1.22: a lounge tower: its floor plates one over the other, each stepped in and turned, and the deck)
+          const c0 = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 };
+          for (let k = 0; k < sh.floors; k++) { const sc = 0.94 - TOWER.step * k, a = ((k % 2 ? 1 : -1) * TOWER.turn * k * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a);
+            const q = sh.pts.map(p => ({ x: c0.x + ((p.x - c0.x) * ca - (p.y - c0.y) * sa) * sc, y: c0.y + ((p.x - c0.x) * sa + (p.y - c0.y) * ca) * sc }));
+            g.strokeStyle = `rgba(47,93,124,${0.35 + 0.12 * k})`; g.lineWidth = k === sh.floors - 1 ? 1.6 : 0.9; this.path(q, top); g.stroke(); if (k === sh.floors - 1) { g.fillStyle = 'rgba(200,222,232,0.35)'; g.fill(); } }
+          if (z > 1.4) this.label(`TOWER · ${sh.floors} FLOORS · DECK`, c0, top, 6.5, '#F4EDDF', { weight: 800, spacing: 0.6, bg: 'rgba(28,36,48,0.85)' }); }
         if (df && z > 0.6) this.serpentine(sh.pts, top);
         const sel = this.selected?.kind === 'zone' && this.selected.id === zoneId && this.selected.key === sh.key;
         if (sel) { g.strokeStyle = PAL.select; g.lineWidth = 2.5; this.path(sh.pts, top); g.stroke(); }

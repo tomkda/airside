@@ -3,7 +3,7 @@
 // Everything moves on networks: aircraft on taxiways, cars on roads, people through doors, cores and sidewalks.
 import { lounges, seatsOf } from './seating';
 import { lotPlan } from './fitout';
-import { USES } from './config';
+import { USES, TOWER } from './config';
 import { Pt, add, mul, dist, polyLen, along, rng, clamp, center, segDist } from './geom';
 import { COMBINE } from './combine';
 import { WANT, ROUTES, BAGS, PARK, BANK, Bank, GROUND, CLASSES, AcClass, Cls, AIRLINES, Airline, Level, SITE, TUNE, ZONES, ZoneType, ShopType, COMMERCE, GROWTH, UNLOCKS, Unlock, UnlockId, WEATHER, WeatherKind, Offer, Deal, ROADS, MOVER, YIELD } from './config';
@@ -1056,7 +1056,7 @@ export class Sim {
       else { N.seat[0]++; if (dwell > WANT.stand) p.sat += WANT.seatSat; } }
     { const g = p.flight.gate; let near = this.gardenCache.get(g.id);   // (v1.17: a garden by the gate; v1.19: or a square under its lantern, felt from further off)
       if (near === undefined) { near = 0; for (const z of this.termOf(p.flight)?.zones ?? []) if (z.type === 'concourse') for (const sh of this.d.shops.get(z.id) ?? []) { const dd = Math.hypot(sh.door.x - g.door.x, sh.door.y - g.door.y);
-          if (sh.use === 'garden' && dd <= USES.gardenNear) near = Math.max(near, USES.gardenSat); if (sh.use === 'square' && dd <= USES.squareNear) near = Math.max(near, USES.squareSat); } this.gardenCache.set(g.id, near); }
+          if (sh.use === 'garden' && dd <= USES.gardenNear) near = Math.max(near, USES.gardenSat); if (sh.use === 'square' && dd <= USES.squareNear) near = Math.max(near, USES.squareSat); if (sh.use === 'tower' && dd <= TOWER.near) near = Math.max(near, TOWER.sat); } this.gardenCache.set(g.id, near); }
       if (near && dwell > 5) { p.sat += near; const N = this.stats.needs!; N.garden = (N.garden ?? 0) + 1; } }
     if (dwell > 20 && p.flight.gate.zone.tier === 1) p.sat += 4;
     else if (dwell > 40) p.sat -= 3;
