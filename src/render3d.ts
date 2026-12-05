@@ -7,7 +7,7 @@
 //
 // The static scene is rebuilt only when the layout, the level of detail or the selection changes; aircraft,
 // bridges, vehicles, cars and people are instanced and move every frame. New buildings rise into place.
-import { USES, TOWER } from './config';
+import { USES, TOWER, GREAT } from './config';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Pt, Rect, dist, sub, norm, add, mul, lerpPt, polyLen, sliceLine, offsetLine, segDist } from './geom';
@@ -506,7 +506,7 @@ export class Renderer3D {
       // from its edge. Other kerbs keep the low canopy over the sidewalk.
       const hallZ = d.zones.find(q => q.id === z.auto?.module);
       if (z.level === 1 && z.auto?.deck === 'dep' && hallZ?.type === 'checkin') {
-        const top = LEVELS[1].z1, out = Math.min(D * 0.72, 22), col = plainS ? '#7C725F' : CS.finC;
+        const top = LEVELS[1].z1 + (hallZ.tall ? GREAT.rise : 0), out = Math.min(D * (hallZ.tall ? 0.9 : 0.72), hallZ.tall ? 30 : 22), col = plainS ? '#7C725F' : CS.finC;   // (v1.23: a great hall's roof sweeps further over its kerb, at its own height)
         misc.push({ ...fbox(-1.2, out), z0: top - 0.15, z1: top + 0.75, c: plainS ? ROOF : CS.roofC });
         misc.push({ ...fbox(out - 0.2, out + 0.35), z0: top - 0.5, z1: top + 0.95, c: plainS ? '#CFC6B4' : CS.edgeC });
         misc.push({ ...fbox(out - 0.05, out + 0.1), z0: top - 2.6, z1: top - 0.5, c: '#B9CACD', plain: true });
@@ -674,14 +674,14 @@ export class Renderer3D {
         const P = barPieces(z), total = P.reduce((t, q) => t + q.w, 0); let off = 0;
         for (const q of P) {
           const n0 = [solid.length, glazing.length, roofs.length];
-          massing({ ...z, x: q.x, y: q.y, w: q.w, h: q.h, rot: undefined, bend: undefined, taper: undefined, twist: undefined }, L.z0, L.z1, sel, solid, glazing, roofs, true, { S, off, total }); off += q.w;
+          massing({ ...z, x: q.x, y: q.y, w: q.w, h: q.h, rot: undefined, bend: undefined, taper: undefined, twist: undefined }, L.z0, L.z1 + (z.tall ? GREAT.rise : 0), sel, solid, glazing, roofs, true, { S, off, total }); off += q.w;
           const pv = centreOf(q); [solid, glazing, roofs].forEach((arr, k) => { for (let i = n0[k]; i < arr.length; i++) { arr[i].rot = q.rot; arr[i].px = pv.x; arr[i].py = pv.y; } });
         }
         continue;
       }
       if (!openSite(z) || z.rot) {
         const n0 = [solid.length, glazing.length, roofs.length];
-        massing(z, L.z0, L.z1, sel, solid, glazing, roofs, false, { S, touch: S.eave > 1.2 || S.fins ? touching(z) : undefined });
+        massing(z, L.z0, L.z1 + (z.tall ? GREAT.rise : 0), sel, solid, glazing, roofs, false, { S, touch: S.eave > 1.2 || S.fins ? touching(z) : undefined });
         // a turned building: every piece of its massing turns about the building's centre
         if (z.rot) { const pv = centreOf(z); [solid, glazing, roofs].forEach((arr, k) => { for (let i = n0[k]; i < arr.length; i++) { arr[i].rot = z.rot; arr[i].px = pv.x; arr[i].py = pv.y; } }); }
         continue;

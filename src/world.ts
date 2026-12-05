@@ -37,7 +37,7 @@ export interface Zone {
   /** v1.22: how many lounge floors a lounge tower has, by lot key (absent: `TOWER.floors`) */ towerFloors?: Record<string, number>;
   /** v1.18: lots joined into one room: a stretch (`u0`–`u1` on the frame's long axis) of one side, with its use if it has one */ rooms?: { side: string; u0: number; u1: number; use?: Use }[];
   /** v0.10: parking decks (1 = surface lot), and a mezzanine floor over a concourse's spine. */
-  floors?: number; mezz?: boolean;
+  floors?: number; mezz?: boolean; /** v1.23: a check-in hall of double height */ tall?: boolean;
   /** v0.8: the terminal site this module belongs to. */
   site?: number;
   /** Generated, never saved: a curb grown by a road running along this terminal face (frontage.ts). */
@@ -112,6 +112,7 @@ export function migrateWorld(w: World): World {
   // v0.56: built stands are points with the price paid; anything else is dropped (the concourse then has what it had).
   for (const z of w.zones) if (z.stands !== undefined) {
     if (z.type !== 'concourse' || !Array.isArray(z.rooms)) delete z.rooms; else { z.rooms = z.rooms.filter(r => r && typeof r.side === 'string' && isFinite(r.u0) && isFinite(r.u1) && r.u1 > r.u0).map(r => ({ side: r.side, u0: r.u0, u1: r.u1, ...(r.use && USE_IDS.includes(r.use) ? { use: r.use } : {}) })); if (!z.rooms.length) delete z.rooms; }
+    if (z.type !== 'checkin' || z.tall !== true) delete z.tall;
     if (z.type !== 'concourse' || !z.towerFloors || typeof z.towerFloors !== 'object') delete z.towerFloors; else for (const k of Object.keys(z.towerFloors)) { const n = Math.round(z.towerFloors[k]); if (!(n >= 2 && n <= 6)) delete z.towerFloors[k]; else z.towerFloors[k] = n; }
     if (z.type !== 'concourse' || !z.uses || typeof z.uses !== 'object') delete z.uses; else for (const k of Object.keys(z.uses)) if (!USE_IDS.includes(z.uses[k])) delete z.uses[k];
     if (z.type !== 'concourse' || !Array.isArray(z.noStand)) delete z.noStand; else z.noStand = z.noStand.filter(q => q && isFinite(q.x) && isFinite(q.y)).map(q => ({ x: q.x, y: q.y }));

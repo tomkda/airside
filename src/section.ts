@@ -3,7 +3,7 @@
 // returns what the cut passes through; ui.ts draws it.
 import { CLASSES, Cls, LEVELS, STYLES, Style, ZoneType } from './config';
 import { Pt, add, mul, sub, norm, dist, segIntersection, pointInPoly } from './geom';
-import { USES } from './config';
+import { USES, GREAT } from './config';
 import { heart, inZone } from './shapes';
 import { Derived, World, Zone, Site, styleOfZone, wayWidth, runwayWidth } from './world';
 
@@ -52,7 +52,7 @@ export function sectionAlong(world: World, d: Derived, a: Pt, b: Pt, name: strin
     for (let s = 0; s <= len + 1; s += 1) { const inside = s <= len && inZone(at(s), z);
       if (inside && run === null) run = s;
       if (!inside && run !== null) { if (s - run >= 2) { const L = LEVELS[z.level]; const flat = z.type === 'parking' || z.type === 'rideshare';
-          slabs.push({ s0: run, s1: s, z0: L.z0, z1: flat ? L.z0 + (z.floors ? z.floors * 3.2 : 0.4) : z.type === 'curb' ? L.z0 + 0.4 : L.z1, type: z.type, level: z.level, style: styleOfZone(world, d, z) ?? STYLES[0], ...(z.mezz ? { mezz: true } : {}), ...(z.floors ? { floors: z.floors } : {}), ...(z.auto ? { auto: true } : {}) }); }
+          slabs.push({ s0: run, s1: s, z0: L.z0, z1: flat ? L.z0 + (z.floors ? z.floors * 3.2 : 0.4) : z.type === 'curb' ? L.z0 + 0.4 : L.z1 + (z.tall ? GREAT.rise : 0), type: z.type, level: z.level, style: styleOfZone(world, d, z) ?? STYLES[0], ...(z.mezz ? { mezz: true } : {}), ...(z.floors ? { floors: z.floors } : {}), ...(z.auto ? { auto: true } : {}) }); }
         run = null; } } }
   slabs.sort((p, q) => p.s0 - q.s0 || p.level - q.level);
   // v1.20: a square's lantern, where the cut runs under it

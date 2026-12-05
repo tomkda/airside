@@ -385,6 +385,9 @@ export const HALL = { minDia: 60, maxDia: 400, shapes: [{ sides: 32, name: 'Roun
  *  (`wcSat`) one over `wcFar` m from their gate (the plan lays cores about every 160 m, so nobody in a planned
  *  concourse is further than that). `foodSat`: wanted a meal and found none to be had. */
 export const WANT = { stand: 15, standSat: 0.2, standMax: 6, seatSat: 1, wcOf: 2, wcFar: 120, wcSat: 2, foodSat: 2 };
+/** v1.23: a great hall: a check-in hall of double height. Its roof stands `rise` m higher, on tall glazing; it costs
+ *  `cost` a m² of floor; everyone who checks in under it is `sat` the happier. Game tuning. */
+export const GREAT = { rise: 9, cost: 900, sat: 1.5 };
 /** v1.22: a lounge tower: lounges stacked over a concourse room, each floor set back and turned a little from the one
  *  below so that it has a terrace, with an open viewing deck under a canopy on top. `floors` by default (`min`–`max`);
  *  `floorH` m a floor; `cost` a m² a floor to build; each floor above the first adds `cap` of the room's lounge places
