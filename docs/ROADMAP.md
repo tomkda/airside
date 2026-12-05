@@ -15,6 +15,7 @@ This overrides the order of work below. What it means for the list:
   - *v1.11:* stands come with the building (no building them one by one, no taxiway to line up), and a round hub standing by itself has gates all round.
   - *Next candidates:* a runway and its taxiway in one drag; a terminal's access road laid with the terminal; taxiway classes and widening hidden unless asked for; the forecourt's scheme chosen silently.
 - *v1.12:* people sit in the seats that are drawn (gate lounges, cafés, restaurants, lounges).
+- *v1.22:* lounge towers: stacked lounges with terraces and a viewing deck (the owner's ask at v1.21: double-height spaces, lounge towers with outdoor decks and viewing spaces, and a more dynamic look from generated design elements). Next: a double-height great hall for check-in; roofs that move (a wave, a folded plate, a canopy that sweeps over the kerb); passengers on the terraces and the deck.
 - *v1.21:* hover a passenger to read their journey. Next for it: pin one and follow them through the building.
 - *v1.20:* the lantern in the section, and glazed with mullions in the model.
 - *v1.19:* a square under a glazed lantern: the first tall space, and the first room that lifts its neighbours. Next for volume: the lantern in the section, a double-height check-in hall, a mezzanine that looks down into a square.

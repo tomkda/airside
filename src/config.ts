@@ -385,6 +385,12 @@ export const HALL = { minDia: 60, maxDia: 400, shapes: [{ sides: 32, name: 'Roun
  *  (`wcSat`) one over `wcFar` m from their gate (the plan lays cores about every 160 m, so nobody in a planned
  *  concourse is further than that). `foodSat`: wanted a meal and found none to be had. */
 export const WANT = { stand: 15, standSat: 0.2, standMax: 6, seatSat: 1, wcOf: 2, wcFar: 120, wcSat: 2, foodSat: 2 };
+/** v1.22: a lounge tower: lounges stacked over a concourse room, each floor set back and turned a little from the one
+ *  below so that it has a terrace, with an open viewing deck under a canopy on top. `floors` by default (`min`–`max`);
+ *  `floorH` m a floor; `cost` a m² a floor to build; each floor above the first adds `cap` of the room's lounge places
+ *  and `rent` of its rent; `turn` degrees and `step` (of the plan) each floor turns and steps in; the deck is felt by
+ *  passengers at gates within `near` m (`sat`). Game tuning. */
+export const TOWER = { floors: 3, min: 2, max: 6, floorH: 4.6, cost: 2600, cap: 0.8, rent: 0.7, turn: 5, step: 0.05, near: 160, sat: 2 };
 /** v1.17: rooms of the airport's own. `cost` to fit one out, a m² (game tuning). `spill`: a passenger with no seat
  *  in their gate's lounge takes one in open seating this near the gate (m). A garden within `gardenNear` m of the gate
  *  adds `gardenSat` to a waiting passenger's satisfaction. */

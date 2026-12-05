@@ -7,7 +7,7 @@
 //
 // The static scene is rebuilt only when the layout, the level of detail or the selection changes; aircraft,
 // bridges, vehicles, cars and people are instanced and move every frame. New buildings rise into place.
-import { USES } from './config';
+import { USES, TOWER } from './config';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Pt, Rect, dist, sub, norm, add, mul, lerpPt, polyLen, sliceLine, offsetLine, segDist } from './geom';
@@ -631,6 +631,21 @@ export class Renderer3D {
     }
     // ---- buildings: a glazed box under a white roof, or opened up (glass walls, floor and fit-out)
     const solid: Box[] = []; const glazing: Box[] = []; const see: Box[] = []; const fit: Box[] = []; const roofs: Box[] = [];
+    // v1.22: lounge towers: floor plates stacked over the room, each stepped in and turned a little from the one below (so
+    // every floor has a terrace on the slab under it), glazed with mullions, glass balustrades, and on top an open
+    // deck under a canopy on four posts. Not while the terminal is opened up.
+    if (this.ren.lod !== 'terminal') for (const z of d.zones) if (z.type === 'concourse') for (const sh of d.shops.get(z.id) ?? []) { if (sh.use !== 'tower' || !sh.floors || sh.pts.length !== 4) continue;
+      const c0 = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 }; const S = styleOf(z); const base = LEVELS[z.level].z1;
+      const plate = (sc: number, deg: number) => { const a = (deg * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a); return sh.pts.map(p => ({ x: c0.x + ((p.x - c0.x) * ca - (p.y - c0.y) * sa) * sc, y: c0.y + ((p.x - c0.x) * sa + (p.y - c0.y) * ca) * sc })); };
+      for (let k = 0; k < sh.floors; k++) { const sc = 0.9 - TOWER.step * k, deg = (k % 2 ? 1 : -1) * TOWER.turn * k, z0 = base + k * TOWER.floorH; const q = plate(sc, deg);
+        glazing.push({ ...furnBox({ t: 'box', pts: q, c: 6, h: TOWER.floorH - 0.5 }, z0), c: '#A9C6D6', plain: false });
+        for (let e = 0; e < 4; e++) { const a = q[e], b = q[(e + 1) % 4]; const Le = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.round(Le / 3)); for (let i = 0; i < n; i++) { const t = i / n; roofs.push({ x: a.x + (b.x - a.x) * t - 0.12, y: a.y + (b.y - a.y) * t - 0.12, w: 0.24, h: 0.24, z0, z1: z0 + TOWER.floorH - 0.5, c: S.finC ?? '#6E675B', plain: true }); } }
+        // (the slab over it reaches out as the terrace of the floor above, with a glass balustrade round its edge)
+        roofs.push({ ...furnBox({ t: 'box', pts: plate(sc + 0.09, deg), c: 0, h: 0.5 }, z0 + TOWER.floorH - 0.5), c: S.roofC, plain: false });
+        glazing.push({ ...furnBox({ t: 'box', pts: plate(sc + 0.085, deg), c: 6, h: 1.1 }, z0 + TOWER.floorH), c: '#C4D8E2', plain: true }); }
+      const top = base + sh.floors * TOWER.floorH, scT = 0.9 - TOWER.step * (sh.floors - 1), degT = ((sh.floors - 1) % 2 ? 1 : -1) * TOWER.turn * (sh.floors - 1);
+      for (const p of plate(scT * 0.62, degT + 8)) roofs.push({ x: p.x - 0.2, y: p.y - 0.2, w: 0.4, h: 0.4, z0: top, z1: top + 3.6, c: S.finC ?? '#6E675B', plain: true });
+      roofs.push({ ...furnBox({ t: 'box', pts: plate(scT * 0.82, degT + 8), c: 0, h: 0.35 }, top + 3.6), c: S.roofC, plain: false }); }
     // v1.19: a square's lantern: a glazed box standing above the roof over the room, under a cap (not while the terminal is opened up)
     if (this.ren.lod !== 'terminal') for (const z of d.zones) if (z.type === 'concourse') for (const sh of d.shops.get(z.id) ?? []) { if (sh.use !== 'square' || sh.pts.length !== 4) continue;
       const c0 = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 }; const at = (k: number) => sh.pts.map(p => ({ x: c0.x + (p.x - c0.x) * k, y: c0.y + (p.y - c0.y) * k })); const top = LEVELS[z.level].z1;

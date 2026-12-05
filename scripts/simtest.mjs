@@ -218,6 +218,15 @@ console.log('log:', sim.log.slice(0, 6));
     const dw = s14.pax.filter(p => p.stage === 'dwell'); const st = dw.map(p => s14.story(p)); const ok = st.filter((t, k) => t.startsWith('Flying ' + dw[k].flight.code + ' from ' + dw[k].flight.gate.num + ' at ') && t.includes(' · now waiting to board · ') && ['content', 'fine', 'put out', 'unhappy'].some(m => t.includes(' · ' + m + ' ('))).length;
     const told = dw.filter(p => (p.log ?? []).length >= 2).length; console.log('stories: ' + ok + ' of ' + dw.length + ' waiting passengers tell theirs, ' + told + ' with two things or more to report | e.g. ' + st[0]);
     check('every waiting passenger has a story of where they are bound, what they are doing and how they feel', dw.length > 50 && ok === dw.length && told > dw.length * 0.5); }
+  // v1.22: a lounge tower. Two lots joined as a tower of four floors are a lounge with far more places and rent than
+  // the same room as one lounge, the section shows its floors, the deck is felt at the gates, premium passengers use it
+  { const mk = (use, fl) => { const w = sampleWorld(); const s = new Sim(w, 7); s.relayout(); const c = w.zones.find(z => z.type === 'concourse'); const L0 = s.d.shops.get(c.id).filter(q => !q.court && q.tenant !== 'dutyfree' && q.side === 'B').sort((p, q) => p.u0 - q.u0);
+      const i = L0.findIndex((q, k) => k > 3 && L0[k + 1] && Math.abs(L0[k + 1].u0 - q.u1) < 0.6 && Math.abs(L0[k + 1].depth - q.depth) < 1); c.rooms = [{ side: 'B', u0: L0[i].u0 - 0.2, u1: L0[i + 1].u1 + 0.2, use }]; s.relayout();
+      const sh = s.d.shops.get(c.id).find(q => q.use === use); if (fl) { c.towerFloors = { [sh.key]: fl }; s.relayout(); } return { s, w, c, sh: s.d.shops.get(c.id).find(q => q.use === use) }; };
+    const one = mk('lounge'), tw = mk('tower', 4); const mx = (tw.sh.pts[0].x + tw.sh.pts[2].x) / 2; const cut = sectionAlong(tw.w, tw.s.d, { x: mx, y: tw.c.y + tw.c.h + 200 }, { x: mx, y: tw.c.y - 150 }, 'x');
+    tw.s.startDay(); while (tw.s.day < 1 && tw.s.t < 23.9 * 60) tw.s.step(0.25); const used = tw.s.lotDay.get(tw.sh.id)?.visits ?? 0;
+    console.log('a lounge tower: ' + tw.sh.kind + ', ' + tw.sh.floors + ' floors, room for ' + tw.sh.cap + ' (one lounge: ' + one.sh.cap + '), rent ' + Math.round(tw.sh.rent) + ' (' + Math.round(one.sh.rent) + ') | in the section ' + (cut.towers[0]?.floors ?? 0) + ' floors from +' + (cut.towers[0]?.z0 ?? '-') + ' | used by ' + used + ', waited within reach of its deck ' + (tw.s.stats.needs.garden ?? 0) + ' | missed ' + tw.s.stats.missed);
+    check('a tower of four floors holds and pays far more than one lounge on the same room, shows its floors in the section, is used, and its deck is felt at the gates', tw.sh.kind === 'Lounge tower' && tw.sh.floors === 4 && tw.sh.cap > one.sh.cap * 2.5 && tw.sh.rent > one.sh.rent * 2 && cut.towers.length === 1 && cut.towers[0].floors === 4 && used > 10 && (tw.s.stats.needs.garden ?? 0) > 300 && tw.s.stats.missed === 0); }
   if (bad) { console.log(bad + ' CHECK(S) FAILED'); process.exit(1); } }
 `;
 const dir = mkdtempSync(join(tmpdir(), 'simtest-'));

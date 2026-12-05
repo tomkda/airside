@@ -13,7 +13,7 @@ import {
   Site, siteOf, fitSite, isTerminalModule, inBuildable, padRect,
 } from './world';
 import { rectsOverlap, rectSegDist, segsIntersect, segDist, add, mul } from './geom';
-import { ROUNDS, MOVER, PIER, HALL, ACCESS, WANT, USES } from './config';
+import { ROUNDS, MOVER, PIER, HALL, ACCESS, WANT, USES, TOWER } from './config';
 import type { Use, Shop } from './world';
 import { OWN_USE } from './world';
 import { hwyNear, hwyDist } from './ways';
@@ -2512,9 +2512,11 @@ export class UI {
       .map(([t, v]) => `<dt class="small">${TENANTS[t].label}${t === sh.tenant ? ' ✓' : ''}</dt><dd>${bar(v, v.toFixed(2))}</dd>`).join('');
     return `</dl><h3>Lot ${esc(sh.key)} · ${esc(sh.kind)}${leased ? '' : ' <span class="muted">(for lease)</span>'}</h3><dl class="kv">
       <dt>Size</dt><dd>${n0(sh.frontage)} m frontage × ${n0(sh.depth)} m deep · ${n0(sh.area)} m² · ${sh.tenant === 'dutyfree' ? 'walk-through store' : depthClass(sh.depth)}${sh.window ? ' · apron view' : ''}</dd>
-      ${sh.tenant === 'dutyfree' || sh.court ? '' : `<dt>Use</dt><dd><div class="seg">${([['', 'Best bidder'], ['food', 'Food'], ['retail', 'Shops'], ['lounge', 'Lounge'], ['seating', 'Seating'], ['garden', 'Garden'], ['square', 'Square']] as [string, string][]).map(([u, l]) => `<button data-act="use:${u}" aria-pressed="${(sh.use ?? '') === u}">${l}</button>`).join('')}</div>
+      ${sh.tenant === 'dutyfree' || sh.court ? '' : `<dt>Use</dt><dd><div class="seg">${([['', 'Best bidder'], ['food', 'Food'], ['retail', 'Shops'], ['lounge', 'Lounge'], ['tower', 'Tower'], ['seating', 'Seating'], ['garden', 'Garden'], ['square', 'Square']] as [string, string][]).map(([u, l]) => `<button data-act="use:${u}" aria-pressed="${(sh.use ?? '') === u}">${l}</button>`).join('')}</div>
         ${(() => { const rm = z.rooms?.find(r => r.side === sh.side && (sh.u0 + sh.u1) / 2 > r.u0 && (sh.u0 + sh.u1) / 2 < r.u1); const nb = (d: number) => this.lotBeside(z, sh, d);
           return `<div class="seg" style="margin-top:6px"><button data-act="room:-1" ${nb(-1) ? '' : 'disabled'}>◀ Take in the next lot</button><button data-act="room:1" ${nb(1) ? '' : 'disabled'}>Take in the next lot ▶</button>${rm ? '<button data-act="room:0">Split again</button>' : ''}</div>`; })()}
+        ${sh.use === 'tower' ? `<div class="seg" style="margin-top:6px"><button data-act="tower:-1" ${(sh.floors ?? 0) <= TOWER.min ? 'disabled' : ''}>− floor</button><button disabled>${sh.floors} lounge floors · deck</button><button data-act="tower:1" ${(sh.floors ?? 9) >= TOWER.max ? 'disabled' : ''}>+ floor · ${money(sh.area * TOWER.cost)}</button></div>
+        <div class="muted small">A lounge tower: ${sh.floors} floors of lounge over the concourse, each with a terrace, and a viewing deck under a canopy on top. Room for ${sh.cap} premium passengers at once. Passengers at gates within ${TOWER.near} m are the happier for the deck.</div>` : ''}
         <div class="muted small">${sh.use === 'seating' ? `Open seating of the airport's own: no rent. Passengers with no seat in a gate lounge within ${USES.spill} m sit here.` : sh.use === 'square' ? `A square under a glazed lantern, of the airport's own: no rent. Passengers waiting at gates within ${USES.squareNear} m are the happier for it, those with no seat sit on its benches, and the shopfronts within ${USES.front} m are seen by more of the walk.` : sh.use === 'garden' ? `A garden of the airport's own: no rent. Passengers waiting at gates within ${USES.gardenNear} m are the happier for it.` : sh.use ? 'Let to this kind of tenant whatever the bids say.' : `Say what this room is to be, or leave it to the best bidder. Seating and a garden are the airport's own: they pay no rent and cost ${money(USES.cost.seating)} and ${money(USES.cost.garden)} a m² to fit out.`}</div></dd>`}
       <dt>Footfall</dt><dd>${bar(sh.footScore, `${n0(sh.foot)} a day, weighted by time to spare${sh.measured ? '' : ' (estimated from the plan until passengers are counted)'}`)}</dd>
       <dt>Visibility</dt><dd>${bar(sh.vis, `${Math.round(sh.vis * 100)}% of the spine sees it`)}</dd>
@@ -3172,6 +3174,10 @@ export class UI {
       else if (a === 'mezz0') z.mezz = false;
       this.changed();
     }
+    else if (a.startsWith('tower:') && z && z.type === 'concourse' && sel?.kind === 'zone' && sel.key) {   // v1.22: a floor more or less on a lounge tower
+      const sh = (s.d.shops.get(z.id) ?? []).find(q => q.key === sel.key); if (!sh || sh.use !== 'tower') return; const n = clamp((sh.floors ?? TOWER.floors) + Number(a.slice(6)), TOWER.min, TOWER.max); if (n === sh.floors) return;
+      if (n > (sh.floors ?? 0) && !pay(sh.area * TOWER.cost)) return; (z.towerFloors ??= {})[sh.key] = n; this.changed(); this.toast(`The tower has ${n} lounge floors`);
+    }
     else if (a.startsWith('room:') && z && z.type === 'concourse' && sel?.kind === 'zone' && sel.key) {   // v1.18: join lots into one room, or split it again
       const dir = Number(a.slice(5)); const sh = (s.d.shops.get(z.id) ?? []).find(q => q.key === sel.key); if (!sh) return;
       const mid = (q: Shop) => (q.u0 + q.u1) / 2; const k = (z.rooms ?? []).findIndex(r => r.side === sh.side && mid(sh) > r.u0 && mid(sh) < r.u1);
@@ -3190,12 +3196,12 @@ export class UI {
     }
     else if (a.startsWith('use:') && z && z.type === 'concourse' && sel?.kind === 'zone' && sel.key) {   // v1.17: say what a lot is to be
       const u = a.slice(4) as Use | ''; const sh = (s.d.shops.get(z.id) ?? []).find(q => q.key === sel.key); if (!sh || (sh.use ?? '') === u) return;
-      const c = u && OWN_USE[u] ? sh.area * USES.cost[u] : 0; if (c && !pay(c)) return;
+      const c = u === 'tower' ? sh.area * TOWER.cost * ((z.towerFloors?.[sh.key] ?? TOWER.floors) - 1) : u && OWN_USE[u] ? sh.area * USES.cost[u] : 0; if (c && !pay(c)) return;
       const rm = z.rooms?.find(r => r.side === sh.side && (sh.u0 + sh.u1) / 2 > r.u0 && (sh.u0 + sh.u1) / 2 < r.u1);   // (a joined room carries its own use)
       if (rm) { if (u) rm.use = u; else delete rm.use; }
       else { z.uses ??= {}; if (u) z.uses[sh.key] = u; else delete z.uses[sh.key]; if (!Object.keys(z.uses).length) delete z.uses; }
-      if (rm) { this.changed(); this.toast(u ? `The room is ${u === 'seating' ? 'open seating' : u === 'garden' ? 'a garden' : u === 'square' ? 'a square under a lantern' : 'kept for ' + (u === 'food' ? 'food' : u === 'retail' ? 'shops' : 'a lounge')}${c ? ` · ${money(c)}` : ''}` : 'The room goes to the best bidder'); return; }
-      this.changed(); this.toast(u === 'seating' ? `Lot ${sh.key} is open seating${c ? ` · ${money(c)}` : ''}` : u === 'garden' ? `Lot ${sh.key} is a garden${c ? ` · ${money(c)}` : ''}` : u === 'square' ? `Lot ${sh.key} is a square under a lantern${c ? ` · ${money(c)}` : ''}` : u ? `Lot ${sh.key} is kept for ${u === 'food' ? 'food' : u === 'retail' ? 'shops' : 'a lounge'}` : `Lot ${sh.key} goes to the best bidder`);
+      if (rm) { this.changed(); this.toast(u ? `The room is ${u === 'seating' ? 'open seating' : u === 'garden' ? 'a garden' : u === 'square' ? 'a square under a lantern' : u === 'tower' ? 'a lounge tower' : 'kept for ' + (u === 'food' ? 'food' : u === 'retail' ? 'shops' : 'a lounge')}${c ? ` · ${money(c)}` : ''}` : 'The room goes to the best bidder'); return; }
+      this.changed(); this.toast(u === 'seating' ? `Lot ${sh.key} is open seating${c ? ` · ${money(c)}` : ''}` : u === 'garden' ? `Lot ${sh.key} is a garden${c ? ` · ${money(c)}` : ''}` : u === 'square' ? `Lot ${sh.key} is a square under a lantern${c ? ` · ${money(c)}` : ''}` : u === 'tower' ? `Lot ${sh.key} is a lounge tower${c ? ` · ${money(c)}` : ''}` : u ? `Lot ${sh.key} is kept for ${u === 'food' ? 'food' : u === 'retail' ? 'shops' : 'a lounge'}` : `Lot ${sh.key} goes to the best bidder`);
     }
     else if ((a === 'df0' || a === 'df1') && z && z.type === 'concourse') {
       z.dutyFree = a === 'df1'; this.changed();
@@ -3275,7 +3281,8 @@ const center4 = (r: Rect): Pt => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
  *  forecourt's ground road and deck, the aircraft on its stand, and what lies beyond. Heights are drawn 2.6 times the
  *  lengths' scale so two 9 m storeys read beside a 600 m cut. */
 function sectionSVG(sec: Section, W: number, H: number): string {
-  const pad = 46, k = (W - pad - 14) / sec.len, vk = Math.max(k, (H - 76) / 31), base = H - 44;
+  const hTop = Math.max(31, ...(sec.towers ?? []).map(q => q.z0 + q.floors * TOWER.floorH + 8), ...(sec.lanterns ?? []).map(q => q.z1 + 5));   // (v1.22: room for a tower)
+  const pad = 46, k = (W - pad - 14) / sec.len, vk = hTop > 31 ? (H - 76) / hTop : Math.max(k, (H - 76) / 31), base = H - 44;
   const X = (s: number) => pad + s * k, Y = (z: number) => base - z * vk; const f = (v: number) => v.toFixed(1);
   const INK = '#28241e', out: string[] = [];
   const rect = (x0: number, y0: number, x1: number, y1: number, fill: string, stroke = INK, sw = 1) => out.push(`<rect x="${f(Math.min(x0, x1))}" y="${f(Math.min(y0, y1))}" width="${f(Math.abs(x1 - x0))}" height="${f(Math.abs(y1 - y0))}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`);
@@ -3343,6 +3350,14 @@ function sectionSVG(sec: Section, W: number, H: number): string {
   text(W - 12, 13, 'heights drawn ' + (vk / k).toFixed(1) + '× the lengths', 8, 'end', 'rgba(40,36,30,0.6)', 500);
   const bar = sec.len > 500 ? 100 : 50; line(W - 14 - bar * k, H - 12, W - 14, H - 12, INK, 1.4); for (const x of [W - 14 - bar * k, W - 14]) line(x, H - 15, x, H - 9, INK, 1.2); text(W - 14 - bar * k / 2, H - 16, `${bar} m`, 8, 'middle', INK, 500);
   text(pad, H - 9, 'A', 10, 'middle', INK, 800); text(W - 26 - bar * k, H - 9, 'A', 10, 'middle', INK, 800);
+  // v1.22: lounge towers: floor on floor, each stepped in from the one below with its terrace, the deck and its canopy on top
+  for (const q of sec.towers ?? []) { const w = q.s1 - q.s0, mid = (q.s0 + q.s1) / 2;
+    for (let k = 0; k < q.floors; k++) { const hw = (w / 2) * (1 - TOWER.step * 1.6 * k), sh = (k % 2 ? 1 : -1) * w * 0.035 * k, z0 = q.z0 + k * TOWER.floorH;
+      rect(X(mid + sh - hw), Y(z0), X(mid + sh + hw), Y(z0 + TOWER.floorH - 0.5), 'rgba(170,200,215,0.6)', INK, 0.8); for (let s = mid + sh - hw + 3; s < mid + sh + hw - 1; s += 3) line(X(s), Y(z0), X(s), Y(z0 + TOWER.floorH - 0.5), 'rgba(40,36,30,0.45)', 0.5);
+      rect(X(mid + sh - hw - 2.2), Y(z0 + TOWER.floorH - 0.5), X(mid + sh + hw + 2.2), Y(z0 + TOWER.floorH), '#d9d2c2', INK, 0.8); }
+    const top = q.z0 + q.floors * TOWER.floorH, hwT = (w / 2) * (1 - TOWER.step * 1.6 * (q.floors - 1));
+    for (const s of [mid - hwT * 0.55, mid + hwT * 0.55]) line(X(s), Y(top), X(s), Y(top + 3.4), INK, 0.9); rect(X(mid - hwT * 0.8), Y(top + 3.4), X(mid + hwT * 0.8), Y(top + 3.8), '#cfc8b8', INK, 0.8);
+    if (X(q.s1) - X(q.s0) > 30) text(X(mid), Y(top + 3.8) - 4, 'LOUNGE TOWER', 7.5); }
   // v1.20: lanterns over squares: a glazed box on the roof with its mullions, a cap, and the daylight falling to the floor
   for (const q of sec.lanterns ?? []) { const x0 = X(q.s0), x1 = X(q.s1);
     out.push(`<polygon points="${f(x0)},${f(Y(q.z0))} ${f(x1)},${f(Y(q.z0))} ${f(x1 + (q.z0 - LEVELS[1].z0) * vk * 0.35)},${f(Y(LEVELS[1].z0))} ${f(x0 - (q.z0 - LEVELS[1].z0) * vk * 0.35)},${f(Y(LEVELS[1].z0))}" fill="rgba(255,244,200,0.35)" stroke="none"/>`);

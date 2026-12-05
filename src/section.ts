@@ -13,6 +13,7 @@ export interface SecSlab { s0: number; s1: number; z0: number; z1: number; type:
 export interface SecStrip { s: number; w: number; z: number; kind: 'road' | 'deck' | 'taxi' | 'runway' | 'walk' | 'bridge'; /** a footbridge: where along the cut it runs from and to, and which of its ends is a tower */ s0?: number; s1?: number; towers?: [boolean, boolean] }
 export interface Section {
   a: Pt; b: Pt; len: number; slabs: SecSlab[]; strips: SecStrip[];
+  /** v1.22: lounge towers the cut runs through: from and to along the cut at the roof, the roof's height and the floors */ towers?: { s0: number; s1: number; z0: number; floors: number }[];
   /** v1.20: the lanterns of squares the cut runs under: from and to along the cut, and from the roof to its top */ lanterns?: { s0: number; s1: number; z0: number; z1: number }[];
   /** the aircraft on the stand the cut runs through: its nose at `s`, nose towards the building */
   aircraft?: { s: number; len: number; cls: Cls; door: number; gate: string };
@@ -56,6 +57,10 @@ export function sectionAlong(world: World, d: Derived, a: Pt, b: Pt, name: strin
   slabs.sort((p, q) => p.s0 - q.s0 || p.level - q.level);
   // v1.20: a square's lantern, where the cut runs under it
   const lanterns: NonNullable<Section['lanterns']> = [];
+  const towers: NonNullable<Section['towers']> = [];
+  for (const z of d.zones) if (z.type === 'concourse') for (const sh of d.shops.get(z.id) ?? []) { if (sh.use !== 'tower' || !sh.floors || sh.pts.length !== 4) continue;
+    const c0 = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 }; const q = sh.pts.map(p => ({ x: c0.x + (p.x - c0.x) * 0.92, y: c0.y + (p.y - c0.y) * 0.92 }));
+    let run: number | null = null; for (let s = 0; s <= len + 0.5; s += 0.5) { const inside = s <= len && pointInPoly(at(s), q); if (inside && run === null) run = s; if (!inside && run !== null) { if (s - run >= 2) towers.push({ s0: run, s1: s, z0: LEVELS[z.level].z1, floors: sh.floors }); run = null; } } }
   for (const z of d.zones) if (z.type === 'concourse') for (const sh of d.shops.get(z.id) ?? []) { if (sh.use !== 'square' || sh.pts.length !== 4) continue;
     const c0 = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 }; const q = sh.pts.map(p => ({ x: c0.x + (p.x - c0.x) * 0.86, y: c0.y + (p.y - c0.y) * 0.86 }));
     let run: number | null = null; for (let s = 0; s <= len + 0.5; s += 0.5) { const inside = s <= len && pointInPoly(at(s), q); if (inside && run === null) run = s; if (!inside && run !== null) { if (s - run >= 2) lanterns.push({ s0: run, s1: s, z0: LEVELS[z.level].z1, z1: LEVELS[z.level].z1 + USES.lantern }); run = null; } } }
@@ -75,7 +80,7 @@ export function sectionAlong(world: World, d: Derived, a: Pt, b: Pt, name: strin
   // (two crossings of one road within a few metres are one road)
   strips.sort((p, q) => p.s - q.s);
   const merged: SecStrip[] = []; for (const q of strips) { const l = merged[merged.length - 1]; if (l && l.kind === q.kind && Math.abs(l.s - q.s) < 4 && Math.abs(l.z - q.z) < 1) continue; merged.push(q); }
-  const sec: Section = { a, b, len, slabs, strips: merged, name, lanterns };
+  const sec: Section = { a, b, len, slabs, strips: merged, name, lanterns, towers };
   if (g) { const door = dist(a, g.door); const L = CLASSES[g.cls].length; const nose = dist(a, g.stand) - L / 2; sec.aircraft = { s: Math.max(door + 4, nose), len: L, cls: g.cls, door, gate: g.num }; }
   return sec;
 }

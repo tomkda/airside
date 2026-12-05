@@ -34,6 +34,7 @@ export interface Zone {
   /** Concourses (v0.7): walk-through duty free at the security exit, who holds each lot, and the running footfall count. */
   dutyFree?: boolean; tenants?: Record<string, TenantId>; flow?: Flow;
   /** v1.17: what the player has said a lot is to be, by lot key (absent: let to the best bidder) */ uses?: Record<string, Use>;
+  /** v1.22: how many lounge floors a lounge tower has, by lot key (absent: `TOWER.floors`) */ towerFloors?: Record<string, number>;
   /** v1.18: lots joined into one room: a stretch (`u0`–`u1` on the frame's long axis) of one side, with its use if it has one */ rooms?: { side: string; u0: number; u1: number; use?: Use }[];
   /** v0.10: parking decks (1 = surface lot), and a mezzanine floor over a concourse's spine. */
   floors?: number; mezz?: boolean;
@@ -111,6 +112,7 @@ export function migrateWorld(w: World): World {
   // v0.56: built stands are points with the price paid; anything else is dropped (the concourse then has what it had).
   for (const z of w.zones) if (z.stands !== undefined) {
     if (z.type !== 'concourse' || !Array.isArray(z.rooms)) delete z.rooms; else { z.rooms = z.rooms.filter(r => r && typeof r.side === 'string' && isFinite(r.u0) && isFinite(r.u1) && r.u1 > r.u0).map(r => ({ side: r.side, u0: r.u0, u1: r.u1, ...(r.use && USE_IDS.includes(r.use) ? { use: r.use } : {}) })); if (!z.rooms.length) delete z.rooms; }
+    if (z.type !== 'concourse' || !z.towerFloors || typeof z.towerFloors !== 'object') delete z.towerFloors; else for (const k of Object.keys(z.towerFloors)) { const n = Math.round(z.towerFloors[k]); if (!(n >= 2 && n <= 6)) delete z.towerFloors[k]; else z.towerFloors[k] = n; }
     if (z.type !== 'concourse' || !z.uses || typeof z.uses !== 'object') delete z.uses; else for (const k of Object.keys(z.uses)) if (!USE_IDS.includes(z.uses[k])) delete z.uses[k];
     if (z.type !== 'concourse' || !Array.isArray(z.noStand)) delete z.noStand; else z.noStand = z.noStand.filter(q => q && isFinite(q.x) && isFinite(q.y)).map(q => ({ x: q.x, y: q.y }));
     if (z.type !== 'concourse' || !Array.isArray(z.stands)) delete z.stands;
@@ -233,12 +235,12 @@ export interface Footbridge { a: Pt; b: Pt; z: number; ends: ['tower' | 'hall' |
 export interface TaxiLabel { text: string; p: Pt; ang: number }
 /** A commercial lot carved from a concourse: what it is, how big, and how many customers it holds. */
 /** v1.17: a use the player gives a lot: a kind of tenant, or a room of the airport's own (open seating, a garden). */
-export type Use = 'food' | 'retail' | 'lounge' | 'seating' | 'garden' | 'square';
-export const USE_IDS: Use[] = ['food', 'retail', 'lounge', 'seating', 'garden', 'square'];
+export type Use = 'food' | 'retail' | 'lounge' | 'seating' | 'garden' | 'square' | 'tower';
+export const USE_IDS: Use[] = ['food', 'retail', 'lounge', 'seating', 'garden', 'square', 'tower'];
 /** The uses that are rooms of the airport's own (no tenant, no rent), and what each is called. */
 export const OWN_USE: Partial<Record<Use, string>> = { seating: 'Seating', garden: 'Garden', square: 'Square' };
 export interface Shop {
-  /** v1.17: the use the player gave it */ use?: Use; /** v1.19: it fronts a square */ onSquare?: boolean;
+  /** v1.17: the use the player gave it */ use?: Use; /** v1.19: it fronts a square */ onSquare?: boolean; /** v1.22: a lounge tower's floors above the concourse */ floors?: number;
   zone: Zone; i: number; pts: Pt[]; door: Pt; type: ShopType; kind: string; area: number; cap: number; window: boolean; rank: number;
   /** key: stable within the concourse while the lot keeps its place (side + frontage). id: zone id + key, unique overall. */
   key: string; id: string;
