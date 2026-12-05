@@ -13,7 +13,7 @@ import * as STARTER from './src/sample';
 import * as FIT from './src/fitout';
 import * as SEAT from './src/seating';
 import * as HRS from './src/hours';
-import { derive, runwayTaxi } from './src/world';
+import { derive, runwayTaxi, migrateWorld } from './src/world';
 import { sectionAlong } from './src/section';
 import { advise } from './src/advisor';
 const sim = new Sim(sampleWorld(), 7);
@@ -234,6 +234,10 @@ console.log('log:', sim.log.slice(0, 6));
     const a = run(false), b = run(true); const told = b.s.pax.filter(p => (p.log ?? []).includes('checked in under the great hall')).length;
     console.log('a great hall: its roof at +' + b.top + ' (single: +' + a.top + ') | satisfaction ' + b.sat.toFixed(1) + ' against ' + a.sat.toFixed(1) + ' | missed ' + b.missed);
     check('a great hall stands 9 m taller in the section, lifts the day a little and misses nobody', b.top === a.top + 9 && b.sat > a.sat + 0.2 && b.sat < a.sat + 2 && b.missed === 0); }
+  // v1.24: roofs that move: two more architectures, kept through a save
+  { const names = CFG.STYLES.map(q => q.name + ' (' + q.roof + ')'); const w = sampleWorld(); w.sites[0].style = 5; const kept = migrateWorld(JSON.parse(JSON.stringify(w))).sites[0].style; w.sites[0].style = 9; const bad9 = migrateWorld(JSON.parse(JSON.stringify(w))).sites[0].style;
+    console.log('architectures: ' + names.join(', ') + ' | style 5 through a save: ' + kept + ', style 9: ' + bad9);
+    check('there are six architectures with a wave and a folded roof among them, a save keeps the sixth and drops one that does not exist', CFG.STYLES.length === 6 && CFG.STYLES.some(q => q.roof === 'wave') && CFG.STYLES.some(q => q.roof === 'folded') && kept === 5 && bad9 === undefined); }
   if (bad) { console.log(bad + ' CHECK(S) FAILED'); process.exit(1); } }
 `;
 const dir = mkdtempSync(join(tmpdir(), 'simtest-'));
