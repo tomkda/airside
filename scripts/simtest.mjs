@@ -227,6 +227,13 @@ console.log('log:', sim.log.slice(0, 6));
     tw.s.startDay(); while (tw.s.day < 1 && tw.s.t < 23.9 * 60) tw.s.step(0.25); const used = tw.s.lotDay.get(tw.sh.id)?.visits ?? 0;
     console.log('a lounge tower: ' + tw.sh.kind + ', ' + tw.sh.floors + ' floors, room for ' + tw.sh.cap + ' (one lounge: ' + one.sh.cap + '), rent ' + Math.round(tw.sh.rent) + ' (' + Math.round(one.sh.rent) + ') | in the section ' + (cut.towers[0]?.floors ?? 0) + ' floors from +' + (cut.towers[0]?.z0 ?? '-') + ' | used by ' + used + ', waited within reach of its deck ' + (tw.s.stats.needs.garden ?? 0) + ' | missed ' + tw.s.stats.missed);
     check('a tower of four floors holds and pays far more than one lounge on the same room, shows its floors in the section, is used, and its deck is felt at the gates', tw.sh.kind === 'Lounge tower' && tw.sh.floors === 4 && tw.sh.cap > one.sh.cap * 2.5 && tw.sh.rent > one.sh.rent * 2 && cut.towers.length === 1 && cut.towers[0].floors === 4 && used > 10 && (tw.s.stats.needs.garden ?? 0) > 300 && tw.s.stats.missed === 0); }
+  // v1.23: a great hall. With the sample's check-in hall double height its section stands 9 m taller, passengers who
+  // check in say so, the day's satisfaction is a little higher than without it, and nobody misses
+  { const run = tall => { const w = sampleWorld(); if (tall) w.zones.find(z => z.type === 'checkin').tall = true; const s = new Sim(w, 7); s.relayout(); s.startDay(); let said = 0; while (s.day < 1 && s.t < 23.9 * 60) { s.step(0.25); }
+      const sec = sectionAlong(w, s.d, { x: 3050, y: 3400 }, { x: 3050, y: 2700 }, 'x'); const hall = sec.slabs.find(q => q.type === 'checkin'); return { sat: s.stats.satSum / Math.max(1, s.stats.satN), top: hall ? hall.z1 : 0, missed: s.stats.missed, s }; };
+    const a = run(false), b = run(true); const told = b.s.pax.filter(p => (p.log ?? []).includes('checked in under the great hall')).length;
+    console.log('a great hall: its roof at +' + b.top + ' (single: +' + a.top + ') | satisfaction ' + b.sat.toFixed(1) + ' against ' + a.sat.toFixed(1) + ' | missed ' + b.missed);
+    check('a great hall stands 9 m taller in the section, lifts the day a little and misses nobody', b.top === a.top + 9 && b.sat > a.sat + 0.2 && b.sat < a.sat + 2 && b.missed === 0); }
   if (bad) { console.log(bad + ' CHECK(S) FAILED'); process.exit(1); } }
 `;
 const dir = mkdtempSync(join(tmpdir(), 'simtest-'));

@@ -13,7 +13,7 @@ import {
   Site, siteOf, fitSite, isTerminalModule, inBuildable, padRect,
 } from './world';
 import { rectsOverlap, rectSegDist, segsIntersect, segDist, add, mul } from './geom';
-import { ROUNDS, MOVER, PIER, HALL, ACCESS, WANT, USES, TOWER } from './config';
+import { ROUNDS, MOVER, PIER, HALL, ACCESS, WANT, USES, TOWER, GREAT } from './config';
 import type { Use, Shop } from './world';
 import { OWN_USE } from './world';
 import { hwyNear, hwyDist } from './ways';
@@ -2481,6 +2481,8 @@ export class UI {
           <button data-act="tier1" aria-pressed="${z.tier === 1}">${def.tierNames[1]}${z.tier === 0 ? ` · ${money(upCost)}` : ''}</button>
         </div>
       </div>
+      ${z.type === 'checkin' ? `<div class="tier"><span class="label">Height</span><div class="seg"><button data-act="tall0" aria-pressed="${!z.tall}">Single</button><button data-act="tall1" aria-pressed="${!!z.tall}">Great hall${z.tall ? '' : ` · ${money(floorArea(z) * GREAT.cost)}`}</button></div>
+        <div class="muted small">A great hall is double height: its roof stands ${GREAT.rise} m higher on tall glazing, and everyone who checks in under it is the happier.</div></div>` : ''}
       <button class="btn danger" data-act="demolish">Demolish (${money(floorArea(z) * def.costPerM2 * 0.4)} back)</button>`}`;
   }
 
@@ -3154,6 +3156,9 @@ export class UI {
       if (!pay(floorArea(z) * ZONES[z.type].tierCostPerM2)) return;
       z.tier = 1; this.toast(`${ZONES[z.type].short} upgraded: ${ZONES[z.type].tierNames[1]}`); this.changed();
     } else if (a === 'tier0' && z && z.tier === 1) { z.tier = 0; this.changed(); }
+    else if ((a === 'tall0' || a === 'tall1') && z && z.type === 'checkin') {   // v1.23: a great hall
+      if (a === 'tall1' && !z.tall) { if (!pay(floorArea(z) * GREAT.cost)) return; z.tall = true; this.toast('A great hall: the roof is raised to double height'); } else if (a === 'tall0' && z.tall) delete z.tall; else return;
+      this.changed(); }
     else if ((a === 'staff+' || a === 'staff-' || a === 'staffAuto') && z && (z.type === 'checkin' || z.type === 'security' || z.type === 'passport')) {
       // v0.57: the module's own staffing dial. Staff come from the same pool: what one module takes, the others share.
       const p = s.procs.get(z.id); if (!p) return;

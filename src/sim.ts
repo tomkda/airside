@@ -3,7 +3,7 @@
 // Everything moves on networks: aircraft on taxiways, cars on roads, people through doors, cores and sidewalks.
 import { lounges, seatsOf } from './seating';
 import { lotPlan } from './fitout';
-import { USES, TOWER } from './config';
+import { USES, TOWER, GREAT } from './config';
 import { Pt, add, mul, dist, polyLen, along, rng, clamp, center, segDist } from './geom';
 import { COMBINE } from './combine';
 import { WANT, ROUTES, BAGS, PARK, BANK, Bank, GROUND, CLASSES, AcClass, Cls, AIRLINES, Airline, Level, SITE, TUNE, ZONES, ZoneType, ShopType, COMMERCE, GROWTH, UNLOCKS, Unlock, UnlockId, WEATHER, WeatherKind, Offer, Deal, ROADS, MOVER, YIELD } from './config';
@@ -1412,6 +1412,7 @@ export class Sim {
     const s = this.stats.waits[k]; s.sum += w; s.n++; s.max = Math.max(s.max, w);
     const tol = TUNE.tolerance[k];
     if (w > tol) p.sat -= (w - tol) * 1.6;
+    if (k === 'checkin' && p.proc?.zone.tall) { p.sat += GREAT.sat; (p.log ??= []).push('checked in under the great hall'); }   // (v1.23)
     if (w >= 1) (p.log ??= []).push(`${Math.round(w)} min ${k === 'curb' ? 'at the kerb' : k === 'claim' ? 'for a bag' : 'in the ' + k + ' queue'}${w > tol ? ' (too long)' : ''}`);
   }
 
