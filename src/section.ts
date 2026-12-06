@@ -3,12 +3,12 @@
 // returns what the cut passes through; ui.ts draws it.
 import { CLASSES, Cls, LEVELS, STYLES, Style, ZoneType } from './config';
 import { Pt, add, mul, sub, norm, dist, segIntersection, pointInPoly } from './geom';
-import { USES, GREAT, roofRise } from './config';
+import { USES, GREAT, roofRise, canopyOf } from './config';
 import { heart, inZone, frameOf, toLocal } from './shapes';
 import { Derived, World, Zone, Site, styleOfZone, wayWidth, runwayWidth } from './world';
 
 /** A stretch of the cut inside one module: from s0 to s1 along it (metres from its landside end), floor to roof. */
-export interface SecSlab { s0: number; s1: number; z0: number; z1: number; type: ZoneType; level: number; style: Style; mezz?: boolean; floors?: number; auto?: boolean; /** v1.25: a wave or folded roof: its height above the flat roof line at each metre of the cut from s0 */ roof?: number[] }
+export interface SecSlab { s0: number; s1: number; z0: number; z1: number; type: ZoneType; level: number; style: Style; mezz?: boolean; floors?: number; auto?: boolean; /** v1.25: a wave or folded roof: its height above the flat roof line at each metre of the cut from s0 */ roof?: number[]; /** v1.26: a departures kerb under the hall's swept canopy: where along the cut it leaves the wall and where its edge is, its height at the wall and how far the edge lifts */ canopy?: { s0: number; s1: number; z: number; lift: number } }
 /** Something the cut crosses: a road, a deck, a taxiway or a runway, `w` wide, at height z. */
 export interface SecStrip { s: number; w: number; z: number; kind: 'road' | 'deck' | 'taxi' | 'runway' | 'walk' | 'bridge'; /** a footbridge: where along the cut it runs from and to, and which of its ends is a tower */ s0?: number; s1?: number; towers?: [boolean, boolean] }
 /** v1.25: the roof's height over a stretch of the cut, a metre at a time: where the cut stands along the building's own
@@ -19,6 +19,16 @@ function roofLine(z: Zone, S: Style, s0: number, s1: number, at: (s: number) => 
   const roof: number[] = [];
   for (let s = s0; s <= s1; s += 1) { const p = toLocal(z, at(Math.min(s, s1 - 0.01))); roof.push(0.45 + roofRise(S, across, Math.max(0, Math.min(long, horiz ? p.x - F.x : p.y - F.y)))); }
   return { roof };
+}
+/** v1.26: the swept canopy over a departures kerb, as the cut meets it: from the hall's wall out over the kerb. */
+function canopyLine(d: Derived, world: World, z: Zone, s0: number, s1: number, at: (s: number) => Pt, dir: Pt): { canopy?: { s0: number; s1: number; z: number; lift: number } } {
+  if (z.type !== 'curb' || z.level !== 1 || z.auto?.deck !== 'dep') return {};
+  const hall = d.zones.find(q => q.id === z.auto?.module); const f = d.frames.get(z.id); if (!hall || hall.type !== 'checkin' || !f) return {};
+  const c = f.inward.x * dir.x + f.inward.y * dir.y; if (Math.abs(c) < 0.3) return {};   // (a cut along the kerb shows no sweep)
+  const { out, lift } = canopyOf(f.depth, !!hall.tall); const S = styleOfZone(world, d, hall) ?? STYLES[0];
+  const wall = c > 0 ? s0 : s1; const F = frameOf(hall), horiz = !!(hall.bend || hall.taper || hall.twist) || F.w >= F.h, across = horiz ? F.h : F.w, long = horiz ? F.w : F.h;
+  const p = toLocal(hall, at(wall)); const form = S.roof === 'wave' || S.roof === 'folded' ? 0.45 + roofRise(S, across, Math.max(0, Math.min(long, horiz ? p.x - F.x : p.y - F.y))) : 0;
+  return { canopy: { s0: wall, s1: wall + (Math.sign(c) * out) / Math.abs(c), z: LEVELS[1].z1 + (hall.tall ? GREAT.rise : 0) - 0.4 + form, lift } };
 }
 export interface Section {
   a: Pt; b: Pt; len: number; slabs: SecSlab[]; strips: SecStrip[];
@@ -61,7 +71,7 @@ export function sectionAlong(world: World, d: Derived, a: Pt, b: Pt, name: strin
     for (let s = 0; s <= len + 1; s += 1) { const inside = s <= len && inZone(at(s), z);
       if (inside && run === null) run = s;
       if (!inside && run !== null) { if (s - run >= 2) { const L = LEVELS[z.level]; const flat = z.type === 'parking' || z.type === 'rideshare';
-          slabs.push({ s0: run, s1: s, z0: L.z0, z1: flat ? L.z0 + (z.floors ? z.floors * 3.2 : 0.4) : z.type === 'curb' ? L.z0 + 0.4 : L.z1 + (z.tall ? GREAT.rise : 0), type: z.type, level: z.level, style: styleOfZone(world, d, z) ?? STYLES[0], ...(z.mezz ? { mezz: true } : {}), ...(z.floors ? { floors: z.floors } : {}), ...(z.auto ? { auto: true } : {}), ...roofLine(z, styleOfZone(world, d, z) ?? STYLES[0], run, s, at) }); }
+          slabs.push({ s0: run, s1: s, z0: L.z0, z1: flat ? L.z0 + (z.floors ? z.floors * 3.2 : 0.4) : z.type === 'curb' ? L.z0 + 0.4 : L.z1 + (z.tall ? GREAT.rise : 0), type: z.type, level: z.level, style: styleOfZone(world, d, z) ?? STYLES[0], ...(z.mezz ? { mezz: true } : {}), ...(z.floors ? { floors: z.floors } : {}), ...(z.auto ? { auto: true } : {}), ...roofLine(z, styleOfZone(world, d, z) ?? STYLES[0], run, s, at), ...canopyLine(d, world, z, run, s, at, dir) }); }
         run = null; } } }
   slabs.sort((p, q) => p.s0 - q.s0 || p.level - q.level);
   // v1.20: a square's lantern, where the cut runs under it

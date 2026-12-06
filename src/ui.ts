@@ -3289,7 +3289,7 @@ const center4 = (r: Rect): Pt => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
  *  forecourt's ground road and deck, the aircraft on its stand, and what lies beyond. Heights are drawn 2.6 times the
  *  lengths' scale so two 9 m storeys read beside a 600 m cut. */
 function sectionSVG(sec: Section, W: number, H: number): string {
-  const hTop = Math.max(31, ...(sec.towers ?? []).map(q => q.z0 + q.floors * TOWER.floorH + 8), ...(sec.lanterns ?? []).map(q => q.z1 + 5));   // (v1.22: room for a tower)
+  const hTop = Math.max(31, ...(sec.towers ?? []).map(q => q.z0 + q.floors * TOWER.floorH + 8), ...sec.slabs.map(q => q.z1 + Math.max(0, ...(q.roof ?? [0])) + 4), ...sec.slabs.map(q => (q.canopy ? q.canopy.z + q.canopy.lift + 3 : 0)), ...(sec.lanterns ?? []).map(q => q.z1 + 5));   // (v1.22: room for a tower)
   const pad = 46, k = (W - pad - 14) / sec.len, vk = hTop > 31 ? (H - 76) / hTop : Math.max(k, (H - 76) / 31), base = H - 44;
   const X = (s: number) => pad + s * k, Y = (z: number) => base - z * vk; const f = (v: number) => v.toFixed(1);
   const INK = '#28241e', out: string[] = [];
@@ -3319,7 +3319,12 @@ function sectionSVG(sec: Section, W: number, H: number): string {
       text((x0 + x1) / 2, base + 15, q.floors ? 'GARAGE' : 'CAR PARK', 7.5, 'middle', 'rgba(40,36,30,0.75)'); continue; }
     if (q.type === 'curb') { rect(x0, Y(q.z1), x1, Y(q.z0), '#efe8da', INK, 0.8);
       // its canopy, on slender columns
-      const S = q.style; line(x0, Y(q.z0 + 5.4), Math.min(x1, x0 + 7 * k) , Y(q.z0 + 5.4), S === STYLES[0] ? INK : S.edgeC, 2); line(Math.min(x1, x0 + 6.4 * k), Y(q.z0 + 5.4), Math.min(x1, x0 + 6.4 * k), Y(q.z0 + 0.4), INK, 0.7); continue; }
+      const S = q.style;
+      if (q.canopy) {   // (v1.26: a departures kerb: the hall's roof sweeping out over it, thinning to its lifted edge, on a tall column)
+        const c = q.canopy, xa = X(c.s0), xb = X(c.s1), ya = Y(c.z), yb = Y(c.z + c.lift), xm = (xa + xb) / 2;
+        out.push(`<path d="M${f(xa)} ${f(ya)} Q${f(xm)} ${f(ya)} ${f(xb)} ${f(yb)} L${f(xb)} ${f(yb + 0.3 * vk)} Q${f(xm)} ${f(ya + 1.1 * vk)} ${f(xa)} ${f(ya + 1.1 * vk)} Z" fill="${S.roofC}" stroke="${INK}" stroke-width="1" stroke-linejoin="round"/>`);
+        const xc = xa + (xb - xa) * 0.86; line(xc, Y(c.z + c.lift * 0.74) + 0.6 * vk, xc, Y(q.z0 + 0.4), INK, 0.9); continue; }
+      line(x0, Y(q.z0 + 5.4), Math.min(x1, x0 + 7 * k) , Y(q.z0 + 5.4), S === STYLES[0] ? INK : S.edgeC, 2); line(Math.min(x1, x0 + 6.4 * k), Y(q.z0 + 5.4), Math.min(x1, x0 + 6.4 * k), Y(q.z0 + 0.4), INK, 0.7); continue; }
     rect(x0, Y(q.z1), x1, Y(q.z0), FILL[q.type] ?? '#d8d0bf');
     if (q.mezz) line(x0 + (x1 - x0) * 0.3, Y(q.z0 + 4.6), x1 - (x1 - x0) * 0.3, Y(q.z0 + 4.6), INK, 0.8);
     if (x1 - x0 > 34) { text((x0 + x1) / 2, (Y(q.z1) + Y(q.z0)) / 2 + 3, ZONES[q.type].short.toUpperCase(), 8); }
