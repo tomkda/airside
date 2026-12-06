@@ -55,7 +55,7 @@ const ITEM_H: Record<string, number> = { counter: 1.1, xray: 1.6, body: 2.2, div
 // v0.82: with the roof off, the fit-out in its materials (oak counters, steel lanes and trays, dark belts, upholstered
 // seats, plastered cores) on pale floors, as a presentation model with its lid lifted
 const ITEM_COL: Record<string, string> = { counter: '#C7A26B', xray: '#77848C', body: '#9AA8B0', divest: '#C3C8CA', recompose: '#C3C8CA', kiosk: '#3F6E8C', wc: '#D9D2C2', office: '#D9D2C2', table: '#C3C8CA', belt: '#3B3936', carousel: '#3B3936', seat: '#4F6B82' };
-const FLOOR_COL: Partial<Record<ZoneType, string>> = { checkin: '#ECE4D2', security: '#E4DED0', concourse: '#EEE8DA', claim: '#E2DBCB', passport: '#E4DED0' };
+const FLOOR_COL: Partial<Record<ZoneType, string>> = { checkin: '#D6CCB6', security: '#D2CAB8', concourse: '#CFC4AC', claim: '#D0C8B4', passport: '#D2CAB8' };   // (v1.33: the floor rooms and equipment stand on; the walk is laid lighter over it)
 const YELLOW = '#D6A43C', WHITE = '#F0ECE2';
 const RISE_MS = 1400;
 
@@ -770,6 +770,10 @@ export class Renderer3D {
     // (v0.26: with the trees of every courtyard a building encloses, which stand on a lawn)
     const courts = d.junctions.filter(j => j.kind === 'court');
     for (const j of courts) add3(extrudeShape(j.rings, 0.05, 0.22, '#B4B98F'));
+    // v1.33: in an opened terminal the walk is laid as a floor of its own, a light stone just proud of the floor the
+    // rooms and the equipment stand on, so the way through reads apart from what is programmed
+    if (this.ren.lod === 'terminal') for (const F of d.circ.floors()) { if (F.level !== this.ren.level) continue; const z0 = LEVELS[F.level].z0 + 0.5;
+      for (const e of F.polys) if (e.outer.length >= 3) { const sh = new THREE.Shape(e.outer.map(p => new THREE.Vector2(p.x, -p.y))); for (const h of e.holes) sh.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(p.x, -p.y)))); const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshLambertMaterial({ color: '#F8F4EA', side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; m.position.y = z0 + 0.07; m.receiveShadow = true; add3(m); } }
     const allTrees = [...sc.trees, ...courts.flatMap(j => j.seeds.map(t => { const h = Math.sin(t.x * 12.9898 + t.y * 78.233) * 43758.5453; return { x: t.x, y: t.y, s: 5.5 * t.s, k: h - Math.floor(h) }; }))];
     const crowns = new THREE.InstancedMesh(tg.crown, new THREE.MeshLambertMaterial({ color: '#ffffff' }), Math.max(1, allTrees.length));
     const trunks = new THREE.InstancedMesh(tg.trunk, new THREE.MeshLambertMaterial({ color: '#7A6A55' }), Math.max(1, allTrees.length));

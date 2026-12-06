@@ -32,6 +32,7 @@ for (const [name, prep] of Object.entries(CASES)) {
   for (const z of d.zones) if (z.type === 'concourse') for (const it of d.frames.get(z.id)?.items ?? []) { if (!it.closed || it.pts.length < 3) continue;
     if (it.k === 'wc') cores.push({ lv: z.level, pts: shrink(it.pts, 0.9) });
     if (it.k === 'hold') lounges.push({ lv: z.level, pts: shrink(it.pts, 0.8), gates: d.gates.filter(g => g.zone.id === z.id && pointInPoly(g.door, shrink(it.pts, 1.5))).map(g => g.id) }); }
+  const blocks = d.circ.rooms().filter(r => r.hall).map(r => ({ lv: r.level, pts: shrink(r.pts, 0.9) })); let inBlock = 0;
   let walk = 0, inShop = 0, inCore = 0, inLounge = 0, wait = 0, waitOut = 0, next = 0; const d0 = s.day; let st = null; s.onDayEnd = r => { st = r.stats; };
   while (s.day === d0) { s.step(0.25); if (s.t < next) continue; next = s.t + 2;
     for (const p of s.pax) {
@@ -40,13 +41,15 @@ for (const [name, prep] of Object.entries(CASES)) {
       // (out of the shop they were in, by its door, is no fault)
       if (shops.some(r => r.lv === p.level && pointInPoly(p, r.pts) && !(p.path[0] && Math.hypot(p.path[0].x - r.sh.door.x, p.path[0].y - r.sh.door.y) < 0.2))) inShop++;
       if (cores.some(r => r.lv === p.level && pointInPoly(p, r.pts))) inCore++;
+      if (blocks.some(r => r.lv === p.level && pointInPoly(p, r.pts))) inBlock++;
       // (their own gate's lounge, the one their aircraft came in at, or for a connection the one they came in at)
       const g = p.flight.gate; if (!p.xfer && g && lounges.some(r => r.lv === p.level && r.gates.length && !r.gates.includes(g.id) && pointInPoly(p, r.pts))) inLounge++;
     } }
   const T = d.terminals[0]; const gates = d.gates.length;
-  console.log(name + ': ' + (T && T.active ? 'open' : 'CLOSED') + ', ' + gates + ' gates, ' + shops.length + ' rooms let or to let, ' + cores.length + ' cores, ' + lounges.length + ' lounges | ' + walk + ' walking samples: ' + inShop + ' in a shop, ' + inCore + ' in a core, ' + inLounge + ' in another gate\\'s lounge | ' + wait + ' waiting: ' + waitOut + ' in a shop or core | walks with a room in the way ' + d.circ.round + ', no way round ' + d.circ.none + ' | missed ' + st.missed + ' stranded ' + st.stranded);
+  console.log(name + ': ' + (T && T.active ? 'open' : 'CLOSED') + ', ' + gates + ' gates, ' + shops.length + ' rooms let or to let, ' + cores.length + ' cores, ' + lounges.length + ' lounges | ' + walk + ' walking samples: ' + inShop + ' in a shop, ' + inCore + ' in a core, ' + inLounge + ' in another gate\\'s lounge | ' + wait + ' waiting: ' + waitOut + ' in a shop or core | ' + blocks.length + ' blocks of hall equipment, ' + inBlock + ' walking through one | walks with a room in the way ' + d.circ.round + ', no way round ' + d.circ.none + ' | missed ' + st.missed + ' stranded ' + st.stranded);
   check(name + ': the terminal is open and flies', T && T.active && st.paxDep + st.paxArr > 500 && st.stranded === 0);
   check(name + ': nobody walks through a shop or a restroom core', walk > 5000 && inShop === 0 && inCore === 0);
+  check(name + ': nobody walks through a check-in island, a security lane, a carousel or a booth', blocks.length > 10 && inBlock === 0);
   check(name + ': nobody waits for a flight inside a shop', wait > 5000 && waitOut === 0);
   check(name + ': at most one walking sample in two hundred is in another gate\\'s lounge', inLounge <= walk / 200);
   check(name + ': a way round was found for all but one walk in two hundred', d.circ.round > 100 && d.circ.none <= d.circ.round / 200);
