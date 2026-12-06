@@ -14,7 +14,7 @@ import { Pt, Rect, dist, sub, norm, add, mul, lerpPt, polyLen, sliceLine, offset
 import { STYLES, Style, PAL, SITE, ZONES, LEVELS, ZoneType, FRONTAGE, CLASSES, GROWTH, TUNE, FOOT , HIGHWAY } from './config';
 import type { Sim, Flight } from './sim';
 import type { Renderer } from './render';
-import { wayWidth, runwayWidth, siteOf, Zone, Site, styleOfZone } from './world';
+import { wayWidth, runwayWidth, siteOf, Zone, Site, styleOfZone, roofTop } from './world';
 import { scenery } from './scenery';
 import { roadPlan } from './roads';
 import { carPoses, CAR_COLS } from './traffic';
@@ -634,7 +634,7 @@ export class Renderer3D {
     for (const sh of d.shells) {
       const S = styleOf(d.zones.find(z => z.id === sh.ids[0]));
       if (sh.ids.some(id => rising.has(id))) continue;
-      const L1 = LEVELS[sh.level as 0 | 1];
+      const L1 = { z0: LEVELS[sh.level as 0 | 1].z0, z1: LEVELS[sh.level as 0 | 1].z1 + (sh.ids.some(id => d.zones.find(z => z.id === id)?.tall) ? GREAT.rise : 0) };   // (v1.30: a high building's roof line)
       const free = sh.cut || sh.ids.some(id => d.zones.find(z => z.id === id)?.poly);
       if (free) {
         sh.ids.forEach(id => freeIds.add(id));
@@ -654,7 +654,7 @@ export class Renderer3D {
     // every floor has a terrace on the slab under it), glazed with mullions, glass balustrades, and on top an open
     // deck under a canopy on four posts. Not while the terminal is opened up.
     if (this.ren.lod !== 'terminal') for (const z of d.zones) if (z.type === 'concourse') for (const sh of d.shops.get(z.id) ?? []) { if (sh.use !== 'tower' || !sh.floors || sh.pts.length !== 4) continue;
-      const c0 = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 }; const S = styleOf(z); const base = LEVELS[z.level].z1;
+      const c0 = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 }; const S = styleOf(z); const base = roofTop(z);
       const plate = (k: number, grow = 0, extra = 0) => towerPlate(sh.pts, k, TOWER.turn, TOWER.step, grow, extra);
       for (let k = 0; k < sh.floors; k++) { const z0 = base + k * TOWER.floorH; const q = plate(k);
         glazing.push({ ...furnBox({ t: 'box', pts: q, c: 6, h: TOWER.floorH - 0.5 }, z0), c: '#A9C6D6', plain: false });
@@ -667,7 +667,7 @@ export class Renderer3D {
       roofs.push({ ...furnBox({ t: 'box', pts: plate(kT, -0.12), c: 0, h: 0.35 }, top + 3.6), c: S.roofC, plain: false }); }
     // v1.19: a square's lantern: a glazed box standing above the roof over the room, under a cap (not while the terminal is opened up)
     if (this.ren.lod !== 'terminal') for (const z of d.zones) if (z.type === 'concourse') for (const sh of d.shops.get(z.id) ?? []) { if (sh.use !== 'square' || sh.pts.length !== 4) continue;
-      const c0 = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 }; const at = (k: number) => sh.pts.map(p => ({ x: c0.x + (p.x - c0.x) * k, y: c0.y + (p.y - c0.y) * k })); const top = LEVELS[z.level].z1;
+      const c0 = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 }; const at = (k: number) => sh.pts.map(p => ({ x: c0.x + (p.x - c0.x) * k, y: c0.y + (p.y - c0.y) * k })); const top = roofTop(z);
       glazing.push({ ...furnBox({ t: 'box', pts: at(0.86), c: 6, h: USES.lantern }, top), c: '#B4CCD8', plain: false });
       // (v1.20: its mullions, about every 3 m round it, so it reads as glazed)
       { const q = at(0.865); for (let e = 0; e < 4; e++) { const a = q[e], b = q[(e + 1) % 4]; const Le = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.round(Le / 3));
@@ -689,7 +689,7 @@ export class Renderer3D {
           for (let k = 0; k < N; k++) { const u0 = k / N, u1 = (k + 1) / N; fit.push({ ...furnBox({ t: 'box', pts: [mx(t0, b0, u0), mx(t1, b1, u0), mx(t1, b1, u1), mx(t0, b0, u1)], c: 0, h: 0.3 }, f0 + (gz - f0) * (1 - u1) - 0.1), c: '#CFC8B8', plain: true }); } } }
       if (z.sides) {
         // a round or polygonal hall: plinth, a glazed drum, the roof, and a lantern over the atrium
-        const top = L.z1 - 0.4; const c0 = centreOf(z); const R = Math.min(z.w, z.h) / 2;
+        const top = roofTop(z) - 0.4; const c0 = centreOf(z); const R = Math.min(z.w, z.h) / 2;
         add3(prism(hallPts(z), L.z0, L.z0 + 0.7, S.plinth));
         const gl = prism(hallPts(z, -0.6), L.z0 + 0.7, top - 1.1, sel ? '#8FB0C6' : S.glass ?? GLASS[z.type], this.glassMat); add3(gl);
         add3(prism(hallPts(z, Math.max(0.8, S.eave)), top - 1.1, top, sel ? '#CFE0EA' : S.roofC));
@@ -929,7 +929,7 @@ export class Renderer3D {
         // (v0.67: on a footbridge, at its height)
         let fz = -1; if (q.level === 1) for (const fb of sim.d.footbridges) if (segDist(q, fb.a, fb.b) < 2.5) { if (!curbs1.some(z => inZone(q, z))) fz = fb.z; break; }
         const hi = high && q.shop?.use === 'tower' ? high.get(q.id) : undefined; const at = hi?.up !== undefined ? hi : seats?.get(q.id);
-        if (hi?.up !== undefined) fz = LEVELS[q.level].z1 + hi.up * TOWER.floorH + 0.1;
+        if (hi?.up !== undefined) fz = (q.shop ? roofTop(q.shop.zone) : LEVELS[q.level].z1) + hi.up * TOWER.floorH + 0.1;
         if (at?.z !== undefined) fz = LEVELS[q.level].z0 + at.z;   // (v1.28: on a gallery)
         o.position.set(at ? at.x : q.x, (fz >= 0 ? fz : LEVELS[q.level].z0) + 0.5, at ? at.y : q.y); o.rotation.set(0, 0, 0); o.scale.set(1, at && hi?.up === undefined ? 0.72 : 1, 1); o.updateMatrix();
         this.people.setMatrixAt(p, o.matrix); this.people.setColorAt(p, this.col.set(q.mood ? cols[q.mood] : q.id % 3 ? '#3E5A72' : q.id % 2 ? '#8A6BB0' : '#5E7A55')); p++;

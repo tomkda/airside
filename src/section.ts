@@ -7,7 +7,7 @@ import { galleryOf } from './fitout';
 import { USES, GREAT, roofRise, canopyOf } from './config';
 import { heart, inZone, frameOf, toLocal } from './shapes';
 import { hubRoof, shellRoof, freeShell, SKIN } from './roofs';
-import { Derived, World, Zone, Site, styleOfZone, wayWidth, runwayWidth } from './world';
+import { Derived, World, Zone, Site, styleOfZone, wayWidth, runwayWidth, roofTop } from './world';
 
 /** A stretch of the cut inside one module: from s0 to s1 along it (metres from its landside end), floor to roof. */
 export interface SecSlab { s0: number; s1: number; z0: number; z1: number; type: ZoneType; level: number; style: Style; mezz?: boolean; floors?: number; auto?: boolean; /** v1.25: a wave or folded roof: its height above the flat roof line at each metre of the cut from s0 */ roof?: number[]; /** v1.26: a departures kerb under the hall's swept canopy: where along the cut it leaves the wall and where its edge is, its height at the wall and how far the edge lifts */ canopy?: { s0: number; s1: number; z: number; lift: number } }
@@ -86,10 +86,10 @@ export function sectionAlong(world: World, d: Derived, a: Pt, b: Pt, name: strin
   const towers: NonNullable<Section['towers']> = [];
   for (const z of d.zones) if (z.type === 'concourse') for (const sh of d.shops.get(z.id) ?? []) { if (sh.use !== 'tower' || !sh.floors || sh.pts.length !== 4) continue;
     const c0 = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 }; const q = sh.pts.map(p => ({ x: c0.x + (p.x - c0.x) * 0.92, y: c0.y + (p.y - c0.y) * 0.92 }));
-    let run: number | null = null; for (let s = 0; s <= len + 0.5; s += 0.5) { const inside = s <= len && pointInPoly(at(s), q); if (inside && run === null) run = s; if (!inside && run !== null) { if (s - run >= 2) towers.push({ s0: run, s1: s, z0: LEVELS[z.level].z1, floors: sh.floors }); run = null; } } }
+    let run: number | null = null; for (let s = 0; s <= len + 0.5; s += 0.5) { const inside = s <= len && pointInPoly(at(s), q); if (inside && run === null) run = s; if (!inside && run !== null) { if (s - run >= 2) towers.push({ s0: run, s1: s, z0: roofTop(z), floors: sh.floors }); run = null; } } }
   for (const z of d.zones) if (z.type === 'concourse') for (const sh of d.shops.get(z.id) ?? []) { if (sh.use !== 'square' || sh.pts.length !== 4) continue;
     const c0 = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 }; const q = sh.pts.map(p => ({ x: c0.x + (p.x - c0.x) * 0.86, y: c0.y + (p.y - c0.y) * 0.86 }));
-    let run: number | null = null; for (let s = 0; s <= len + 0.5; s += 0.5) { const inside = s <= len && pointInPoly(at(s), q); if (inside && run === null) run = s; if (!inside && run !== null) { if (s - run >= 2) lanterns.push({ s0: run, s1: s, z0: LEVELS[z.level].z1, z1: LEVELS[z.level].z1 + USES.lantern }); run = null; } } }
+    let run: number | null = null; for (let s = 0; s <= len + 0.5; s += 0.5) { const inside = s <= len && pointInPoly(at(s), q); if (inside && run === null) run = s; if (!inside && run !== null) { if (s - run >= 2) lanterns.push({ s0: run, s1: s, z0: roofTop(z), z1: roofTop(z) + USES.lantern }); run = null; } } }
   // v1.28: the gallery of a great hall
   const gals: NonNullable<Section['galleries']> = [];
   for (const z of d.zones) { if (z.type !== 'checkin' || !z.tall || !z.gallery) continue; const f = d.frames.get(z.id); const g = galleryOf(z, f ? { x: (f.a.x + f.b.x) / 2, y: (f.a.y + f.b.y) / 2 } : undefined); if (!g) continue;

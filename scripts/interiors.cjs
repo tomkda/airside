@@ -91,6 +91,17 @@ const path = require('path');
     return { free: g.sim.d.shells.some(sh => sh.cut), open: g.sim.d.terminals[0].active }; });
   const fr0 = await setStyle(0), frW = await setStyle(4), frF = await setStyle(5);
   check(`a free building with a courtyard has the wave and the fold over its whole outline (${[fr0, frW, frF].map(t => t.shellRoof)} vertices), the terminal open`, fr.free && fr.open && fr0.shellRoof === 0 && frW.shellRoof > 3000 && frF.shellRoof > 1000);
+  // v1.30: a high concourse: Height on a concourse raises its whole building, a piece that joins is raised with it, and Single gives part back
+  const conc = () => p.evaluate(() => { const g = window.__game, w = g.sim.world; g.ui.set3d(false); const c = w.zones.find(z => z.type === 'concourse' && !z.sides && !z.poly); g.ren.selected = { kind: 'zone', id: c.id }; g.ui.tab = 'inspect'; document.body.classList.add('panel-open'); g.ui.refresh(true);
+    const ps = g.ui.buildingOf(c); return { n: ps.length, tall: ps.filter(q => q.tall).length, money: g.sim.money, area: ps.reduce((t, q) => t + (q.poly ? 0 : 0), 0), open: g.sim.d.terminals[0].active }; });
+  const k0 = await conc(); await p.click('button[data-act="tall1"]'); await p.waitForTimeout(300); const k1 = await conc();
+  check(`High roof on a concourse raises its whole building (${k1.tall} of ${k1.n} pieces) and is paid for (${((k0.money - k1.money) / 1e6).toFixed(2)} M)`, k0.tall === 0 && k1.n >= 2 && k1.tall === k1.n && k1.money < k0.money - 1e5 && k1.open);
+  await p.evaluate(() => { const g = window.__game, w = g.sim.world, c = w.zones.find(z => z.type === 'concourse' && !z.sides && !z.poly); w.zones.push({ id: w.nextId++, type: 'concourse', level: c.level, x: c.x + c.w / 2 - 40, y: c.y - 60, w: 80, h: 80, sides: 6, stands: [] }); g.ui.changed(); });
+  await p.waitForTimeout(300); const k2 = await conc();
+  const hi = await p.evaluate(() => { const g = window.__game; g.ui.setLod('landside', null); g.ui.set3d(true); return new Promise(res => setTimeout(() => { let top = 0; g.ren.r3.scene.traverse(o => { if (o.name === 'shellRoof' || o.name === 'hubRoof') { o.geometry.computeBoundingBox(); top = Math.max(top, o.geometry.boundingBox.max.y); } }); res(top); }, 900)); });
+  check(`a hub drawn into it is raised with it at no charge (${k2.tall} of ${k2.n}), and the model's roofs stand on the higher line (${hi.toFixed(1)} m)`, k2.n === k1.n + 1 && k2.tall === k2.n && Math.abs(k2.money - k1.money) < 1 && hi > 27);
+  await conc(); await p.click('button[data-act="tall0"]'); await p.waitForTimeout(300); const k3 = await conc();
+  check(`Single brings the whole building down and gives part back (${((k3.money - k2.money) / 1e6).toFixed(2)} M)`, k3.tall === 0 && k3.money > k2.money + 1e5 && k3.money < k0.money && k3.open);
   // v1.29: a passenger pinned by a click, in the plan and in the model: the card tells their journey, Follow carries the view, Esc lets go
   await p.evaluate(() => { const g = window.__game; g.ui.set3d(false); g.sim.world.sites.forEach(s => (s.style = 0)); g.ui.changed(); g.ui.setLod('terminal', g.sim.world.sites[0].id); g.ui.setLevel(1); g.ctl.paused = true; while (g.sim.t < 10 * 60) g.sim.step(0.25); });
   await p.waitForTimeout(400);

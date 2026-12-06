@@ -17,7 +17,7 @@ import { rectsOverlap, rectSegDist, segsIntersect, segDist, add, mul } from './g
 import { ROUNDS, MOVER, PIER, HALL, ACCESS, WANT, USES, TOWER, GREAT, GALLERY } from './config';
 import { galleryOf } from './fitout';
 import type { Use, Shop } from './world';
-import { OWN_USE } from './world';
+import { OWN_USE, roofTop } from './world';
 import { hwyNear, hwyDist } from './ways';
 import { canPlacePier, followBend } from './world';
 import { simplePoly, polyBox, polyCentre } from './shapes';
@@ -143,8 +143,12 @@ export class UI {
     for (const q of this.sim.pax) { if (q.stage === 'done' || (lv !== undefined && q.level !== lv)) continue; const at = seats.get(q.id) ?? q; const dd = Math.hypot(at.x - p.x, at.y - p.y); if (dd < bd) { bd = dd; best = q; } }
     return best; }
 
+  /** v1.30: the concourse pieces of the building a concourse is part of (itself, if it stands alone). */
+  buildingOf(z: Zone): Zone[] { const sh = this.sim.d.shellOf.get(z.id); const ps = sh ? sh.ids.map(id => this.world.zones.find(q => q.id === id)).filter((q): q is Zone => !!q && q.type === 'concourse') : []; return ps.length ? ps : [z]; }
+  /** v1.30: a building has one height: a piece that joins a high building is raised with it (and a high piece raises what it joins). True if anything changed. */
+  evenHeights(d: Derived): boolean { let ch = false; for (const sh of d.shells) { const ps = sh.ids.map(id => this.world.zones.find(q => q.id === id)).filter((q): q is Zone => !!q && q.type === 'concourse'); if (ps.some(q => q.tall) && ps.some(q => !q.tall)) { ps.forEach(q => (q.tall = true)); ch = true; } } return ch; }
   /** v1.29: a passenger pinned by a click: their card stays up and tells their journey as it goes; `following` carries the view with them. */
-  pinned: Pax | null = null; following = false; private paxCard = '';
+  pinned: Pax | null = null; following = false; private paxCard = ''; private followNear = false;
   pin(p: Pax | null, follow = false) {
     this.pinned = p; this.ren.pinned = p; this.following = !!p && follow; this.paxCard = '';
     const el = $('#pax') as HTMLElement; if (!p) { el.hidden = true; el.innerHTML = ''; }
@@ -159,11 +163,12 @@ export class UI {
     const p = this.pinned; if (!p) return;
     if (p.stage !== 'done' && !this.sim.pax.includes(p)) { this.pin(null); return; }   // (a new day, a reset, a save loaded)
     if (p.stage === 'done') this.following = false;
+    if (!this.following) this.followNear = false;
     if (this.following && !(this.drag && this.drag.mode === 'pan')) {
       if (this.ren.lod === 'terminal' && p.level !== this.ren.level && !p.ride) this.setLevel(p.level);
       const at = this.ren.paxSpot(this.sim, p);
       if (this.ren.mode3d) this.ren.r3?.follow(at.x, at.y, LEVELS[p.level].z0);
-      else { const c = this.ren.cam; const k = 0.18; c.x += (at.x - c.x) * k; c.y += (at.y - c.y) * k; }   // (eased, so a step from one floor to the next does not jump)
+      else { const c = this.ren.cam; const far = Math.hypot(at.x - c.x, at.y - c.y) > 40 && !this.followNear; const k = far ? 0.25 : 1; c.x += (at.x - c.x) * k; c.y += (at.y - c.y) * k; if (!far) this.followNear = true; }   // (the view glides to them once, then stays on them at any speed)
     }
     const j = this.sim.journey(p); const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
     const col = j.sat >= 65 ? 'var(--ink-2)' : j.sat >= 45 ? PAL.warn : PAL.bad;
@@ -466,7 +471,7 @@ export class UI {
   floorZ() {
     if (this.ren.mode3d && (this.drag?.mode === 'bend' || this.drag?.mode === 'waymove' || this.drag?.mode === 'extend' || this.drag?.mode === 'rwmove' || this.drag?.mode === 'rbmove')) return 0;   // (v0.53: and a runway)   // (v0.52: a way is dragged on the ground)
     // (v0.43: a grip in 3D stands on the roof of its level, and is dragged across that height)
-    if (this.ren.mode3d && (this.drag?.mode === 'grip' || this.drag?.mode === 'move') && this.drag.zone) return LEVELS[this.drag.zone.level].z1;   // (v0.49: and a building moved whole, across its roof)
+    if (this.ren.mode3d && (this.drag?.mode === 'grip' || this.drag?.mode === 'move') && this.drag.zone) return roofTop(this.drag.zone);   // (v0.49: and a building moved whole, across its roof)
     // (v0.51: piers, hubs, satellites, free areas and cut-outs are built on Level 1, and are drawn on its floor; a hall too)
     if (this.ren.mode3d && ['pier', 'hub', 'satellite', 'area', 'cut', 'checkin'].includes(this.tool)) return LEVELS[1].z0;
     if (this.ren.mode3d) return (this.tool in ZONES && !ZONES[this.tool as ZoneType].groundOnly) || (this.tool === 'select' && this.ren.lod === 'terminal') ? LEVELS[this.ren.level].z0 : 0;
@@ -625,7 +630,7 @@ export class UI {
       if (z3 && grip3) {
         this.orbit3d(false); this.ren.canvas.setPointerCapture(e.pointerId); this.pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
         this.beginLive([z3, ...(this.twin(z3) ? [this.twin(z3)!] : [])]);
-        this.drag = { mode: 'grip', sx: e.offsetX, sy: e.offsetY, start: this.ren.toWorld(e.offsetX, e.offsetY, LEVELS[z3.level].z1), zone: z3, grip: grip3, z0: geomOf(z3), liveOk: true }; this.ren.canvas.style.cursor = 'grabbing'; return;
+        this.drag = { mode: 'grip', sx: e.offsetX, sy: e.offsetY, start: this.ren.toWorld(e.offsetX, e.offsetY, roofTop(z3)), zone: z3, grip: grip3, z0: geomOf(z3), liveOk: true }; this.ren.canvas.style.cursor = 'grabbing'; return;
       }
       // v0.49: and the selected building itself, grabbed by its roof, is moved whole as in the plan
       const roof = z3 && !z3.auto ? this.roofAt(z3, e.offsetX, e.offsetY) : null;
@@ -794,7 +799,7 @@ export class UI {
     // (v0.43: a grip dragged in 3D where the pointer meets no roof, above the horizon or far beyond the view, stays
     //  where it last was)
     if (this.ren.mode3d && (this.drag?.mode === 'grip' || this.drag?.mode === 'move') && this.drag.zone) {
-      const q = this.ren.r3?.hit(e.offsetX, e.offsetY, LEVELS[this.drag.zone.level].z1);
+      const q = this.ren.r3?.hit(e.offsetX, e.offsetY, roofTop(this.drag.zone));
       if (!q || dist(q, this.drag.start) > 3000) return;
     }
     if (this.ren.mode3d && (this.drag?.mode === 'bend' || this.drag?.mode === 'waymove' || this.drag?.mode === 'extend' || this.drag?.mode === 'rwmove' || this.drag?.mode === 'rbmove')) { const q = this.ren.r3?.hit(e.offsetX, e.offsetY, 0); if (!q || dist(q, this.drag.start) > 3000) return; }
@@ -1190,12 +1195,12 @@ export class UI {
   roofAt(z: Zone, sx: number, sy: number): Pt | null {
     if (!this.ren.mode3d || !this.ren.r3) return null;
     if (this.ren.lod === 'terminal' && z.level !== this.ren.level) return null;   // (a level not shown has no roof to grab)
-    const q = this.ren.r3.hit(sx, sy, LEVELS[z.level].z1);
+    const q = this.ren.r3.hit(sx, sy, roofTop(z));
     return q && inZone(q, z) ? q : null;
   }
   gripAt(z: Zone, sx: number, sy: number): Grip | null {
     if (z.auto) return null;
-    const top = this.ren.mode3d || this.ren.tilt > 0.02 ? LEVELS[z.level].z1 : 0;
+    const top = this.ren.mode3d ? roofTop(z) : this.ren.tilt > 0.02 ? LEVELS[z.level].z1 : 0;
     for (const g of gripsFor(z)) { const [x, y] = this.ren.P(g.p.x, g.p.y, top); if (Math.hypot(x - sx, y - sy) < 12) return g.grip; }
     return null;
   }
@@ -1723,7 +1728,7 @@ export class UI {
     this.liveStale = false;
     this.rev++;
     if (this.snap) { this.undoStack.push(this.snap); if (this.undoStack.length > 50) this.undoStack.shift(); this.redoStack = []; }
-    this.sim.relayout(); this.adopt(); this.fillStands(); this.refresh(true); this.ctl.save();
+    this.sim.relayout(); this.adopt(); this.fillStands(); if (this.evenHeights(this.sim.d)) this.sim.relayout(); this.refresh(true); this.ctl.save();
     this.snap = this.snapshot();
     // v0.56: a built stand that has lost its place is kept, and said once
     { let idle = 0; for (const z of this.world.zones) if (z.stands?.length) idle += this.idleStands(z).length;
@@ -2523,6 +2528,9 @@ export class UI {
           <button data-act="tier1" aria-pressed="${z.tier === 1}">${def.tierNames[1]}${z.tier === 0 ? ` · ${money(upCost)}` : ''}</button>
         </div>
       </div>
+      ${z.type === 'concourse' ? (() => { const ps = this.buildingOf(z); const ar = ps.reduce((t, q) => t + floorArea(q), 0); const on = ps.some(q => q.tall);
+        return `<div class="tier"><span class="label">Height</span><div class="seg"><button data-act="tall0" aria-pressed="${!on}">Single</button><button data-act="tall1" aria-pressed="${on}">High roof${on ? '' : ` · ${money(ar * GREAT.cost)}`}</button></div>
+        <div class="muted small">A high concourse is double height${ps.length > 1 ? ', the whole building of ' + ps.length + ' pieces' : ''}: its roof stands ${GREAT.rise} m higher on tall glazing, with any lantern or lounge tower on top of that, and passengers who wait at its gates are the happier.</div></div>`; })() : ''}
       ${z.type === 'checkin' ? `<div class="tier"><span class="label">Height</span><div class="seg"><button data-act="tall0" aria-pressed="${!z.tall}">Single</button><button data-act="tall1" aria-pressed="${!!z.tall}">Great hall${z.tall ? '' : ` · ${money(floorArea(z) * GREAT.cost)}`}</button></div>
         <div class="muted small">A great hall is double height: its roof stands ${GREAT.rise} m higher on tall glazing, and everyone who checks in under it is the happier.</div></div>
         ${z.tall ? (() => { const f = s.d.frames.get(z.id); const g = galleryOf({ ...z, gallery: true }, f ? { x: (f.a.x + f.b.x) / 2, y: (f.a.y + f.b.y) / 2 } : undefined);
@@ -3202,6 +3210,11 @@ export class UI {
       if (!pay(floorArea(z) * ZONES[z.type].tierCostPerM2)) return;
       z.tier = 1; this.toast(`${ZONES[z.type].short} upgraded: ${ZONES[z.type].tierNames[1]}`); this.changed();
     } else if (a === 'tier0' && z && z.tier === 1) { z.tier = 0; this.changed(); }
+    else if ((a === 'tall0' || a === 'tall1') && z && z.type === 'concourse') {   // v1.30: a high concourse: the whole building
+      const ps = this.buildingOf(z); const cost = ps.reduce((t, q) => t + (q.tall ? 0 : floorArea(q)), 0) * GREAT.cost;
+      if (a === 'tall1' && ps.some(q => !q.tall)) { if (!pay(cost)) return; ps.forEach(q => (q.tall = true)); this.toast('A high roof: the concourse is raised to double height'); }
+      else if (a === 'tall0' && ps.some(q => q.tall)) { const back = ps.reduce((t, q) => t + (q.tall ? floorArea(q) : 0), 0) * GREAT.cost * STAND.refund; ps.forEach(q => delete q.tall); s.money += back; this.toast(`The roof comes down to one storey · ${money(back)} back`); } else return;
+      this.changed(); }
     else if ((a === 'tall0' || a === 'tall1') && z && z.type === 'checkin') {   // v1.23: a great hall
       if (a === 'tall1' && !z.tall) { if (!pay(floorArea(z) * GREAT.cost)) return; z.tall = true; this.toast('A great hall: the roof is raised to double height'); } else if (a === 'tall0' && z.tall) { const f = s.d.frames.get(z.id); const g = z.gallery ? galleryOf(z, f ? { x: (f.a.x + f.b.x) / 2, y: (f.a.y + f.b.y) / 2 } : undefined) : null; delete z.tall; delete z.gallery; const back = (floorArea(z) * GREAT.cost + (g ? g.area * GALLERY.cost : 0)) * STAND.refund; s.money += back; this.toast(`The hall's roof comes down to one storey · ${money(back)} back`); } else return;
       this.changed(); }

@@ -21,7 +21,7 @@ import { DECK } from './frontage';
 import { inJunction, Shell } from './shell';
 import { hubRoof, shellRoof, freeShell, LANTERN } from './roofs';
 import { polyCentre, turn, centreOf, hallPts, shaped, gripsOf, Grip, zonePts, frameOf, bendPath, toWorld as shapeToWorld, heart, Shaped } from './shapes';
-import { gripsFor, styleOfZone } from './world';
+import { gripsFor, styleOfZone, roofTop } from './world';
 const lerp2 = (a: Pt, b: Pt, t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 /** Sequential ramp for the commercial heatmap, pale sand to rust, in the print's palette. */
 export function heatRamp(v: number, alpha = 1) {
@@ -1283,11 +1283,11 @@ export class Renderer {
   }
   /** v1.25: a great hall on the plan: the line of the higher roof inside the wall, double, and its height. */
   tallMark(zn: Zone, top: number) {
-    if (!zn.tall || zn.type !== 'checkin' || this.cam.zoom < 0.25) return;
+    if (!zn.tall || (zn.type !== 'checkin' && zn.type !== 'concourse') || zn.sides || zn.poly || this.cam.zoom < 0.25) return;
     const g = this.ctx; const F = frameOf(zn); const R = (i: number) => this.part(zn, { x: F.x + i, y: F.y + i, w: F.w - 2 * i, h: F.h - 2 * i });
     g.strokeStyle = 'rgba(40,36,30,0.55)'; g.lineWidth = 1.2; for (const i of [2.2, 3.4]) { const q = R(i); this.path([...q, q[0]], top, false); g.stroke(); g.lineWidth = 0.7; }
     if (this.cam.zoom > 0.55) { const c = shapeToWorld(zn, { x: F.x + F.w / 2, y: F.y + Math.min(F.h, F.w) * 0.2 + (F.h > F.w ? F.h * 0.3 : 0) });
-      this.label(`GREAT HALL · ${Math.round(LEVELS[zn.level].z1 - LEVELS[zn.level].z0 + GREAT.rise)} m HIGH`, c, top, 7, '#F4EDDF', { weight: 800, spacing: 0.6, bg: 'rgba(28,36,48,0.8)' }); }
+      this.label(`${zn.type === 'checkin' ? 'GREAT HALL' : 'HIGH ROOF'} · ${Math.round(LEVELS[zn.level].z1 - LEVELS[zn.level].z0 + GREAT.rise)} m HIGH`, c, top, 7, '#F4EDDF', { weight: 800, spacing: 0.6, bg: 'rgba(28,36,48,0.8)' }); }
   }
   /** v1.27: a free-drawn or cut building's wave or fold in the roof plan: over its whole outline, a line at every ridge
    *  (heavier) and valley across its long axis, the slopes that fall away from the light a tone darker. */
@@ -1705,7 +1705,7 @@ export class Renderer {
     if (this.mode3d) {
       const st = this.lod === 'terminal' || p.shop?.use === 'tower' ? seating(sim).get(p.id) : undefined;
       if (st && this.lod !== 'terminal' && st.up === undefined) return { x: p.x, y: p.y, z: LEVELS[p.level].z0 + 0.5 };
-      const z = st?.up !== undefined && this.lod !== 'terminal' ? LEVELS[p.level].z1 + st.up * TOWER.floorH + 0.1 : LEVELS[p.level].z0 + (st?.z ?? 0);
+      const z = st?.up !== undefined && this.lod !== 'terminal' ? (p.shop ? roofTop(p.shop.zone) : LEVELS[p.level].z1) + st.up * TOWER.floorH + 0.1 : LEVELS[p.level].z0 + (st?.z ?? 0);
       return { x: st ? st.x : p.x, y: st ? st.y : p.y, z: z + 0.5 };
     }
     const st = this.cam.zoom > FIT_ZOOM && !tilted ? seating(sim).get(p.id) : undefined; const at = st ?? p;
@@ -1870,7 +1870,7 @@ export class Renderer {
     }
     if (this.selected?.kind !== 'zone') return;
     const zn = sim.world.zones.find(q => q.id === this.selected!.id); if (!zn || zn.auto) return;
-    const g = this.ctx; const top = this.mode3d || this.tilt > 0.02 ? LEVELS[zn.level].z1 : 0;
+    const g = this.ctx; const top = this.mode3d ? roofTop(zn) : this.tilt > 0.02 ? LEVELS[zn.level].z1 : 0;
     // (v0.43: in 3D the grips stand on the roof of the building's level, round its outline there, which follows a drag
     //  at once while the model itself catches up a few times a second)
     if (this.mode3d && zonePts(zn).every(p => !isNaN(this.P(p.x, p.y, top)[0]))) { g.setLineDash([6, 4]); g.strokeStyle = PAL.select; g.lineWidth = 2; this.path(zonePts(zn), top); g.closePath(); g.stroke(); g.setLineDash([]); }
