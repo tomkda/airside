@@ -322,3 +322,20 @@ ul.goals li.done .tick { background: var(--ink); border-color: var(--ink); color
 .styles .btn { display: flex; align-items: center; gap: 6px; text-align: left; }
 .styles .btn i { width: 14px; height: 14px; border: 2px solid; border-radius: 2px; flex: none; }
 .styles .btn.on { background: var(--ink, #28241E); color: #F4EDDF; }
+
+/* v1.29: a pinned passenger's card */
+#pax { position: absolute; left: 160px; top: 72px; width: 268px; background: var(--paper); border: 1px solid var(--rule); border-left: 3px solid var(--rust); border-radius: var(--r); box-shadow: 0 6px 22px rgba(40,36,30,0.18); padding: 10px 12px 10px; font-size: 12px; }
+#pax h4 { margin: 0 22px 2px 0; font: 700 13px/1.25 var(--body, inherit); color: var(--ink); }
+#pax .sub { color: var(--ink-3); font-size: 11px; margin-bottom: 8px; }
+#pax .now { font-weight: 600; color: var(--ink); margin-bottom: 6px; }
+#pax ol { list-style: none; margin: 0 0 8px; padding: 0 0 0 14px; background: linear-gradient(var(--rule), var(--rule)) 4px 0 / 1px 100% no-repeat; max-height: 170px; overflow: auto; }
+#pax li { position: relative; padding: 1px 0 1px 6px; color: var(--ink-2); }
+#pax li::before { content: ''; position: absolute; left: -12px; top: 7px; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-3); }
+#pax li.ahead { color: var(--ink-3); }
+#pax li.ahead::before { background: var(--paper); border: 1px solid var(--ink-3); left: -12.5px; }
+#pax .moodbar { height: 4px; background: var(--rule); border-radius: 2px; overflow: hidden; margin: 2px 0 8px; }
+#pax .moodbar i { display: block; height: 100%; }
+#pax .row { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
+#pax .x { position: absolute; top: 6px; right: 6px; border: 0; background: none; font-size: 16px; line-height: 1; cursor: pointer; color: var(--ink-3); padding: 2px 6px; }
+@media (max-width: 900px) { #pax { left: 8px; top: 120px; } }
+#pax li b { font: 500 10.5px var(--mono); color: var(--ink-3); margin-right: 4px; }

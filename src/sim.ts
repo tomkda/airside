@@ -34,6 +34,8 @@ export interface Pax {
   proc?: Proc; since: number; serviceEnd: number; bagNo: number;
   walked: number; sat: number; mood: 0 | 1 | 2; why?: string; stranded: boolean; premium: boolean; shop?: Shop;
   /** v1.16: the gate lounge they wait in, and that they found no seat there */ room?: number; stood?: boolean; /** v1.25: up on a lounge tower's viewing deck, not a guest of the lounge */ deck?: boolean; /** v1.21: what happened to them, in a few words each */ log?: string[]; /** v1.17: seated in open seating near the gate (that lot's id) */ seatLot?: string;
+  /** v1.29: when each line of `log` happened */ logT?: number[];
+  /** v1.29: how their time here ended (read by the pinned passenger's card only) */ end?: 'boarded' | 'missed';
   browse?: boolean;            // in duty free: stopped to shop (true) or just walking the serpentine (false)
   ride?: boolean;              // on the AirTrain between two stations
   xfer?: boolean;              // v0.60: changing aircraft here (never landside)
@@ -1039,16 +1041,25 @@ export class Sim {
     if (p.id % 5 < WANT.wcOf) { let dm = this.wcCache.get(g.id);
       if (dm === undefined) { dm = Infinity; for (const z of this.termOf(p.flight)?.zones ?? []) if (z.type === 'concourse') for (const it of this.d.frames.get(z.id)?.items ?? []) if (it.k === 'wc' && it.pts.length)
           dm = Math.min(dm, Math.hypot(it.pts.reduce((t, q) => t + q.x, 0) / it.pts.length - g.door.x, it.pts.reduce((t, q) => t + q.y, 0) / it.pts.length - g.door.y)); this.wcCache.set(g.id, dm); }
-      if (dm <= WANT.wcFar) N.wc[0]++; else { N.wc[1]++; p.sat -= WANT.wcSat; (p.log ??= []).push(`no restroom within ${WANT.wcFar} m of the gate`); } }
-    (p.log ??= []).push(p.seatLot !== undefined ? 'found a seat in open seating by the gate' : p.stood ? 'no seat left at the gate' : h !== undefined ? 'has a seat in the gate lounge' : 'waiting at the gate');
+      if (dm <= WANT.wcFar) N.wc[0]++; else { N.wc[1]++; p.sat -= WANT.wcSat; this.say(p, `no restroom within ${WANT.wcFar} m of the gate`); } }
+    this.say(p, p.seatLot !== undefined ? 'found a seat in open seating by the gate' : p.stood ? 'no seat left at the gate' : h !== undefined ? 'has a seat in the gate lounge' : 'waiting at the gate');
   }
+  /** v1.29: a line in a passenger's log, with the time it happened. */
+  say(p: Pax, text: string) { (p.log ??= []).push(text); (p.logT ??= []).push(this.t); }
   /** v1.21: a passenger in a sentence or two: who they are, where they are bound, what has happened and how they feel. */
   story(p: Pax): string {
+    const j = this.journey(p);
+    return `${j.head}${p.premium ? ' · premium' : ''} · now ${j.now} · ${j.log.slice(-4).join(' · ') || 'nothing to report yet'} · ${j.mood} (${j.sat})`;
+  }
+  /** v1.29: the same, in parts, for the card of a pinned passenger: where bound, what now, what is still ahead, all that has happened, and how it ended. Read-only. */
+  journey(p: Pax): { head: string; now: string; ahead: string[]; log: string[]; at: string[]; mood: string; sat: number; party: number; walked: number; end?: string } {
     const hm = (t: number) => { const m = Math.round(t); return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
     const f = p.flight; const head = p.xfer ? `Changing aircraft for ${f.code} at ${f.gate.num}, ${hm(f.schedDep)}` : p.dep ? `Flying ${f.code} from ${f.gate.num} at ${hm(f.schedDep)}` : `Off ${f.code} at ${f.gate.num}`;
-    const now = p.stage === 'stuck' ? `stuck: ${p.why ?? 'no way on'}` : p.stage === 'queue' ? `queuing${p.proc ? ' at ' + ZONES[p.proc.zone.type].short.toLowerCase() : ''}` : p.stage === 'service' ? 'being served' : p.stage === 'dwell' ? 'waiting to board' : p.stage === 'waitBag' ? 'waiting for a bag' : p.stage === 'curbWait' ? 'waiting at the kerb' : p.stage === 'gallery' ? 'in the gallery over check-in' : p.stage === 'shopping' ? (p.deck ? 'up on the viewing deck' : p.shop ? `in a ${p.shop.kind.toLowerCase()}` : 'shopping') : 'walking';
+    const place = (k: Step) => k === 'checkin' ? 'check-in' : k === 'security' ? 'security' : k === 'dutyfree' ? 'duty free' : k === 'shop' ? 'the shops' : k === 'gate' ? `gate ${f.gate.num}` : k === 'passport' ? 'passport control' : k === 'claim' ? 'bag claim' : k === 'curb' ? 'the kerb' : k === 'gallery' ? 'the gallery' : p.party.lot ? ZONES[p.party.lot.type].short.toLowerCase() : 'the way out';
+    const now = p.stage === 'done' ? 'gone' : p.stage === 'stuck' ? `stuck: ${p.why ?? 'no way on'}` : p.stage === 'queue' ? `queuing${p.proc ? ' at ' + ZONES[p.proc.zone.type].short.toLowerCase() : ''}` : p.stage === 'service' ? 'being served' : p.stage === 'dwell' ? 'waiting to board' : p.stage === 'waitBag' ? 'waiting for a bag' : p.stage === 'curbWait' ? 'waiting at the kerb' : p.stage === 'gallery' ? 'in the gallery over check-in' : p.stage === 'shopping' ? (p.deck ? 'up on the viewing deck' : p.shop ? `in a ${p.shop.kind.toLowerCase()}` : 'shopping') : p.ride ? 'riding the people mover' : p.steps[0] ? `walking to ${place(p.steps[0])}` : 'walking';
     const mood = p.sat >= 80 ? 'content' : p.sat >= 65 ? 'fine' : p.sat >= 45 ? 'put out' : 'unhappy';
-    return `${head}${p.premium ? ' · premium' : ''} · now ${now} · ${(p.log ?? []).slice(-4).join(' · ') || 'nothing to report yet'} · ${mood} (${Math.round(clamp(p.sat, 0, 100))})`;
+    const end = p.stage !== 'done' ? undefined : p.end === 'boarded' ? `boarded ${f.code}` : p.end === 'missed' ? `missed ${f.code}` : p.dep ? 'did not fly' : 'left the airport';
+    return { head, now, ahead: p.stage === 'done' ? [] : p.steps.slice(1).map(place), log: p.log ?? [], at: (p.logT ?? []).map(hm), mood, sat: Math.round(clamp(p.sat, 0, 100)), party: p.party.pax.length, walked: Math.round(p.walked), end };
   }
   board(p: Pax) {
     p.flight.boarded++;
@@ -1066,10 +1077,11 @@ export class Sim {
     if (delay > 15) p.sat -= (delay - 15) * 0.35;
     this.stats.paxDep++;
     this.stats.rev.pax += TUNE.paxFee + (p.flight.airline.intl ? GROWTH.intlPaxFee : 0);
+    p.end = 'boarded';
     this.finishPax(p);
   }
 
-  miss(p: Pax) { if (p.stage === 'done') return; this.stats.missed++; if (p.xfer) this.stats.xferMissed++; p.sat = 5; this.finishPax(p); }
+  miss(p: Pax) { if (p.stage === 'done') return; this.stats.missed++; if (p.xfer) this.stats.xferMissed++; p.sat = 5; p.end = 'missed'; this.finishPax(p); }
 
   finishPax(p: Pax) {
     if (p.stage === 'done') return;
@@ -1109,7 +1121,7 @@ export class Sim {
           for (const z of T?.zones ?? []) if (z.type === 'concourse') for (const sh of this.d.shops.get(z.id) ?? []) { if (sh.use !== 'tower') continue;
             const detour = Math.hypot(sh.door.x - here.x, sh.door.y - here.y) + Math.hypot(sh.door.x - gd.x, sh.door.y - gd.y) - Math.hypot(gd.x - here.x, gd.y - here.y); if (detour < bd) { bd = detour; best = sh; } }
           const r = best && go(best.door, best.zone.level);
-          if (best && r) { p.shop = best; p.deck = true; (p.log ??= []).push('went up to the viewing deck'); this.stats.needs!.deck = (this.stats.needs!.deck ?? 0) + 1; route = r; break; } }
+          if (best && r) { p.shop = best; p.deck = true; this.say(p, 'went up to the viewing deck'); this.stats.needs!.deck = (this.stats.needs!.deck ?? 0) + 1; route = r; break; } }
         const cands: { sh: Shop; c: number }[] = [];
         for (let pass = 0; pass < 2 && !cands.length; pass++) for (const z of T?.zones ?? []) if (z.type === 'concourse') for (const sh of this.d.shops.get(z.id) ?? []) {
           if (!this.leased(sh) || sh.tenant === 'dutyfree' || (sh.type === 'lounge' && !p.premium)) continue;
@@ -1122,8 +1134,8 @@ export class Sim {
         cands.sort((a, b) => a.c - b.c);
         const top = cands.slice(0, 6);
         const pick = top.length ? top[Math.floor(this.r() * top.length)].sh : undefined;
-        if (want === 'food') { const N = this.stats.needs!; if (pick && pick.type === 'food') N.food[0]++; else { N.food[1]++; p.sat -= WANT.foodSat; (p.log ??= []).push('wanted a meal and found nowhere with room'); } }
-        if (pick) (p.log ??= []).push(`${pick.type === 'food' ? 'ate at' : pick.type === 'lounge' ? 'used' : 'shopped at'} a ${pick.kind.toLowerCase()}`);   // (v1.16: wanted a meal)
+        if (want === 'food') { const N = this.stats.needs!; if (pick && pick.type === 'food') N.food[0]++; else { N.food[1]++; p.sat -= WANT.foodSat; this.say(p, 'wanted a meal and found nowhere with room'); } }
+        if (pick) this.say(p, `${pick.type === 'food' ? 'ate at' : pick.type === 'lounge' ? 'used' : 'shopped at'} a ${pick.kind.toLowerCase()}`);   // (v1.16: wanted a meal)
         const r = pick && go(pick.door, pick.zone.level);
         if (!pick || !r) { p.steps.shift(); this.advance(p); return; }
         p.shop = pick; this.shopLoad.set(pick, (this.shopLoad.get(pick) ?? 0) + 1);
@@ -1409,7 +1421,7 @@ export class Sim {
       }
       case 'gallery': {
         p.stage = 'gallery'; p.since = this.t; p.serviceEnd = this.t + GALLERY.stay[0] + (((p.id * 37) % 100) / 100) * (GALLERY.stay[1] - GALLERY.stay[0]);
-        (p.log ??= []).push('went up to the gallery over check-in');
+        this.say(p, 'went up to the gallery over check-in');
         return;
       }
       case 'shop': {
@@ -1448,8 +1460,9 @@ export class Sim {
     const s = this.stats.waits[k]; s.sum += w; s.n++; s.max = Math.max(s.max, w);
     const tol = TUNE.tolerance[k];
     if (w > tol) p.sat -= (w - tol) * 1.6;
-    if (k === 'checkin' && p.proc?.zone.tall) { p.sat += GREAT.sat; (p.log ??= []).push('checked in under the great hall'); }   // (v1.23)
-    if (w >= 1) (p.log ??= []).push(`${Math.round(w)} min ${k === 'curb' ? 'at the kerb' : k === 'claim' ? 'for a bag' : 'in the ' + k + ' queue'}${w > tol ? ' (too long)' : ''}`);
+    if (k === 'checkin' && p.proc?.zone.tall) { p.sat += GREAT.sat; this.say(p, 'checked in under the great hall'); }   // (v1.23)
+    if (w >= 1) this.say(p, `${Math.round(w)} min ${k === 'curb' ? 'at the kerb' : k === 'claim' ? 'for a bag' : 'in the ' + k + ' queue'}${w > tol ? ' (too long)' : ''}`);
+    else if (k !== 'curb') this.say(p, k === 'claim' ? 'bag on the belt at once' : k === 'checkin' ? 'straight to a check-in desk' : k === 'passport' ? 'straight through passport control' : `no queue at ${k}`);   // (v1.29: every stop is in the story)
   }
 
   // ---------------------------------------------------------------- departing bags (v0.86)

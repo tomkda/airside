@@ -93,6 +93,7 @@ function start(restored: Save | null) {
       let left = ctl.speed * dt;               // speed = sim minutes per real second
       while (left > 0) { const st = Math.min(0.25, left); sim.step(st); left -= st; }
     }
+    ui.track();                                // v1.29: the view keeps up with a pinned passenger
     ren.draw(sim);
     ui.hud();
     listen();

@@ -170,6 +170,12 @@ export class Renderer3D {
     this.camera.position.set(cx - d * 0.35, d * 0.75, cy + d * 0.6);
     this.controls.update();
   }
+  /** v1.29: carry the camera with a point (a pinned passenger): the target goes to it and the eye keeps its offset. */
+  follow(x: number, y: number, z: number) {
+    const t = this.controls.target; const dx = x - t.x, dy = z - t.y, dz = y - t.z;
+    if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) < 1e-4) return;
+    t.set(x, z, y); this.camera.position.x += dx; this.camera.position.y += dy; this.camera.position.z += dz; this.controls.update();
+  }
   /** Back to plan: the 2D camera centres where the orbit target is, at a matching scale. */
   planCamera() {
     const t = this.controls.target; const d = this.camera.position.distanceTo(t);

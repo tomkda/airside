@@ -3,6 +3,7 @@ import { seating } from './seating';
 import { Pt, Rect, snap, sub, dist, clamp, area, rad, projT, lerpPt, inRect, norm, dot, pointInPoly } from './geom';
 import { ZONES, ZoneType, Level, TUNE, SITE, LEVELS, CLASSES, Cls, TAXI_CLASSES, ROAD_LANES, WALK, rwyClass, COMMERCE, TENANTS, TenantId, Lod, LOD, SITES, FRONTAGE, GROWTH, UNLOCKS, Unlock, UnlockId, WEATHER, AIRLINES, STAND, LOS, GROUND, BANK, STYLES } from './config';
 import { Sim, DAY_START, DAY_END, revTotal } from './sim';
+import type { Pax } from './sim';
 import { GOALS, Goal, nextGoals, rating } from './goals';
 import { GateSlot, slotAt, SIDE_NAMES, sideName, standDepth, sideReach, STAND_TOL } from './gates';
 import { holdDepth, spineWidth, depthClass } from './bands';
@@ -31,7 +32,7 @@ import { FORE, FACE_ID, FORECOURTS, RAMP_ID, EAR_ID, HEAD_ID } from './frontage'
 import type { RampGeo } from './world';
 import { sectionOf, sectionAlong, Section } from './section';
 import { comboHint } from './combine';
-import { EXITS, BAGS, PARK, ROUTES } from './config';
+import { EXITS, BAGS, PARK, ROUTES, PAL } from './config';
 import { carryStands, inZone, zonesOverlap, zoneBox, centreOf, shaped, polyArea, zonePts, Grip, Geom, GripLimits, geomOf, setGeom, gripsOf, regrip, arcOf, heart, endWidths, frameOf } from './shapes';
 import { parallelTaxi, canTurn, derive, Derived, gripsFor, canPlaceTurned, TURNABLE, BENDS, PlaceCheck } from './world';
 import { holdScenery } from './scenery';
@@ -142,6 +143,40 @@ export class UI {
     for (const q of this.sim.pax) { if (q.stage === 'done' || (lv !== undefined && q.level !== lv)) continue; const at = seats.get(q.id) ?? q; const dd = Math.hypot(at.x - p.x, at.y - p.y); if (dd < bd) { bd = dd; best = q; } }
     return best; }
 
+  /** v1.29: a passenger pinned by a click: their card stays up and tells their journey as it goes; `following` carries the view with them. */
+  pinned: Pax | null = null; following = false; private paxCard = '';
+  pin(p: Pax | null, follow = false) {
+    this.pinned = p; this.ren.pinned = p; this.following = !!p && follow; this.paxCard = '';
+    const el = $('#pax') as HTMLElement; if (!p) { el.hidden = true; el.innerHTML = ''; }
+    if (p && this.paxHint) { this.paxHint = false; this.hint(this.toolHint()); }
+  }
+  /** The passenger at a screen point in the model: nearest drawn within 10 px, in an opened terminal. */
+  paxAt3d(sx: number, sy: number) { if (this.ren.lod !== 'terminal') return undefined; let best: Pax | undefined, bd = 10;
+    for (const q of this.sim.pax) { if (q.stage === 'done' || q.ride) continue; const at = this.ren.paxSpot(this.sim, q); const [x, y] = this.ren.P(at.x, at.y, at.z); const dd = Math.hypot(x - sx, y - sy); if (dd < bd) { bd = dd; best = q; } }
+    return best; }
+  /** Once a frame, after the sim has stepped (main.ts): the view follows the pinned passenger and their card is brought up to date. */
+  track() {
+    const p = this.pinned; if (!p) return;
+    if (p.stage !== 'done' && !this.sim.pax.includes(p)) { this.pin(null); return; }   // (a new day, a reset, a save loaded)
+    if (p.stage === 'done') this.following = false;
+    if (this.following && !(this.drag && this.drag.mode === 'pan')) {
+      if (this.ren.lod === 'terminal' && p.level !== this.ren.level && !p.ride) this.setLevel(p.level);
+      const at = this.ren.paxSpot(this.sim, p);
+      if (this.ren.mode3d) this.ren.r3?.follow(at.x, at.y, LEVELS[p.level].z0);
+      else { const c = this.ren.cam; const k = 0.18; c.x += (at.x - c.x) * k; c.y += (at.y - c.y) * k; }   // (eased, so a step from one floor to the next does not jump)
+    }
+    const j = this.sim.journey(p); const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const col = j.sat >= 65 ? 'var(--ink-2)' : j.sat >= 45 ? PAL.warn : PAL.bad;
+    const html = `<button class="x" data-pax="close" title="Unpin (Esc)" aria-label="Unpin">×</button>`
+      + `<h4>${esc(j.head)}</h4>`
+      + `<div class="sub">${p.premium ? 'Premium · ' : ''}${j.party > 1 ? `party of ${j.party}` : 'travelling alone'}${p.bags ? ' · bag checked' : ' · hand luggage'} · ${Math.round(j.walked / 10) * 10} m on foot</div>`
+      + `<div class="now">${j.end ? 'Ended: ' + esc(j.end) : 'Now ' + esc(j.now)}</div>`
+      + `<ol>${j.log.map((t, k) => `<li><b>${j.at[k] ?? ''}</b> ${esc(t)}</li>`).join('') || (j.end ? '' : '<li>nothing to report yet</li>')}${j.ahead.map(t => `<li class="ahead"><b>next</b> ${esc(t)}</li>`).join('')}</ol>`
+      + `<div class="row"><span>${j.mood} · ${j.sat}</span>${j.end ? '' : `<button data-pax="follow" aria-pressed="${this.following}">${this.following ? 'Stop following' : 'Follow'}</button>`}</div>`
+      + `<div class="moodbar"><i style="width:${j.sat}%;background:${col}"></i></div>`;
+    if (html !== this.paxCard) { this.paxCard = html; const el = $('#pax') as HTMLElement; const sc = el.querySelector('ol')?.scrollTop ?? 0; el.innerHTML = html; el.hidden = false; const ol = el.querySelector('ol'); if (ol) ol.scrollTop = sc; }
+  }
+
   /** v0.12: sound. `nextSound` lets an edit say what it sounded like before `changed()` plays it. */
   snd = new Sound(); nextSound: 'place' | 'demolish' | 'none' = 'place';
   constructor(public sim: Sim, public ren: Renderer, public ctl: Controls) {
@@ -177,6 +212,9 @@ export class UI {
       const b = (e.target as HTMLElement).closest('[data-tool]') as HTMLElement | null;
       if (b) this.setTool(b.dataset.tool as Tool);
     });
+    // v1.29: the pinned passenger's card (on the press: the card is redrawn as their story moves on)
+    $('#pax').addEventListener('pointerdown', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pax]'); if (!b) return; e.preventDefault(); e.stopPropagation();
+      if (b.dataset.pax === 'close') this.pin(null); else { this.following = !this.following; this.paxCard = ''; } });
     $('#toolopts').addEventListener('click', e => {
       const b = (e.target as HTMLElement).closest('[data-opt]') as HTMLElement | null; if (!b) return;
       const [k, v] = b.dataset.opt!.split(':');
@@ -643,7 +681,7 @@ export class UI {
     }
     const p = this.wpt(e);
     const base = { sx: e.offsetX, sy: e.offsetY, start: p };
-    if (e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey)) { this.drag = { mode: 'pan', ...base, cam: { x: this.ren.cam.x, y: this.ren.cam.y } }; return; }
+    if (e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey)) { this.following = false; this.drag = { mode: 'pan', ...base, cam: { x: this.ren.cam.x, y: this.ren.cam.y } }; return; }
     const t = this.tool;
     if (t === 'runway') { const s = this.snapFor('runway', p); this.drag = { mode: 'runway', ...base, start: s.p }; return; }
     if (isWay(t)) { const s = this.snapFor(t, p); this.drag = { mode: 'way', ...base, start: s.p, snapStart: s.snapped }; return; }
@@ -693,6 +731,8 @@ export class UI {
       const r = this.world.rounds?.find(q => q.id === this.ren.selected!.id);
       if (r && dist(r, p) < roundOuter(r)) { this.drag = { mode: 'rbmove', ...base, rb: r, rb0: { x: r.x, y: r.y }, moved: false }; return; }
     }
+    // v1.29: a click on a passenger, up close, pins them
+    if (t === 'select' && this.ren.cam.zoom > 2.4) { const who = this.paxAt(p); if (who) { this.pin(who); return; } }
     const hit = this.hitTest(p);
     if (t === 'demolish') { if (hit) this.demolish(hit); return; }
     this.select(hit);
@@ -700,7 +740,7 @@ export class UI {
       const z = hit.zone;
       this.drag = { mode: 'move', ...base, zone: z, off: sub(p, { x: z.x, y: z.y }), moved: false };
     } else if (hit?.kind === 'cut' && !this.ren.mode3d) this.drag = { mode: 'cutmove', ...base, cut: hit.cut, pts0: hit.cut.pts.map(q => ({ ...q })), moved: false, liveOk: true };
-    else this.drag = { mode: 'pan', ...base, cam: { x: this.ren.cam.x, y: this.ren.cam.y } };
+    else { this.following = false; this.drag = { mode: 'pan', ...base, cam: { x: this.ren.cam.x, y: this.ren.cam.y } }; }
   }
 
   move(e: PointerEvent) {
@@ -795,7 +835,7 @@ export class UI {
       } else this.ren.gripHot = null;
       // v1.21: over a passenger, up close in the plan: their journey in the hint line
       if (this.tool === 'select' && this.ren.cam.zoom > 2.4 && !this.ren.canvas.style.cursor.startsWith('gra')) { const who = this.paxAt(p);
-        if (who) { this.paxHint = true; this.hint(this.sim.story(who)); } else if (this.paxHint) { this.paxHint = false; this.hint(this.toolHint()); } }
+        if (who && who !== this.pinned) { this.paxHint = true; this.hint(this.sim.story(who) + ' · click to pin'); } else if (this.paxHint) { this.paxHint = false; this.hint(this.toolHint()); } }
       return;
     }
     if ((dr.mode === 'cutgrip' || dr.mode === 'cutmove') && dr.cut && dr.pts0) {
@@ -1351,7 +1391,7 @@ export class UI {
     if (this.ren.mode3d && (this.drag?.mode === 'move' || this.drag?.mode === 'waymove' || this.drag?.mode === 'rwmove' || this.drag?.mode === 'rbmove')) { if (this.drag.moved) this.click3d = null; else { this.drag = null; this.ren.canvas.style.cursor = ''; } }   // (v0.49: a roof pressed but not dragged is a click)
     if (this.click3d) {
       const c = this.click3d; this.click3d = null; this.pointers.delete(e.pointerId);   // (v0.53: a 3D press let go is no longer down)
-      if (Math.hypot(e.offsetX - c.x, e.offsetY - c.y) < 5) { const h = this.hitTest(this.wpt(e)); this.select(h); }
+      if (Math.hypot(e.offsetX - c.x, e.offsetY - c.y) < 5) { const who = this.tool === 'select' ? this.paxAt3d(e.offsetX, e.offsetY) : undefined; if (who) this.pin(who); else { const h = this.hitTest(this.wpt(e)); this.select(h); } }
       return;
     }
     this.pointers.delete(e.pointerId);
@@ -1492,6 +1532,7 @@ export class UI {
     if (t) { this.cancelDrag(); this.setTool(t.id); return; }
     if (k === 'Escape') {
       if (this.cancelDrag()) return;
+      if (this.pinned) { this.pin(null); return; }
       if (this.ren.lod === 'terminal' && this.tool === 'select') { this.goLod('landside'); return; }
       this.setTool('select'); this.select(null);
     }

@@ -220,6 +220,16 @@ console.log('log:', sim.log.slice(0, 6));
     const dw = s14.pax.filter(p => p.stage === 'dwell'); const st = dw.map(p => s14.story(p)); const ok = st.filter((t, k) => t.startsWith('Flying ' + dw[k].flight.code + ' from ' + dw[k].flight.gate.num + ' at ') && t.includes(' · now waiting to board · ') && ['content', 'fine', 'put out', 'unhappy'].some(m => t.includes(' · ' + m + ' ('))).length;
     const told = dw.filter(p => (p.log ?? []).length >= 2).length; console.log('stories: ' + ok + ' of ' + dw.length + ' waiting passengers tell theirs, ' + told + ' with two things or more to report | e.g. ' + st[0]);
     check('every waiting passenger has a story of where they are bound, what they are doing and how they feel', dw.length > 50 && ok === dw.length && told > dw.length * 0.5); }
+  // v1.29: a passenger's journey in parts, for the card of one who is pinned: every stop is in it with its time,
+  // what is still ahead is named, and by the end of the day it says how it ended
+  { const s29 = new Sim(sampleWorld(), 7); s29.relayout(); s29.startDay(); while (s29.t < 13.5 * 60) s29.step(0.25);
+    const all = s29.pax.filter(p => p.stage !== 'done'); const dw = all.filter(p => p.dep && !p.xfer && p.stage === 'dwell'); const js = dw.map(p => s29.journey(p));
+    const stops = js.filter((j, i) => j.log.length >= 2 && j.at.length === j.log.length && j.at.every((t, k) => k === 0 || t >= j.at[k - 1]) && (!dw[i].bags || j.log.some(t => t.includes('check-in') || t.includes('checkin'))) && j.log.some(t => t.includes('security'))).length;
+    const wk = all.filter(p => p.dep && p.stage === 'walk' && p.steps[0] === 'security'); const named = wk.filter(p => { const j = s29.journey(p); return j.now === 'walking to security' && j.ahead[j.ahead.length - 1] === 'gate ' + p.flight.gate.num; }).length;
+    while (s29.t < 23.5 * 60) s29.step(0.25);
+    const ends = all.map(p => s29.journey(p).end); const told = ends.filter(e => e !== undefined).length; const flew = ends.filter(e => e && e.startsWith('boarded ')).length; const arr = all.filter(p => !p.dep).length; const left = ends.filter(e => e === 'left the airport').length;
+    console.log('journeys: ' + stops + ' of ' + dw.length + ' at a gate list security, and check-in if they checked a bag, with their times | ' + named + ' of ' + wk.length + ' walking to security name it and end at their gate | of ' + all.length + ' in the building at 13:30, ' + told + ' ended (' + flew + ' boarded, ' + left + ' left) | e.g. ' + js[0].at.map((t, k) => t + ' ' + js[0].log[k]).join(', '));
+    check('a pinned passenger has every stop with its time, what is ahead, and how it ended', dw.length > 50 && stops === dw.length && wk.length > 0 && named === wk.length && told === all.length && flew > 100 && left === arr); }
   // v1.22: a lounge tower. Two lots joined as a tower of four floors are a lounge with far more places and rent than
   // the same room as one lounge, the section shows its floors, the deck is felt at the gates, premium passengers use it
   { const mk = (use, fl) => { const w = sampleWorld(); const s = new Sim(w, 7); s.relayout(); const c = w.zones.find(z => z.type === 'concourse'); const L0 = s.d.shops.get(c.id).filter(q => !q.court && q.tenant !== 'dutyfree' && q.side === 'B').sort((p, q) => p.u0 - q.u0);
