@@ -728,7 +728,7 @@ export function derive(drawn: World): Derived {
         const [p0, p1, p2, p3] = sh.pts; const fr = (dist(p0, p1) + dist(p3, p2)) / 2, dp = (dist(p0, p3) + dist(p1, p2)) / 2;
         sh.depth = dp; sh.frontage = fr; sh.area = fr * dp;
       }
-      if (z.taper) C.shops = C.shops.filter(sh => sh.depth >= 1.5);   // (a lot squeezed out at a narrow end is no lot)
+      if (z.taper) C.shops = C.shops.filter(sh => sh.depth >= 1.5 && (sh.pts.length !== 4 || Math.min(Math.hypot(sh.pts[0].x - sh.pts[3].x, sh.pts[0].y - sh.pts[3].y), Math.hypot(sh.pts[1].x - sh.pts[2].x, sh.pts[1].y - sh.pts[2].y)) >= 1.5));   // (a lot squeezed out at a narrow end is no lot)
       if (z.taper) { C.budget.commerce = C.shops.reduce((t, sh) => t + sh.area, 0); C.budget.lots = C.shops.length; C.budget.window = C.shops.filter(sh => sh.window).length; }
       for (const it of C.items) it.pts = it.closed || it.k === 'spine' || it.k === 'lane' ? bendPath(z, it.pts, !!it.closed) : it.pts.map(p => toWorld(z, p));
     } else C = carveConcourse(z, world, gates);
