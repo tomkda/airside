@@ -32,7 +32,7 @@ export interface Pax {
   stage: 'walk' | 'queue' | 'service' | 'dwell' | 'waitBag' | 'curbWait' | 'shopping' | 'stuck' | 'done';
   proc?: Proc; since: number; serviceEnd: number; bagNo: number;
   walked: number; sat: number; mood: 0 | 1 | 2; why?: string; stranded: boolean; premium: boolean; shop?: Shop;
-  /** v1.16: the gate lounge they wait in, and that they found no seat there */ room?: number; stood?: boolean; /** v1.21: what happened to them, in a few words each */ log?: string[]; /** v1.17: seated in open seating near the gate (that lot's id) */ seatLot?: string;
+  /** v1.16: the gate lounge they wait in, and that they found no seat there */ room?: number; stood?: boolean; /** v1.25: up on a lounge tower's viewing deck, not a guest of the lounge */ deck?: boolean; /** v1.21: what happened to them, in a few words each */ log?: string[]; /** v1.17: seated in open seating near the gate (that lot's id) */ seatLot?: string;
   browse?: boolean;            // in duty free: stopped to shop (true) or just walking the serpentine (false)
   ride?: boolean;              // on the AirTrain between two stations
   xfer?: boolean;              // v0.60: changing aircraft here (never landside)
@@ -89,7 +89,7 @@ export interface DayStats {
   walkSum: number; walkN: number; flights: number; delayed: number; cancelled: number; delaySum: number;
   rev: { slots: number; pax: number; shops: number; food: number; lounges: number; dutyfree: number; rent: number; parking: number; curb: number; hotel: number; rental: number; rideshare: number };
   cost: { staff: number; upkeep: number; /** v0.86: bags sent on after their flights */ bags: number };
-  /** v1.16: wants met and not met today, [met, unmet]: a seat at the gate, a restroom near it, a meal; and who stood, by gate id */ needs?: { seat: [number, number]; wc: [number, number]; food: [number, number]; stood: Record<string, number>; /** v1.17: waited near a garden */ garden?: number };
+  /** v1.16: wants met and not met today, [met, unmet]: a seat at the gate, a restroom near it, a meal; and who stood, by gate id */ needs?: { seat: [number, number]; wc: [number, number]; food: [number, number]; stood: Record<string, number>; /** v1.17: waited near a garden */ garden?: number; /** v1.25: went up to a viewing deck */ deck?: number };
   /** v0.86: bags checked for departing flights, and those that missed them */ bagsDep: number; bagsLate: number; /** v0.90: bags a flight waited for */ bagsHeld: number;
   /** v0.95: flights cancelled while the wind was across every runway */ windLost?: number;
   /** v0.96: cars that waited in a car park to meet a flight */ met?: number;
@@ -1044,7 +1044,7 @@ export class Sim {
   story(p: Pax): string {
     const hm = (t: number) => { const m = Math.round(t); return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
     const f = p.flight; const head = p.xfer ? `Changing aircraft for ${f.code} at ${f.gate.num}, ${hm(f.schedDep)}` : p.dep ? `Flying ${f.code} from ${f.gate.num} at ${hm(f.schedDep)}` : `Off ${f.code} at ${f.gate.num}`;
-    const now = p.stage === 'stuck' ? `stuck: ${p.why ?? 'no way on'}` : p.stage === 'queue' ? `queuing${p.proc ? ' at ' + ZONES[p.proc.zone.type].short.toLowerCase() : ''}` : p.stage === 'service' ? 'being served' : p.stage === 'dwell' ? 'waiting to board' : p.stage === 'waitBag' ? 'waiting for a bag' : p.stage === 'curbWait' ? 'waiting at the kerb' : p.stage === 'shopping' ? (p.shop ? `in a ${p.shop.kind.toLowerCase()}` : 'shopping') : 'walking';
+    const now = p.stage === 'stuck' ? `stuck: ${p.why ?? 'no way on'}` : p.stage === 'queue' ? `queuing${p.proc ? ' at ' + ZONES[p.proc.zone.type].short.toLowerCase() : ''}` : p.stage === 'service' ? 'being served' : p.stage === 'dwell' ? 'waiting to board' : p.stage === 'waitBag' ? 'waiting for a bag' : p.stage === 'curbWait' ? 'waiting at the kerb' : p.stage === 'shopping' ? (p.deck ? 'up on the viewing deck' : p.shop ? `in a ${p.shop.kind.toLowerCase()}` : 'shopping') : 'walking';
     const mood = p.sat >= 80 ? 'content' : p.sat >= 65 ? 'fine' : p.sat >= 45 ? 'put out' : 'unhappy';
     return `${head}${p.premium ? ' · premium' : ''} · now ${now} · ${(p.log ?? []).slice(-4).join(' · ') || 'nothing to report yet'} · ${mood} (${Math.round(clamp(p.sat, 0, 100))})`;
   }
@@ -1100,6 +1100,13 @@ export class Sim {
         // First what they want: a meal or a drink if they have time, otherwise a browse. Premium passengers head for a lounge.
         const spare = p.flight.schedDep - COMMERCE.boardLead - this.t;
         const want: ShopType = p.premium && spare > 40 && this.r() < COMMERCE.wantLounge ? 'lounge' : this.r() < (spare > 45 ? COMMERCE.wantFood[1] : COMMERCE.wantFood[0]) ? 'food' : 'shop';
+        // v1.25: the viewing deck of a lounge tower is open to everyone: some of those with time to spare go up to look
+        // (by passenger id and the least way round: no dice, so an airport with no tower replays as before)
+        if (want !== 'lounge' && p.id % TOWER.deckOf === 0 && spare > TOWER.deckSpare) { let best: Shop | undefined, bd = TOWER.deckFar;
+          for (const z of T?.zones ?? []) if (z.type === 'concourse') for (const sh of this.d.shops.get(z.id) ?? []) { if (sh.use !== 'tower') continue;
+            const detour = Math.hypot(sh.door.x - here.x, sh.door.y - here.y) + Math.hypot(sh.door.x - gd.x, sh.door.y - gd.y) - Math.hypot(gd.x - here.x, gd.y - here.y); if (detour < bd) { bd = detour; best = sh; } }
+          const r = best && go(best.door, best.zone.level);
+          if (best && r) { p.shop = best; p.deck = true; (p.log ??= []).push('went up to the viewing deck'); this.stats.needs!.deck = (this.stats.needs!.deck ?? 0) + 1; route = r; break; } }
         const cands: { sh: Shop; c: number }[] = [];
         for (let pass = 0; pass < 2 && !cands.length; pass++) for (const z of T?.zones ?? []) if (z.type === 'concourse') for (const sh of this.d.shops.get(z.id) ?? []) {
           if (!this.leased(sh) || sh.tenant === 'dutyfree' || (sh.type === 'lounge' && !p.premium)) continue;
@@ -1248,6 +1255,10 @@ export class Sim {
       if (p.stage !== 'done') { p.steps.shift(); p.stage = 'walk'; this.advance(p); }
       return;
     }
+    if (p.deck) {   // (v1.25: back down from the viewing deck: nothing to pay, and the better for it)
+      p.deck = undefined; p.sat += TOWER.deckSat; this.lotLedger(sh).visits++; p.shop = undefined;
+      if (p.stage !== 'done') { p.steps.shift(); p.stage = 'walk'; this.advance(p); }
+      return; }
     const S = TUNE.shops[sh.type]; const m = S.min;
     const frac = clamp((this.t - p.since) / ((m[0] + m[1]) / 2), 0.3, 1);
     const take = S.take * frac * (sh.zone.tier ? 1.35 : 1) * clamp(p.sat / 80, 0.5, 1.15) * (p.flight.airline.intl ? GROWTH.intlSpend : 1);
@@ -1377,7 +1388,7 @@ export class Sim {
         return;
       }
       case 'shop': {
-        const sh = p.shop!; const m = TUNE.shops[sh.type].min;
+        const sh = p.shop!; const m = p.deck ? TOWER.deckStay : TUNE.shops[sh.type].min;
         p.stage = 'shopping'; p.since = this.t; p.serviceEnd = this.t + m[0] + this.r() * (m[1] - m[0]);
         const c = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 };
         p.x = c.x + (this.r() - .5) * 8; p.y = c.y + (this.r() - .5) * 6;

@@ -238,6 +238,31 @@ console.log('log:', sim.log.slice(0, 6));
   { const names = CFG.STYLES.map(q => q.name + ' (' + q.roof + ')'); const w = sampleWorld(); w.sites[0].style = 5; const kept = migrateWorld(JSON.parse(JSON.stringify(w))).sites[0].style; w.sites[0].style = 9; const bad9 = migrateWorld(JSON.parse(JSON.stringify(w))).sites[0].style;
     console.log('architectures: ' + names.join(', ') + ' | style 5 through a save: ' + kept + ', style 9: ' + bad9);
     check('there are six architectures with a wave and a folded roof among them, a save keeps the sixth and drops one that does not exist', CFG.STYLES.length === 6 && CFG.STYLES.some(q => q.roof === 'wave') && CFG.STYLES.some(q => q.roof === 'folded') && kept === 5 && bad9 === undefined); }
+  // v1.25: the consolidation. A tower's floor plates stay inside their lot on a long room and a square one at six
+  // floors; a room joins across a hidden break in its band; the wave and the fold are in the section; the viewing deck is
+  // open to everyone, costs them nothing and is drawn in use
+  { const inside = (q, P) => { let sg = 0; for (let i = 0; i < 4; i++) { const a = P[i], b = P[(i + 1) % 4]; const c = (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x); if (Math.abs(c) < 1e-6) continue; if (!sg) sg = Math.sign(c); else if (Math.sign(c) !== sg) return false; } return true; };
+    const lots = [[{ x: 0, y: 0 }, { x: 48, y: 0 }, { x: 48, y: 16 }, { x: 0, y: 16 }], [{ x: 0, y: 0 }, { x: 22, y: 0 }, { x: 22, y: 22 }, { x: 0, y: 22 }], [{ x: 0, y: 0 }, { x: 30, y: 4 }, { x: 28, y: 24 }, { x: -3, y: 19 }]];
+    let out = 0, small = 1e9; for (const P of lots) for (let k = 0; k < 6; k++) { const q = FIT.towerPlate(P, k, CFG.TOWER.turn, CFG.TOWER.step, 0.09); out += q.filter(c => !inside(c, P)).length; small = Math.min(small, Math.hypot(q[1].x - q[0].x, q[1].y - q[0].y) / Math.hypot(P[1].x - P[0].x, P[1].y - P[0].y)); }
+    console.log('tower plates: ' + out + ' corners outside their lot over three lots and six floors, the smallest plate ' + Math.round(small * 100) + '% of the length of its lot');
+    check('no floor of a tower, with its terrace slab, hangs over the room next door, and none shrinks to nothing', out === 0 && small > 0.3);
+    // a join across a break in the band
+    const w = sampleWorld(); const s = new Sim(w, 7); s.relayout(); const c = w.zones.find(z => z.type === 'concourse'); const L0 = s.d.shops.get(c.id).filter(q => !q.court && q.tenant !== 'dutyfree' && q.side === 'B').sort((p, q) => p.u0 - q.u0);
+    let joined = 0, pairs = 0; for (let i = 0; i + 1 < L0.length; i++) { if (Math.abs(L0[i + 1].u0 - L0[i].u1) > 0.6 || Math.abs(L0[i + 1].depth - L0[i].depth) > 1.5) continue; pairs++;
+      c.rooms = [{ side: 'B', u0: L0[i].u0 - 0.2, u1: L0[i + 1].u1 + 0.2 }]; const d2 = derive(w); const got = d2.shops.get(c.id).find(q => q.side === 'B' && Math.abs(q.u0 - L0[i].u0) < 0.3); if (got && Math.abs(got.u1 - L0[i + 1].u1) < 0.3 && d2.shops.get(c.id).length === s.d.shops.get(c.id).length - 1) joined++; }
+    delete c.rooms; console.log('joined rooms: ' + joined + ' of ' + pairs + ' pairs of lots side by side on the south band make one room');
+    check('any two lots side by side at one depth can be one room, across a break in the band too', pairs >= 15 && joined === pairs);
+    // the wave and the fold in the section
+    const prof = st => { const w2 = sampleWorld(); w2.sites[0].style = st; const d2 = derive(w2); const c2 = w2.zones.find(z => z.type === 'concourse'); const sec = sectionAlong(w2, d2, { x: c2.x - 40, y: c2.y + c2.h / 2 }, { x: c2.x + c2.w + 40, y: c2.y + c2.h / 2 }, 'x'); return sec.slabs.find(q => q.type === 'concourse')?.roof; };
+    const wv = prof(4), fd = prof(5), fl = prof(0); const peaks = a => a.filter((h, i) => i > 0 && i < a.length - 1 && h > a[i - 1] && h >= a[i + 1]).length;
+    console.log('roofs in the section along the concourse: wave ' + peaks(wv) + ' crests to ' + Math.max(...wv).toFixed(1) + ' m, folded ' + peaks(fd) + ' ridges to ' + Math.max(...fd).toFixed(1) + ' m, flat: ' + (fl ? 'a line' : 'none'));
+    check('a cut along a 600 m concourse shows ten crests of the wave and forty ridges of the fold, each to the same height as the model, and nothing for a flat roof', peaks(wv) === 10 && peaks(fd) === 40 && Math.abs(Math.max(...wv) - 0.45 - CFG.ROOFS.max) < 0.2 && Math.abs(Math.max(...fd) - Math.max(...wv)) < 0.6 && fl === undefined);
+    // the deck
+    const i = L0.findIndex((q, k) => k > 3 && L0[k + 1] && Math.abs(L0[k + 1].u0 - q.u1) < 0.6); c.rooms = [{ side: 'B', u0: L0[i].u0 - 0.2, u1: L0[i + 1].u1 + 0.2, use: 'tower' }]; s.relayout(); const tw = s.d.shops.get(c.id).find(q => q.use === 'tower');
+    s.startDay(); let up = 0, high = 0, onDeck = 0, low = 0; while (s.day < 1 && s.t < 23.9 * 60) { s.step(0.25); if (Math.abs(s.t % 30) < 0.13) { const m = SEAT.seating(s); for (const p of s.pax) if (p.stage === 'shopping' && p.shop === tw) { const at = m.get(p.id); if (p.deck) { up++; if (at?.up === tw.floors) onDeck++; } if (at?.up) high++; else low++; } } }
+    const said = s.stats.needs.deck ?? 0;
+    console.log('the viewing deck: ' + said + ' went up in the day | at the half hours ' + up + ' seen up there, ' + onDeck + ' drawn on the deck; of the guests of the tower ' + high + ' drawn upstairs and ' + low + ' in the room at its foot | lounge takings ' + Math.round(s.stats.rev.lounges));
+    check('passengers with time to spare go up to the viewing deck, are drawn on it, and the guests of the tower are spread over its floors', said > 40 && up > 5 && onDeck === up && high > low && s.stats.missed === 0); }
   if (bad) { console.log(bad + ' CHECK(S) FAILED'); process.exit(1); } }
 `;
 const dir = mkdtempSync(join(tmpdir(), 'simtest-'));

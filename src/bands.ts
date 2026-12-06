@@ -252,6 +252,8 @@ export function carveConcourse(z: Zone, world: World, gates: Gate[]): Carved {
   }
   const inDF = (sd: 'A' | 'B', um: number) => !!df && (entrySide === 'E' || entrySide === sd) && um > df.u0 && um < df.u1;
 
+  // (every lot as it is cut, in order; joined rooms are made of them afterwards, across stretches too)
+  const cells: { sg: (typeof segs)[number]; a: number; b: number }[] = [];
   for (const sg of segs) {
     const len = sg.u1 - sg.u0;
     if (sg.wc) { items.push({ k: 'wc', pts: R(sg.u0 + 0.5, Math.min(sg.vWall, sg.vSpine) + 0.4, sg.u1 - 0.5, Math.max(sg.vWall, sg.vSpine) - 0.4), closed: true, label: 'WC' }); continue; }
@@ -268,13 +270,19 @@ export function carveConcourse(z: Zone, world: World, gates: Gate[]): Carved {
     const RH = [1, 0.62, 1.55, 0.8, 1.2, 0.62, 1, 1.4]; const r0 = Math.abs(Math.round(sg.u0 / 4) * 3 + (sg.side === 'A' ? 0 : 5) + z.id) % RH.length;
     const ws: number[] = []; let sum = 0; while (sum + RH[(r0 + ws.length) % RH.length] * fr * 0.5 < len && ws.length < 64) { const w = RH[(r0 + ws.length) % RH.length] * fr; ws.push(w); sum += w; }
     if (!ws.length) { ws.push(len); sum = len; }
-    // v1.18: lots the player has joined into one room (`z.rooms`: a stretch of this side) are laid as one lot, from
-    // the first of them to the last; the others are cut exactly as before
-    const cuts: [number, number][] = []; { let u = sg.u0; for (const w of ws) { const u1 = u + (w * len) / sum; cuts.push([u, u1]); u = u1; } }
-    const roomAt = (a: number, b: number) => (z.rooms ?? []).findIndex(r => r.side === sg.side && (a + b) / 2 > r.u0 && (a + b) / 2 < r.u1);
-    for (let i = 0; i < cuts.length; i++) { const r = roomAt(cuts[i][0], cuts[i][1]); let j = i; if (r >= 0) while (j + 1 < cuts.length && roomAt(cuts[j + 1][0], cuts[j + 1][1]) === r) j++;
-      lot(sg.side, sg.vWall, sg.vSpine, cuts[i][0], cuts[j][1], sg.window); i = j; }
+    { let u = sg.u0; for (const w of ws) { const u1 = u + (w * len) / sum; cells.push({ sg, a: u, b: u1 }); u = u1; } }
   }
+  // v1.18: lots the player has joined into one room (`z.rooms`: a stretch of one side) are laid as one lot, from the
+  // first of them to the last; the others are cut exactly as before. v1.25: a room runs on from one stretch of the band
+  // into the next where they meet end to end at one depth (a stretch ends wherever the gates behind it change, which
+  // nobody standing in the concourse can see), so any two lots side by side can be one room.
+  const roomOf = (c: (typeof cells)[number]) => (z.rooms ?? []).findIndex(r => r.side === c.sg.side && (c.a + c.b) / 2 > r.u0 && (c.a + c.b) / 2 < r.u1);
+  const used = new Set<number>();
+  cells.forEach((c, i) => { if (used.has(i)) return; const r = roomOf(c); let a = c.a, b = c.b;
+    if (r >= 0) for (let grew = true; grew;) { grew = false;
+      cells.forEach((o, k) => { if (k === i || used.has(k) || roomOf(o) !== r || o.sg.side !== c.sg.side || Math.abs(o.sg.vWall - c.sg.vWall) > 0.01 || Math.abs(o.sg.vSpine - c.sg.vSpine) > 0.01) return;
+        if (Math.abs(o.a - b) < 0.05) { b = o.b; used.add(k); grew = true; } else if (Math.abs(o.b - a) < 0.05) { a = o.a; used.add(k); grew = true; } }); }
+    lot(c.sg.side, c.sg.vWall, c.sg.vSpine, a, b, c.sg.window); });
 
   const dA = Math.max(0, vs0 - hA), dB = Math.max(0, S - hB - vs1);
   return {

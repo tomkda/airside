@@ -307,3 +307,23 @@ export function walkwayPlan(pts: Pt[]): Furn[] {
   return [{ t: 'box', pts: [a, b, c, e], c: 1, h: 0.12 }, { t: 'box', pts: [a, mx(a, b, t), mx(e, c, t), e], c: 2, h: 0.16 }, { t: 'box', pts: [mx(a, b, 1 - t), b, c, mx(e, c, 1 - t)], c: 2, h: 0.16 },
     { t: 'line', pts: [mx(a, b, t), mx(a, b, 1 - t)], w: 0.1, c: 6, h: 1.0 }, { t: 'line', pts: [mx(e, c, t), mx(e, c, 1 - t)], w: 0.1, c: 6, h: 1.0 }];
 }
+
+/**
+ * v1.25: one floor plate of a lounge tower, over a lot of four corners: the lot's outline turned `turn`° a floor (one way
+ * and the other by turns, and never more than half the angle of the lot's own diagonal, so a long bar turns less than a
+ * square), brought in until it lies inside the lot, then stepped in `step` a floor (`grow` puts some back: the terrace
+ * slab and its balustrade). The plan and the model both draw from it, so no floor ever hangs over the room next door.
+ */
+export function towerPlate(pts: Pt[], k: number, turn: number, step: number, grow = 0, extra = 0): Pt[] {
+  const c = { x: (pts[0].x + pts[1].x + pts[2].x + pts[3].x) / 4, y: (pts[0].y + pts[1].y + pts[2].y + pts[3].y) / 4 };
+  const e0 = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y), e1 = Math.hypot(pts[2].x - pts[1].x, pts[2].y - pts[1].y);
+  const lim = 0.5 * Math.atan2(Math.min(e0, e1), Math.max(e0, e1));
+  const a = (k % 2 ? 1 : -1) * Math.min((turn * k * Math.PI) / 180, lim) + (extra * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a);
+  const q = pts.map(p => ({ x: (p.x - c.x) * ca - (p.y - c.y) * sa, y: (p.x - c.x) * sa + (p.y - c.y) * ca }));
+  // the largest scale at which every turned corner is inside the lot (a convex quad: inside every edge)
+  let f = 1;
+  for (let i = 0; i < 4; i++) { const u = pts[i], v = pts[(i + 1) % 4]; const nx = v.y - u.y, ny = -(v.x - u.x); const d0 = (c.x - u.x) * nx + (c.y - u.y) * ny;
+    for (const p of q) { const d = p.x * nx + p.y * ny; if (d0 * d < 0 && Math.abs(d) > 1e-9) f = Math.min(f, Math.abs(d0 / d)); } }
+  const sc = f * Math.max(0.3, 0.9 - step * k + grow);
+  return q.map(p => ({ x: c.x + p.x * sc, y: c.y + p.y * sc }));
+}

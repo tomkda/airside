@@ -1,7 +1,7 @@
 // Canvas renderer. Reads sim state, never writes it.
 // Far zoom reads as an airport-diagram print; zooming in reveals fit-out, people and vehicles.
 // "2.5D" is an oblique projection: y compresses and heights lift toward the top of the screen.
-import { TOWER } from './config';
+import { TOWER, ROOFS, GREAT } from './config';
 import { runwayExits } from './airfield';
 import { Pt, Rect, add, mul, sub, norm, clamp, center, dist, sliceLine, offsetLine, polyLen, along, ribbon, segDist } from './geom';
 import { PAL, SITE, ZONES, LEVELS, Level, TUNE, TAXI_CLASSES, CLASSES, COMMERCE, FRONTAGE, Lod, GROWTH, WeatherKind, MOVER, LOS, STYLES, Style, FOOT , HIGHWAY } from './config';
@@ -14,7 +14,7 @@ import { scenery } from './scenery';
 import { roadPlan } from './roads';
 import { carPoses, CAR_COLS } from './traffic';
 import { isRingRef, wayPts, wayMid , hwyDist } from './ways';
-import { lotPlan, loungePlan, corePlan, spinePlan, gridOf, Furn } from './fitout';
+import { lotPlan, loungePlan, corePlan, spinePlan, gridOf, towerPlate, Furn } from './fitout';
 import { shopOpen, gateSign } from './hours';
 import { seating } from './seating';
 import { DECK } from './frontage';
@@ -706,13 +706,13 @@ export class Renderer {
       if (isActive && detail(zn)) {
         if (this.overlay) this.heat(sim, zn, top);
         if (this.commerce && zn.type === 'concourse') this.flowBand(sim, zn, top);
-        this.fitout(sim, zn, top);
+        this.fitout(sim, zn, top); this.tallMark(zn, top);
         labels.push([zn, top]);
       } else if (isActive && this.lod === 'landside') {
         if (this.overlay) this.heat(sim, zn, top);
-        this.roofPlan(zn, top, styleOfZone(sim.world, sim.d, zn), this.touchSides(sim, zn));
+        this.roofPlan(zn, top, styleOfZone(sim.world, sim.d, zn), this.touchSides(sim, zn)); this.tallMark(zn, top);
         labels.push([zn, top]);
-      } else if (isActive) this.roofPlan(zn, top, styleOfZone(sim.world, sim.d, zn), this.touchSides(sim, zn));
+      } else if (isActive) { this.roofPlan(zn, top, styleOfZone(sim.world, sim.d, zn), this.touchSides(sim, zn)); this.tallMark(zn, top); }
       this.selectOutline(zn, top);
     }
     // v0.25: the spaces a building keeps for itself where its pieces meet: a hall, a food court or a garden, and
@@ -869,8 +869,7 @@ export class Renderer {
           g.beginPath(); for (const [a, b] of [[q[0], q[2]], [q[1], q[3]]]) { const [ax, ay] = this.P(a.x, a.y, top), [bx, by] = this.P(b.x, b.y, top); g.moveTo(ax, ay); g.lineTo(bx, by); } g.lineWidth = 0.7; g.stroke(); g.setLineDash([]); }
         if (sh.use === 'tower' && sh.floors && on && z > 0.8) {   // (v1.22: a lounge tower: its floor plates one over the other, each stepped in and turned, and the deck)
           const c0 = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 };
-          for (let k = 0; k < sh.floors; k++) { const sc = 0.94 - TOWER.step * k, a = ((k % 2 ? 1 : -1) * TOWER.turn * k * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a);
-            const q = sh.pts.map(p => ({ x: c0.x + ((p.x - c0.x) * ca - (p.y - c0.y) * sa) * sc, y: c0.y + ((p.x - c0.x) * sa + (p.y - c0.y) * ca) * sc }));
+          for (let k = 0; k < sh.floors; k++) { const q = towerPlate(sh.pts, k, TOWER.turn, TOWER.step, 0.04);
             g.strokeStyle = `rgba(47,93,124,${0.35 + 0.12 * k})`; g.lineWidth = k === sh.floors - 1 ? 1.6 : 0.9; this.path(q, top); g.stroke(); if (k === sh.floors - 1) { g.fillStyle = 'rgba(200,222,232,0.35)'; g.fill(); } }
           if (z > 1.4) this.label(`TOWER · ${sh.floors} FLOORS · DECK`, c0, top, 6.5, '#F4EDDF', { weight: 800, spacing: 0.6, bg: 'rgba(28,36,48,0.85)' }); }
         if (df && z > 0.6) this.serpentine(sh.pts, top);
@@ -1237,6 +1236,13 @@ export class Renderer {
         if (i >= 3) this.poly(R(1, L - 1, side > 0 ? v : 1, side > 0 ? A - 1 : v), 'rgba(40,36,30,0.045)', top); }
       const rw = Math.min(3.2, A * 0.1); const ridge = R(4, L - 4, A / 2 - rw / 2, A / 2 + rw / 2);
       this.poly(ridge, rgba(S.glass ?? '#B0C0C4', 0.85), top); stroke([...ridge, ridge[0]], 'rgba(40,36,30,0.3)', 0.8);
+    } else if (S.roof === 'wave' || S.roof === 'folded') {
+      // v1.25: a roof that moves, as a roof plan shows one: a line across the building at every ridge (heavier) and every
+      // valley, and the slopes that fall away from the light a tone darker
+      const P0 = S.roof === 'wave' ? ROOFS.waveLen : ROOFS.foldLen;
+      for (let u = 0; u < L; u += P0) { const m = Math.min(L, u + P0 / 2), e = Math.min(L, u + P0);
+        if (e > m) this.poly(R(m, e, 0.6, A - 0.6), 'rgba(40,36,30,0.07)', top);
+        if (z > 0.3) { if (u > 0) stroke(R(u, u, 0, A).slice(0, 2), 'rgba(40,36,30,0.16)', 0.7); if (m < L) stroke(R(m, m, -S.eave * 0.5, A + S.eave * 0.5).slice(0, 2), 'rgba(40,36,30,0.42)', S.roof === 'folded' ? 1.1 : 0.9); } }
     } else if (S.roof === 'monitors' && !zn.mezz) {
       // roof lights across the building every 15 m, as in the model
       const n = Math.max(1, Math.round(L / 15)); const step = L / n; const in0 = Math.min(4, A * 0.12);
@@ -1256,6 +1262,14 @@ export class Renderer {
     // the parapet line
     if (!inShell) stroke([...R(0, L, 0, A), R(0, L, 0, A)[0]], 'rgba(40,36,30,0.4)', 1);
     return true;
+  }
+  /** v1.25: a great hall on the plan: the line of the higher roof inside the wall, double, and its height. */
+  tallMark(zn: Zone, top: number) {
+    if (!zn.tall || zn.type !== 'checkin' || this.cam.zoom < 0.25) return;
+    const g = this.ctx; const F = frameOf(zn); const R = (i: number) => this.part(zn, { x: F.x + i, y: F.y + i, w: F.w - 2 * i, h: F.h - 2 * i });
+    g.strokeStyle = 'rgba(40,36,30,0.55)'; g.lineWidth = 1.2; for (const i of [2.2, 3.4]) { const q = R(i); this.path([...q, q[0]], top, false); g.stroke(); g.lineWidth = 0.7; }
+    if (this.cam.zoom > 0.55) { const c = shapeToWorld(zn, { x: F.x + F.w / 2, y: F.y + Math.min(F.h, F.w) * 0.2 + (F.h > F.w ? F.h * 0.3 : 0) });
+      this.label(`GREAT HALL · ${Math.round(LEVELS[zn.level].z1 - LEVELS[zn.level].z0 + GREAT.rise)} m HIGH`, c, top, 7, '#F4EDDF', { weight: 800, spacing: 0.6, bg: 'rgba(28,36,48,0.8)' }); }
   }
   roofPlan(zn: Zone, top: number, S: Style = STYLES[0], touch: [boolean, boolean] = [false, false]) {
     const z = this.cam.zoom; if (z < 0.2 || zn.poly) return;
