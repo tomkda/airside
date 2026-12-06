@@ -3,14 +3,23 @@
 // returns what the cut passes through; ui.ts draws it.
 import { CLASSES, Cls, LEVELS, STYLES, Style, ZoneType } from './config';
 import { Pt, add, mul, sub, norm, dist, segIntersection, pointInPoly } from './geom';
-import { USES, GREAT } from './config';
-import { heart, inZone } from './shapes';
+import { USES, GREAT, roofRise } from './config';
+import { heart, inZone, frameOf, toLocal } from './shapes';
 import { Derived, World, Zone, Site, styleOfZone, wayWidth, runwayWidth } from './world';
 
 /** A stretch of the cut inside one module: from s0 to s1 along it (metres from its landside end), floor to roof. */
-export interface SecSlab { s0: number; s1: number; z0: number; z1: number; type: ZoneType; level: number; style: Style; mezz?: boolean; floors?: number; auto?: boolean }
+export interface SecSlab { s0: number; s1: number; z0: number; z1: number; type: ZoneType; level: number; style: Style; mezz?: boolean; floors?: number; auto?: boolean; /** v1.25: a wave or folded roof: its height above the flat roof line at each metre of the cut from s0 */ roof?: number[] }
 /** Something the cut crosses: a road, a deck, a taxiway or a runway, `w` wide, at height z. */
 export interface SecStrip { s: number; w: number; z: number; kind: 'road' | 'deck' | 'taxi' | 'runway' | 'walk' | 'bridge'; /** a footbridge: where along the cut it runs from and to, and which of its ends is a tower */ s0?: number; s1?: number; towers?: [boolean, boolean] }
+/** v1.25: the roof's height over a stretch of the cut, a metre at a time: where the cut stands along the building's own
+ *  long axis (its straight frame), the wave or fold is at that height. Nothing for any other roof. */
+function roofLine(z: Zone, S: Style, s0: number, s1: number, at: (s: number) => Pt): { roof?: number[] } {
+  if ((z.type !== 'concourse' && z.type !== 'checkin') || z.sides || z.poly || (S.roof !== 'wave' && S.roof !== 'folded')) return {};
+  const F = frameOf(z), horiz = !!(z.bend || z.taper || z.twist) || F.w >= F.h, long = horiz ? F.w : F.h, across = horiz ? F.h : F.w; if (across < 18) return {};
+  const roof: number[] = [];
+  for (let s = s0; s <= s1; s += 1) { const p = toLocal(z, at(Math.min(s, s1 - 0.01))); roof.push(0.45 + roofRise(S, across, Math.max(0, Math.min(long, horiz ? p.x - F.x : p.y - F.y)))); }
+  return { roof };
+}
 export interface Section {
   a: Pt; b: Pt; len: number; slabs: SecSlab[]; strips: SecStrip[];
   /** v1.22: lounge towers the cut runs through: from and to along the cut at the roof, the roof's height and the floors */ towers?: { s0: number; s1: number; z0: number; floors: number }[];
@@ -52,7 +61,7 @@ export function sectionAlong(world: World, d: Derived, a: Pt, b: Pt, name: strin
     for (let s = 0; s <= len + 1; s += 1) { const inside = s <= len && inZone(at(s), z);
       if (inside && run === null) run = s;
       if (!inside && run !== null) { if (s - run >= 2) { const L = LEVELS[z.level]; const flat = z.type === 'parking' || z.type === 'rideshare';
-          slabs.push({ s0: run, s1: s, z0: L.z0, z1: flat ? L.z0 + (z.floors ? z.floors * 3.2 : 0.4) : z.type === 'curb' ? L.z0 + 0.4 : L.z1 + (z.tall ? GREAT.rise : 0), type: z.type, level: z.level, style: styleOfZone(world, d, z) ?? STYLES[0], ...(z.mezz ? { mezz: true } : {}), ...(z.floors ? { floors: z.floors } : {}), ...(z.auto ? { auto: true } : {}) }); }
+          slabs.push({ s0: run, s1: s, z0: L.z0, z1: flat ? L.z0 + (z.floors ? z.floors * 3.2 : 0.4) : z.type === 'curb' ? L.z0 + 0.4 : L.z1 + (z.tall ? GREAT.rise : 0), type: z.type, level: z.level, style: styleOfZone(world, d, z) ?? STYLES[0], ...(z.mezz ? { mezz: true } : {}), ...(z.floors ? { floors: z.floors } : {}), ...(z.auto ? { auto: true } : {}), ...roofLine(z, styleOfZone(world, d, z) ?? STYLES[0], run, s, at) }); }
         run = null; } } }
   slabs.sort((p, q) => p.s0 - q.s0 || p.level - q.level);
   // v1.20: a square's lantern, where the cut runs under it

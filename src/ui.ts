@@ -2956,7 +2956,7 @@ export class UI {
       <p class="limit"><span class="label">Limit today</span> ${esc(p.limit)}. ${limitText[p.limit] ?? ''}</p>
       ${(() => { const N = (s.stats.satN >= 200 ? s.stats : s.history[s.history.length - 1]?.stats ?? s.stats).needs; if (!N) return '';   // (v1.16: what passengers wanted)
         const pc = (a: [number, number]) => a[0] + a[1] ? `${Math.round(100 * a[0] / (a[0] + a[1]))}%` : '—'; const worst = Object.entries(N.stood).sort((p, q) => q[1] - p[1])[0];
-        return `<p class="limit"><span class="label">Wants met</span> a seat at the gate ${pc(N.seat)} · a restroom within ${WANT.wcFar} m ${pc(N.wc)} · a meal ${pc(N.food)}${worst && worst[1] >= 10 ? ` · most stood at ${worst[0]} (${worst[1]})` : ''}</p>`; })()}
+        return `<p class="limit"><span class="label">Wants met</span> a seat at the gate ${pc(N.seat)} · a restroom within ${WANT.wcFar} m ${pc(N.wc)} · a meal ${pc(N.food)}${worst && worst[1] >= 10 ? ` · most stood at ${worst[0]} (${worst[1]})` : ''}${N.deck ? ` · ${N.deck} went up to a viewing deck` : ''}</p>`; })()}
       ${s.routes < 1 ? `<p class="limit"><span class="label">Routes</span> ${Math.round(s.routes * 100)}% of the region's demand. Airlines add ${Math.round(ROUTES.step * 100)}% after each good day (satisfaction ${ROUTES.good} or better, nobody stranded, no flight turned away). ${esc(s.routesNote)}</p>` : ''}
       <table class="tbl"><thead><tr><th>Airline</th><th>Fleet</th><th>Asked</th><th>Got</th></tr></thead><tbody>${rows}</tbody></table>
       ${sj}
@@ -3157,7 +3157,7 @@ export class UI {
       z.tier = 1; this.toast(`${ZONES[z.type].short} upgraded: ${ZONES[z.type].tierNames[1]}`); this.changed();
     } else if (a === 'tier0' && z && z.tier === 1) { z.tier = 0; this.changed(); }
     else if ((a === 'tall0' || a === 'tall1') && z && z.type === 'checkin') {   // v1.23: a great hall
-      if (a === 'tall1' && !z.tall) { if (!pay(floorArea(z) * GREAT.cost)) return; z.tall = true; this.toast('A great hall: the roof is raised to double height'); } else if (a === 'tall0' && z.tall) delete z.tall; else return;
+      if (a === 'tall1' && !z.tall) { if (!pay(floorArea(z) * GREAT.cost)) return; z.tall = true; this.toast('A great hall: the roof is raised to double height'); } else if (a === 'tall0' && z.tall) { delete z.tall; const back = floorArea(z) * GREAT.cost * STAND.refund; s.money += back; this.toast(`The hall's roof comes down to one storey · ${money(back)} back`); } else return;
       this.changed(); }
     else if ((a === 'staff+' || a === 'staff-' || a === 'staffAuto') && z && (z.type === 'checkin' || z.type === 'security' || z.type === 'passport')) {
       // v0.57: the module's own staffing dial. Staff come from the same pool: what one module takes, the others share.
@@ -3181,7 +3181,8 @@ export class UI {
     }
     else if (a.startsWith('tower:') && z && z.type === 'concourse' && sel?.kind === 'zone' && sel.key) {   // v1.22: a floor more or less on a lounge tower
       const sh = (s.d.shops.get(z.id) ?? []).find(q => q.key === sel.key); if (!sh || sh.use !== 'tower') return; const n = clamp((sh.floors ?? TOWER.floors) + Number(a.slice(6)), TOWER.min, TOWER.max); if (n === sh.floors) return;
-      if (n > (sh.floors ?? 0) && !pay(sh.area * TOWER.cost)) return; (z.towerFloors ??= {})[sh.key] = n; this.changed(); this.toast(`The tower has ${n} lounge floors`);
+      const up = n > (sh.floors ?? 0); if (up && !pay(sh.area * TOWER.cost)) return; const back = up ? 0 : sh.area * TOWER.cost * STAND.refund; s.money += back;
+      (z.towerFloors ??= {})[sh.key] = n; this.changed(); this.toast(`The tower has ${n} lounge floors${back ? ` · ${money(back)} back` : ''}`);
     }
     else if (a.startsWith('room:') && z && z.type === 'concourse' && sel?.kind === 'zone' && sel.key) {   // v1.18: join lots into one room, or split it again
       const dir = Number(a.slice(5)); const sh = (s.d.shops.get(z.id) ?? []).find(q => q.key === sel.key); if (!sh) return;
@@ -3202,6 +3203,8 @@ export class UI {
     else if (a.startsWith('use:') && z && z.type === 'concourse' && sel?.kind === 'zone' && sel.key) {   // v1.17: say what a lot is to be
       const u = a.slice(4) as Use | ''; const sh = (s.d.shops.get(z.id) ?? []).find(q => q.key === sel.key); if (!sh || (sh.use ?? '') === u) return;
       const c = u === 'tower' ? sh.area * TOWER.cost * ((z.towerFloors?.[sh.key] ?? TOWER.floors) - 1) : u && OWN_USE[u] ? sh.area * USES.cost[u] : 0; if (c && !pay(c)) return;
+      // (v1.25: what the airport built there before comes back as a demolished building's does)
+      { const o = sh.use; const was = o === 'tower' ? sh.area * TOWER.cost * ((sh.floors ?? TOWER.floors) - 1) : o && OWN_USE[o] ? sh.area * USES.cost[o] : 0; if (was) s.money += was * STAND.refund; }
       const rm = z.rooms?.find(r => r.side === sh.side && (sh.u0 + sh.u1) / 2 > r.u0 && (sh.u0 + sh.u1) / 2 < r.u1);   // (a joined room carries its own use)
       if (rm) { if (u) rm.use = u; else delete rm.use; }
       else { z.uses ??= {}; if (u) z.uses[sh.key] = u; else delete z.uses[sh.key]; if (!Object.keys(z.uses).length) delete z.uses; }
@@ -3326,6 +3329,9 @@ function sectionSVG(sec: Section, W: number, H: number): string {
     const S = q.style, x0 = X(q.s0 - S.eave), x1 = X(q.s1 + S.eave), y = Y(q.z1), wide = q.s1 - q.s0 >= 18 && (q.type === 'concourse' || q.type === 'checkin');
     if (S.roof === 'vault' && wide && !q.mezz) { const rise = Math.min(6, (q.s1 - q.s0) * 0.14) * vk;
       out.push(`<path d="M${f(x0)} ${f(y)} Q${f((x0 + x1) / 2)} ${f(y - rise * 2)} ${f(x1)} ${f(y)} Z" fill="${S.roofC}" stroke="${INK}" stroke-width="1"/>`); rect((x0 + x1) / 2 - 1.6 * k, y - rise - 2, (x0 + x1) / 2 + 1.6 * k, y - rise + 1, S.glass ?? '#b0c0c4', INK, 0.6); }
+    else if (q.roof && q.roof.length > 1) {   // (v1.25: a wave or folded roof: its own line along the cut over the flat slab)
+      const n = q.roof.length - 1; let dd = `M${f(X(q.s0))} ${f(y)}`; q.roof.forEach((h, i) => { dd += ` L${f(X(q.s0 + ((q.s1 - q.s0) * i) / n))} ${f(y - h * vk)}`; }); dd += ` L${f(X(q.s1))} ${f(y)} Z`;
+      out.push(`<path d="${dd}" fill="${S.roofC}" stroke="${INK}" stroke-width="1" stroke-linejoin="round"/>`); }
     else { rect(x0, y - 0.9 * vk, x1, y, S.roofC, INK, 1);
       if (S.roof === 'monitors' && wide) for (let s = q.s0 + 7.5; s < q.s1 - 3; s += 15) rect(X(s - 1.6), y - 0.9 * vk - 1.6 * vk, X(s + 1.6), y - 0.9 * vk, S.glass ?? '#b0c0c4', INK, 0.6);
       else if (q.type === 'concourse' && q.s1 - q.s0 > 20) rect(X((q.s0 + q.s1) / 2 - 5), y - 0.9 * vk - 1.8 * vk, X((q.s0 + q.s1) / 2 + 5), y - 0.9 * vk, 'rgba(176,192,196,0.9)', INK, 0.6); }

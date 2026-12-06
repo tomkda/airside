@@ -7,7 +7,7 @@
 //
 // The static scene is rebuilt only when the layout, the level of detail or the selection changes; aircraft,
 // bridges, vehicles, cars and people are instanced and move every frame. New buildings rise into place.
-import { USES, TOWER, GREAT, ROOFS } from './config';
+import { USES, TOWER, GREAT, ROOFS, roofRise } from './config';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Pt, Rect, dist, sub, norm, add, mul, lerpPt, polyLen, sliceLine, offsetLine, segDist } from './geom';
@@ -18,11 +18,11 @@ import { wayWidth, runwayWidth, siteOf, Zone, Site, styleOfZone } from './world'
 import { scenery } from './scenery';
 import { roadPlan } from './roads';
 import { carPoses, CAR_COLS } from './traffic';
-import { inZone, turn, centreOf, shaped, hallPts, barPieces, zonePts , heart } from './shapes';
+import { inZone, turn, centreOf, shaped, hallPts, barPieces, zonePts , heart, frameOf, toWorld, toLocal } from './shapes';
 import { aircraftGeo, treeGeo, towerGeo, poleGeo, glowTexture, textTexture, skyTexture, PlaneGeo } from './models3d';
 import { shopOpen, openCount } from './hours';
 import { seating } from './seating';
-import { lotPlan, loungePlan, corePlan, spinePlan, walkwayPlan, gridOf, Furn } from './fitout';
+import { lotPlan, loungePlan, corePlan, spinePlan, walkwayPlan, gridOf, towerPlate, Furn } from './fitout';
 
 const UP = 0.05;   // lift flat things a little off the ground so they don't flicker
 /** v0.98: the flat layers (strip, taxiway, road, runway, their markings) are stacked centimetres apart; drawn, the
@@ -636,16 +636,16 @@ export class Renderer3D {
     // deck under a canopy on four posts. Not while the terminal is opened up.
     if (this.ren.lod !== 'terminal') for (const z of d.zones) if (z.type === 'concourse') for (const sh of d.shops.get(z.id) ?? []) { if (sh.use !== 'tower' || !sh.floors || sh.pts.length !== 4) continue;
       const c0 = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 }; const S = styleOf(z); const base = LEVELS[z.level].z1;
-      const plate = (sc: number, deg: number) => { const a = (deg * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a); return sh.pts.map(p => ({ x: c0.x + ((p.x - c0.x) * ca - (p.y - c0.y) * sa) * sc, y: c0.y + ((p.x - c0.x) * sa + (p.y - c0.y) * ca) * sc })); };
-      for (let k = 0; k < sh.floors; k++) { const sc = 0.9 - TOWER.step * k, deg = (k % 2 ? 1 : -1) * TOWER.turn * k, z0 = base + k * TOWER.floorH; const q = plate(sc, deg);
+      const plate = (k: number, grow = 0, extra = 0) => towerPlate(sh.pts, k, TOWER.turn, TOWER.step, grow, extra);
+      for (let k = 0; k < sh.floors; k++) { const z0 = base + k * TOWER.floorH; const q = plate(k);
         glazing.push({ ...furnBox({ t: 'box', pts: q, c: 6, h: TOWER.floorH - 0.5 }, z0), c: '#A9C6D6', plain: false });
         for (let e = 0; e < 4; e++) { const a = q[e], b = q[(e + 1) % 4]; const Le = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.round(Le / 3)); for (let i = 0; i < n; i++) { const t = i / n; roofs.push({ x: a.x + (b.x - a.x) * t - 0.12, y: a.y + (b.y - a.y) * t - 0.12, w: 0.24, h: 0.24, z0, z1: z0 + TOWER.floorH - 0.5, c: S.finC ?? '#6E675B', plain: true }); } }
         // (the slab over it reaches out as the terrace of the floor above, with a glass balustrade round its edge)
-        roofs.push({ ...furnBox({ t: 'box', pts: plate(sc + 0.09, deg), c: 0, h: 0.5 }, z0 + TOWER.floorH - 0.5), c: S.roofC, plain: false });
-        glazing.push({ ...furnBox({ t: 'box', pts: plate(sc + 0.085, deg), c: 6, h: 1.1 }, z0 + TOWER.floorH), c: '#C4D8E2', plain: true }); }
-      const top = base + sh.floors * TOWER.floorH, scT = 0.9 - TOWER.step * (sh.floors - 1), degT = ((sh.floors - 1) % 2 ? 1 : -1) * TOWER.turn * (sh.floors - 1);
-      for (const p of plate(scT * 0.62, degT + 8)) roofs.push({ x: p.x - 0.2, y: p.y - 0.2, w: 0.4, h: 0.4, z0: top, z1: top + 3.6, c: S.finC ?? '#6E675B', plain: true });
-      roofs.push({ ...furnBox({ t: 'box', pts: plate(scT * 0.82, degT + 8), c: 0, h: 0.35 }, top + 3.6), c: S.roofC, plain: false }); }
+        roofs.push({ ...furnBox({ t: 'box', pts: plate(k, 0.09), c: 0, h: 0.5 }, z0 + TOWER.floorH - 0.5), c: S.roofC, plain: false });
+        glazing.push({ ...furnBox({ t: 'box', pts: plate(k, 0.085), c: 6, h: 1.1 }, z0 + TOWER.floorH), c: '#C4D8E2', plain: true }); }
+      const top = base + sh.floors * TOWER.floorH, kT = sh.floors - 1;
+      for (const p of plate(kT, -0.3)) roofs.push({ x: p.x - 0.2, y: p.y - 0.2, w: 0.4, h: 0.4, z0: top, z1: top + 3.6, c: S.finC ?? '#6E675B', plain: true });
+      roofs.push({ ...furnBox({ t: 'box', pts: plate(kT, -0.12), c: 0, h: 0.35 }, top + 3.6), c: S.roofC, plain: false }); }
     // v1.19: a square's lantern: a glazed box standing above the roof over the room, under a cap (not while the terminal is opened up)
     if (this.ren.lod !== 'terminal') for (const z of d.zones) if (z.type === 'concourse') for (const sh of d.shops.get(z.id) ?? []) { if (sh.use !== 'square' || sh.pts.length !== 4) continue;
       const c0 = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 }; const at = (k: number) => sh.pts.map(p => ({ x: c0.x + (p.x - c0.x) * k, y: c0.y + (p.y - c0.y) * k })); const top = LEVELS[z.level].z1;
@@ -677,6 +677,7 @@ export class Renderer3D {
           massing({ ...z, x: q.x, y: q.y, w: q.w, h: q.h, rot: undefined, bend: undefined, taper: undefined, twist: undefined }, L.z0, L.z1 + (z.tall ? GREAT.rise : 0), sel, solid, glazing, roofs, true, { S, off, total }); off += q.w;
           const pv = centreOf(q); [solid, glazing, roofs].forEach((arr, k) => { for (let i = n0[k]; i < arr.length; i++) { arr[i].rot = q.rot; arr[i].px = pv.x; arr[i].py = pv.y; } });
         }
+        { const sk = roofSkin(z, L.z1 + (z.tall ? GREAT.rise : 0) - 0.4, S, sel); if (sk) add3(sk); }
         continue;
       }
       if (!openSite(z) || z.rot) {
@@ -684,6 +685,7 @@ export class Renderer3D {
         massing(z, L.z0, L.z1 + (z.tall ? GREAT.rise : 0), sel, solid, glazing, roofs, false, { S, touch: S.eave > 1.2 || S.fins ? touching(z) : undefined });
         // a turned building: every piece of its massing turns about the building's centre
         if (z.rot) { const pv = centreOf(z); [solid, glazing, roofs].forEach((arr, k) => { for (let i = n0[k]; i < arr.length; i++) { arr[i].rot = z.rot; arr[i].px = pv.x; arr[i].py = pv.y; } }); }
+        { const sk = roofSkin(z, L.z1 + (z.tall ? GREAT.rise : 0) - 0.4, S, sel); if (sk) add3(sk); }
         continue;
       }
       const c = sel ? '#8FB0C6' : MOD_COL[z.type];
@@ -888,13 +890,16 @@ export class Renderer3D {
       const cols = ['#3E5A72', PAL.warn, PAL.bad];
       const curbs1 = sim.d.footbridges.length ? sim.d.zones.filter(z => z.level === 1 && (z.type === 'curb' || ZONES[z.type].terminal)) : [];   // (someone standing on the upper level under a bridge is not on it)
       const seats = this.ren.lod === 'terminal' ? seating(sim) : null;   // (v1.12: in an opened terminal, people sit)
+      // (v1.25: with the roof on, a lounge tower's guests stand on its floors and its deck)
+      const high = this.ren.lod !== 'terminal' && sim.pax.some(q => q.stage === 'shopping' && q.shop?.use === 'tower') ? seating(sim) : null;
       for (const q of sim.pax) {
         if (q.stage === 'done' || p >= 8000) continue;
         if (q.ride) continue;   // on the AirTrain
         // (v0.67: on a footbridge, at its height)
         let fz = -1; if (q.level === 1) for (const fb of sim.d.footbridges) if (segDist(q, fb.a, fb.b) < 2.5) { if (!curbs1.some(z => inZone(q, z))) fz = fb.z; break; }
-        const at = seats?.get(q.id);
-        o.position.set(at ? at.x : q.x, (fz >= 0 ? fz : LEVELS[q.level].z0) + 0.5, at ? at.y : q.y); o.rotation.set(0, 0, 0); o.scale.set(1, at ? 0.72 : 1, 1); o.updateMatrix();
+        const hi = high && q.shop?.use === 'tower' ? high.get(q.id) : undefined; const at = hi?.up !== undefined ? hi : seats?.get(q.id);
+        if (hi?.up !== undefined) fz = LEVELS[q.level].z1 + hi.up * TOWER.floorH + 0.1;
+        o.position.set(at ? at.x : q.x, (fz >= 0 ? fz : LEVELS[q.level].z0) + 0.5, at ? at.y : q.y); o.rotation.set(0, 0, 0); o.scale.set(1, at && hi?.up === undefined ? 0.72 : 1, 1); o.updateMatrix();
         this.people.setMatrixAt(p, o.matrix); this.people.setColorAt(p, this.col.set(q.mood ? cols[q.mood] : q.id % 3 ? '#3E5A72' : q.id % 2 ? '#8A6BB0' : '#5E7A55')); p++;
       }
     }
@@ -1026,10 +1031,7 @@ function massing(z: Zone, z0: number, z1: number, sel: boolean, solid: Box[], gl
   if ((S.roof === 'wave' || S.roof === 'folded') && big && across >= 18) {
     // v1.24: a roof that moves: strips across the building, each at the height of the wave (or the fold) where it stands
     // along the whole building, so a bent pier's lengths carry one roof; oversailing by the eave
-    const amp = Math.min(ROOFS.max, across * ROOFS.amp), wave = S.roof === 'wave';
-    for (let q0 = 0; q0 < long - 0.05; q0 += ROOFS.strip) { const q1 = Math.min(long, q0 + ROOFS.strip), s = off + (q0 + q1) / 2;
-      const h = wave ? amp * (0.5 - 0.5 * Math.cos((2 * Math.PI * s) / ROOFS.waveLen)) : amp * (1 - Math.abs(((s % ROOFS.foldLen) / ROOFS.foldLen) * 2 - 1));
-      roofs.push({ ...along(q0, q1, -e * 0.5, across + e * 0.5), z0: top, z1: top + 0.45 + h, c: roofC, plain: true }); }
+    // (v1.25: as one skin over the whole building, laid by the caller: `roofSkin`)
     return;
   }
   if (S.roof === 'monitors' && big && across >= 18 && total >= 30) {
@@ -1119,6 +1121,43 @@ function slab(a: Pt, b: Pt, w: number, z0: number, z1: number, c: string, ramp: 
   });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide })); m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+/**
+ * v1.25: a wave or folded-plate roof as one skin over the whole building: sections across it every metre and a half
+ * (a folded plate: at every ridge and valley), each from eave to eave at the roof's height there, set out on the
+ * building's straight frame and carried onto its true shape, so it follows a bend, a taper or a twist in true slopes.
+ * A wave is shaded smooth; a folded plate keeps its creases.
+ */
+function roofSkin(z: Zone, top: number, S: Style, sel: boolean): THREE.Mesh | null {
+  if (S.roof !== 'wave' && S.roof !== 'folded') return null;
+  if (z.type !== 'concourse' && z.type !== 'checkin') return null;
+  if (z.sides || z.poly) return null;
+  const F = frameOf(z), horiz = !!(z.bend || z.taper || z.twist) || F.w >= F.h, long = horiz ? F.w : F.h, across = horiz ? F.h : F.w;
+  if (across < 18) return null;
+  const wave = S.roof === 'wave', amp = Math.min(ROOFS.max, across * ROOFS.amp), ov = S.eave * 0.5;
+  const ss: number[] = []; const step = wave ? 1.5 : ROOFS.foldLen / 2; for (let q = 0; q < long - 0.05; q += step) ss.push(q); ss.push(long);
+  const hAt = (q: number) => roofRise(S, across, q);
+  const at = (q: number, t: number) => toWorld(z, horiz ? { x: F.x + q, y: F.y + t } : { x: F.x + t, y: F.y + q });
+  const pos: number[] = []; const idx: number[] = [];
+  ss.forEach((q, i) => {
+    let a = at(q, 0), b = at(q, across); const d = norm(sub(b, a)); a = { x: a.x - d.x * ov, y: a.y - d.y * ov }; b = { x: b.x + d.x * ov, y: b.y + d.y * ov };
+    const h = top + 0.45 + hAt(q);
+    pos.push(a.x, h, a.y, b.x, h, b.y, a.x, top, a.y, b.x, top, b.y);
+    if (i) { const k = (i - 1) * 4, j = i * 4; idx.push(k, k + 1, j, j, k + 1, j + 1, k, k + 2, j, j, k + 2, j + 2, k + 1, j + 1, k + 3, j + 1, j + 3, k + 3); }
+  });
+  const e = (ss.length - 1) * 4; idx.push(0, 1, 2, 1, 3, 2, e, e + 2, e + 1, e + 1, e + 2, e + 3);
+  let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  g = g.toNonIndexed(); g.computeVertexNormals();
+  if (wave) {   // (smooth along the wave: every top vertex takes the surface's own normal there, so no facet shows)
+    const P = g.getAttribute('position'), N = g.getAttribute('normal');
+    for (let i = 0; i < P.count; i++) { if (Math.abs(N.getY(i)) < 0.5) continue;   // (the fascias and ends stay flat)
+      // which section is it on: the nearest by position along the frame
+      const p = toLocal(z, { x: P.getX(i), y: P.getZ(i) }); const q = Math.max(0, Math.min(long, horiz ? p.x - F.x : p.y - F.y));
+      const sl = (amp * Math.PI / ROOFS.waveLen) * Math.sin((2 * Math.PI * q) / ROOFS.waveLen); const a0 = at(Math.max(0, q - 1), across / 2), a1 = at(Math.min(long, q + 1), across / 2); const u = norm(sub(a1, a0));
+      const n = new THREE.Vector3(-u.x * sl, 1, -u.y * sl).normalize(); N.setXYZ(i, n.x, n.y, n.z); }
+    N.needsUpdate = true; }
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: sel ? '#CFE0EA' : S.roofC, side: THREE.DoubleSide })); m.castShadow = true; m.receiveShadow = true;
   return m;
 }
 /** An upright prism on a convex outline: walls and a flat top. */

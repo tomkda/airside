@@ -1,0 +1,75 @@
+// v1.25: the building's own controls, clicked in the built page (needs playwright; run npm run build first; not in
+// npm test or CI). A lot is given each use from its panel, lots are joined and split, a tower gains and loses floors, a
+// hall is raised to a great hall and lowered, each architecture is chosen, and the 3D model is built under each.
+// Exits 1 if a check fails.
+const { chromium } = require('playwright');
+const path = require('path');
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const p = await b.newPage({ viewport: { width: 1500, height: 900 } });
+  let fails = 0; const check = (what, ok) => { console.log((ok ? '  ok: ' : '  FAIL: ') + what); if (!ok) fails++; };
+  p.on('pageerror', e => { console.log('ERR', e.message); fails++; });
+  await p.goto('file://' + path.resolve(__dirname, '../dist/index.html') + '?sample');
+  await p.waitForTimeout(800);
+  // pick a deep lot on the concourse's south band and open its panel
+  const pick = key => p.evaluate(key => { const g = window.__game, w = g.sim.world; g.ctl.paused = true; const c = w.zones.find(z => z.type === 'concourse');
+    const all = g.sim.d.shops.get(c.id); const sh = key ? all.find(s => s.key === key) : all.filter(s => s.side === 'B' && !s.court && s.type !== 'dutyfree' && s.pts.length === 4).sort((a, b) => b.area - a.area)[0];
+    g.ui.openTerminal(w.sites[0]); g.ren.selected = { kind: 'zone', id: c.id, key: sh.key }; g.ui.tab = 'inspect'; document.body.classList.add('panel-open'); g.ui.refresh(true); return sh.key; }, key);
+  const lot = key => p.evaluate(key => { const g = window.__game, c = g.sim.world.zones.find(z => z.type === 'concourse'); const sh = g.sim.d.shops.get(c.id).find(s => s.key === key);
+    return sh ? { use: sh.use || '', kind: sh.kind, floors: sh.floors || 0, area: sh.area, w: sh.u1 - sh.u0, money: g.sim.money, rooms: (c.rooms || []).length, lots: g.sim.d.shops.get(c.id).length } : null; }, key);
+  const key = await pick();
+  const l0 = await lot(key);
+  console.log('lot', key, ':', Math.round(l0.area), 'm2,', l0.kind);
+  for (const [u, kind] of [['seating', 'Seating'], ['garden', 'Garden'], ['square', 'Square'], ['food', null], ['retail', null], ['lounge', null]]) {
+    const before = await lot(key); await p.click(`button[data-act="use:${u}"]`); await p.waitForTimeout(150); const l = await lot(key);
+    check(`the ${u} button makes the lot ${u}${kind ? ' (the airport\'s own room, paid for)' : ''}`, l.use === u && (!kind || (l.kind === kind && l.money < before.money + before.area * 2000)));
+    await pick(key);
+  }
+  // a lounge tower: chosen, a floor more, a floor less (part of the cost back)
+  await p.click('button[data-act="use:tower"]'); await p.waitForTimeout(150); await pick(key); const t0 = await lot(key);
+  await p.click('button[data-act="tower:1"]'); await p.waitForTimeout(150); await pick(key); const t1 = await lot(key);
+  await p.click('button[data-act="tower:-1"]'); await p.waitForTimeout(150); await pick(key); const t2 = await lot(key);
+  console.log('tower:', t0.floors, 'floors, then', t1.floors, '(paid', Math.round((t0.money - t1.money) / 1000), 'k), then', t2.floors, '(back', Math.round((t2.money - t1.money) / 1000), 'k)');
+  check('the Tower button builds a lounge tower of three floors', t0.use === 'tower' && t0.kind === 'Lounge tower' && t0.floors === 3);
+  check('a floor more is charged, a floor less gives part of it back', t1.floors === 4 && t1.money < t0.money && t2.floors === 3 && t2.money > t1.money && t2.money < t0.money);
+  // join the next lot, then split
+  const j0 = await lot(key);
+  const hasJoin = await p.$('button[data-act="room:1"]');
+  if (hasJoin) { await p.click('button[data-act="room:1"]'); await p.waitForTimeout(200);
+    const j1 = await p.evaluate(() => { const g = window.__game, c = g.sim.world.zones.find(z => z.type === 'concourse'); const k = g.ren.selected.key; const sh = g.sim.d.shops.get(c.id).find(s => s.key === k); return { key: k, w: sh ? sh.u1 - sh.u0 : 0, use: sh ? sh.use : '', rooms: (c.rooms || []).length, lots: g.sim.d.shops.get(c.id).length }; });
+    console.log('joined:', j0.w.toFixed(1), 'm of frontage to', j1.w.toFixed(1), '|', j0.lots, 'lots to', j1.lots);
+    check('Take in the next lot makes one wider room and one lot fewer, still the tower', j1.w > j0.w + 3 && j1.lots === j0.lots - 1 && j1.rooms === 1 && j1.use === 'tower');
+    await p.click('button[data-act="room:0"]'); await p.waitForTimeout(200);
+    const j2 = await p.evaluate(() => { const g = window.__game, c = g.sim.world.zones.find(z => z.type === 'concourse'); return { rooms: (c.rooms || []).length, lots: g.sim.d.shops.get(c.id).length }; });
+    check('Split puts the lots back', j2.rooms === 0 && j2.lots === j0.lots);
+  } else check('the lot panel offers to take in the next lot', false);
+  // the great hall
+  const hall = () => p.evaluate(() => { const g = window.__game, w = g.sim.world; const h = w.zones.find(z => z.type === 'checkin'); g.ren.selected = { kind: 'zone', id: h.id }; g.ui.tab = 'inspect'; document.body.classList.add('panel-open'); g.ui.refresh(true); return { tall: !!h.tall, money: g.sim.money }; });
+  const h0 = await hall(); await p.click('button[data-act="tall1"]'); await p.waitForTimeout(150); const h1 = await hall(); await p.click('button[data-act="tall0"]'); await p.waitForTimeout(150); const h2 = await hall();
+  console.log('great hall: paid', Math.round((h0.money - h1.money) / 1e6 * 10) / 10, 'M, back', Math.round((h2.money - h1.money) / 1e6 * 10) / 10, 'M');
+  check('Great hall raises the roof for a price, Single lowers it and gives part back', !h0.tall && h1.tall && h1.money < h0.money && !h2.tall && h2.money > h1.money && h2.money < h0.money);
+  await p.click('button[data-act="tall1"]'); await p.waitForTimeout(150);
+  // undo takes the great hall away again and gives the money back
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(200); const h3 = await hall();
+  check('undo lowers it again and returns the money', !h3.tall && Math.abs(h3.money - h2.money) < 1);
+  await p.click('button[data-act="tall1"]'); await p.waitForTimeout(150);
+  // each architecture, from the site's panel, with the model built under it (a tower, a square and a great hall standing)
+  await p.evaluate(key => { const g = window.__game, w = g.sim.world, c = w.zones.find(z => z.type === 'concourse'); const all = g.sim.d.shops.get(c.id).filter(s => s.side === 'A' && !s.court && s.pts.length === 4).sort((a, b) => b.area - a.area);
+    (c.uses ??= {})[all[0].key] = 'square'; const id = w.nextId++; w.zones.push({ id, type: 'concourse', level: 1, x: 3900, y: 2500, w: 420, h: 44, tier: 0, cls: 2, rot: 0.5, bend: 70, taper: 30, stands: [] }); g.ui.changed(); g.ui.set3d(true); }, key);
+  await p.waitForTimeout(900);
+  const n = await p.evaluate(() => document.querySelectorAll('button[data-act^="style:"]').length);
+  for (let i = 0; i < 6; i++) {
+    await p.evaluate(() => { const g = window.__game; g.ren.selected = { kind: 'site', id: g.sim.world.sites[0].id }; g.ui.tab = 'inspect'; document.body.classList.add('panel-open'); g.ui.refresh(true); });
+    await p.evaluate(i => document.querySelector(`button[data-act="style:${i}"]`).click(), i); await p.waitForTimeout(700);   // (the panel is redrawn as the model rebuilds: click it in the page)
+    const r = await p.evaluate(() => { const g = window.__game; let tris = 0; g.ren.r3.scene.traverse(o => { const ge = o.geometry; if (ge && ge.getAttribute('position')) tris += ge.getAttribute('position').count; }); return { style: g.sim.world.sites[0].style || 0, tris, open: g.sim.d.terminals[0].active }; });
+    check(`architecture ${i}: chosen from the panel, the model builds (${r.tris} vertices), the terminal stays open`, r.style === i && r.tris > 10000 && r.open);
+  }
+  check('the site panel offers six architectures', n === 0 || n === 6);
+  // a bent great hall under the wave: the model still builds, the terminal stays open
+  const bh = await p.evaluate(() => { const g = window.__game, w = g.sim.world; w.sites[0].style = 4; const h = w.zones.find(z => z.type === 'checkin'), cl = w.zones.find(z => z.id === h.pair); h.bend = -18; if (cl) cl.bend = -18; g.ui.changed(); return { open: g.sim.d.terminals[0].active, tall: !!h.tall }; });
+  await p.waitForTimeout(900);
+  check('a bent great hall under the wave roof builds and the terminal stays open', bh.open && bh.tall);
+  await p.screenshot({ path: process.env.SHOT || '/dev/null' }).catch(() => {});
+  console.log(fails ? `${fails} check(s) failed` : 'all checks passed');
+  await b.close(); process.exit(fails ? 1 : 0);
+})();

@@ -6,7 +6,8 @@
 import type { Sim } from './sim';
 import { Pt } from './geom';
 import { heart } from './shapes';
-import { lotPlan, loungePlan, Furn } from './fitout';
+import { lotPlan, loungePlan, towerPlate, Furn } from './fitout';
+import { TOWER } from './config';
 
 /** The places to sit in a room's furniture: every seat of a beam, every chair, stool and armchair. */
 export function seatsOf(fs: Furn[]): Pt[] {
@@ -41,13 +42,16 @@ export function lounges(d: Sim['d']): Rooms {
     roomsOf = { d, rooms: { byGate, seats, lots: new Map() } }; }
   return roomsOf.rooms;
 }
-let last: { d: unknown; t: number; n: number; map: Map<number, Pt> } | null = null;
+/** Where a passenger is drawn. `up` (v1.25): in a lounge tower, the floor above the roof they are on (0 the first, the tower's
+ *  number of floors for the viewing deck); absent for anyone in the building itself. */
+export type Seat = Pt & { up?: number };
+let last: { d: unknown; t: number; n: number; map: Map<number, Seat> } | null = null;
 
 /** Where each seated passenger is drawn, by passenger id. Anyone not in the map is drawn where the sim has them. */
-export function seating(sim: Sim): Map<number, Pt> {
+export function seating(sim: Sim): Map<number, Seat> {
   const d = sim.d;
   if (last && last.d === d && last.t === sim.t && last.n === sim.pax.length) return last.map;
-  const R = lounges(d); const map = new Map<number, Pt>(); const occ = new Map<Pt[], Set<number>>();
+  const R = lounges(d); const map = new Map<number, Seat>(); const occ = new Map<Pt[], Set<number>>();
   /** A passenger's own seat (by id), or the next free one after it: so nobody changes seat because someone else left. */
   const sit = (p: { id: number }, pts: Pt[]) => { const n = pts.length; if (!n) return; let o = occ.get(pts); if (!o) occ.set(pts, o = new Set()); if (o.size >= n) return;
     let k = (p.id * 7) % n; while (o.has(k)) k = (k + 1) % n; o.add(k); map.set(p.id, pts[k]); };
@@ -57,6 +61,18 @@ export function seating(sim: Sim): Map<number, Pt> {
       let pts = R.lots.get(sh.id); if (!pts) { const all = seatsOf(lotPlan(sh.id, sh.kind, sh.pts, sh.door)); const o = order(all.length); pts = o.map(i => all[i]); R.lots.set(sh.id, pts); } sit(p, pts); }
     else if (p.stage === 'dwell') { const h = R.byGate.get(p.flight.gate.id); if (h === undefined || p.stood) continue; sit(p, R.seats[h]); }
     else { const sh = p.shop!; if (sh.type === 'shop' || p.browse !== undefined) continue;   // (in a shop one stands and looks)
+      // v1.25: a lounge tower's guests use all of it: one in every (floors + 1) stays in the room at its foot; the rest are
+      // out on a terrace (the slab of the floor below, outside their own floor's glass) or up on the viewing deck, each
+      // at a place of their own
+      if (sh.use === 'tower' && sh.floors && sh.pts.length === 4) { const k = (p as { deck?: boolean }).deck ? sh.floors : (p.id * 3) % (sh.floors + 1);
+        if (k > 0) { const deck = k >= sh.floors; const h = (n: number) => { const x = Math.sin(p.id * 12.9898 + n * 78.233) * 43758.5453; return x - Math.floor(x); };
+          const bil = (q: Pt[], u: number, v: number): Pt => ({ x: (q[0].x * (1 - u) + q[1].x * u) * (1 - v) + (q[3].x * (1 - u) + q[2].x * u) * v, y: (q[0].y * (1 - u) + q[1].y * u) * (1 - v) + (q[3].y * (1 - u) + q[2].y * u) * v });
+          let at: Pt | null = null;
+          if (deck) at = bil(towerPlate(sh.pts, sh.floors - 1, TOWER.turn, TOWER.step, 0.04), 0.08 + 0.84 * h(1), 0.08 + 0.84 * h(2));
+          else { const glass = towerPlate(sh.pts, k, TOWER.turn, TOWER.step), slab = towerPlate(sh.pts, k - 1, TOWER.turn, TOWER.step, 0.06); const c = bil(glass, 0.5, 0.5);
+            for (let t = 0; t < 8 && !at; t++) { const e = Math.floor(h(3 + t) * 4) % 4, a = glass[e], b = glass[(e + 1) % 4], f = 0.06 + 0.88 * h(11 + t); const m = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+              const dd = Math.hypot(m.x - c.x, m.y - c.y) || 1; const q = { x: m.x + ((m.x - c.x) / dd) * 1.3, y: m.y + ((m.y - c.y) / dd) * 1.3 }; if (inQuad(q, slab, 0) && !inQuad(q, glass, 0)) at = q; } }
+          if (at) { map.set(p.id, { ...at, up: k }); continue; } } }
       let pts = R.lots.get(sh.id); if (!pts) { const all = seatsOf(lotPlan(sh.id, sh.kind, sh.pts, sh.door)); const o = order(all.length); pts = o.map(i => all[i]); R.lots.set(sh.id, pts); }
       sit(p, pts); }
   }

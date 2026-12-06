@@ -392,8 +392,10 @@ export const GREAT = { rise: 9, cost: 900, sat: 1.5 };
  *  below so that it has a terrace, with an open viewing deck under a canopy on top. `floors` by default (`min`–`max`);
  *  `floorH` m a floor; `cost` a m² a floor to build; each floor above the first adds `cap` of the room's lounge places
  *  and `rent` of its rent; `turn` degrees and `step` (of the plan) each floor turns and steps in; the deck is felt by
- *  passengers at gates within `near` m (`sat`). Game tuning. */
-export const TOWER = { floors: 3, min: 2, max: 6, floorH: 4.6, cost: 2600, cap: 0.8, rent: 0.7, turn: 5, step: 0.05, near: 160, sat: 2 };
+ *  passengers at gates within `near` m (`sat`). v1.25: the deck is open to everyone: one passenger in `deckOf` who is
+ *  not bound for the lounge and has `deckSpare` minutes goes up to it if it is within `deckFar` m out of their way, stays
+ *  `deckStay` minutes, pays nothing and is the better for it (`deckSat`). Game tuning. */
+export const TOWER = { floors: 3, min: 2, max: 6, floorH: 4.6, cost: 2600, cap: 0.8, rent: 0.7, turn: 5, step: 0.05, near: 160, sat: 2, deckOf: 6, deckSpare: 30, deckFar: 260, deckStay: [8, 16], deckSat: 2 };
 /** v1.17: rooms of the airport's own. `cost` to fit one out, a m² (game tuning). `spill`: a passenger with no seat
  *  in their gate's lounge takes one in open seating this near the gate (m). A garden within `gardenNear` m of the gate
  *  adds `gardenSat` to a waiting passenger's satisfaction. */
@@ -595,3 +597,10 @@ export const STYLES: Style[] = [
 /** v1.24: the moving roofs: a wave `waveLen` m from crest to crest, a fold every `foldLen` m; both rise up to `amp` of the
  *  building's width (at most `max` m) and are built in strips `strip` m wide across the building. */
 export const ROOFS = { waveLen: 60, foldLen: 15, amp: 0.11, max: 6, strip: 3 };
+/** v1.25: how far a wave or folded roof stands above the flat roof line, `q` m along a building `across` m wide (0 for
+ *  any other roof). The model, the roof plan and the section all read it, so they agree. */
+export function roofRise(S: Style, across: number, q: number): number {
+  if (across < 18 || (S.roof !== 'wave' && S.roof !== 'folded')) return 0;
+  const amp = Math.min(ROOFS.max, across * ROOFS.amp);
+  return S.roof === 'wave' ? amp * (0.5 - 0.5 * Math.cos((2 * Math.PI * q) / ROOFS.waveLen)) : amp * (1 - Math.abs(((((q % ROOFS.foldLen) + ROOFS.foldLen) % ROOFS.foldLen) / ROOFS.foldLen) * 2 - 1));
+}
