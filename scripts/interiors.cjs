@@ -127,7 +127,7 @@ const path = require('path');
   const other = await p.evaluate(() => { const g = window.__game; g.ui.following = false; const cur = g.ui.pinned; let best = null, bd = 1e9; for (const q of g.sim.pax) { if (q === cur || q.stage === 'done' || q.ride) continue; const at = g.ren.paxSpot(g.sim, q); const [sx, sy] = g.ren.P(at.x, at.y, at.z); if (!(sx > 500 && sx < g.ren.W - 400 && sy > 300 && sy < g.ren.H - 150)) continue; let near = 1e9; for (const o of g.sim.pax) { if (o === q || o.stage === 'done') continue; const a2 = g.ren.paxSpot(g.sim, o); const [ox, oy] = g.ren.P(a2.x, a2.y, a2.z); near = Math.min(near, Math.hypot(ox - sx, oy - sy)); } if (near > 14 && near < bd + 1e9) { best = { id: q.id, sx, sy }; bd = near; break; } } const r = g.ren.canvas.getBoundingClientRect(); return best && { id: best.id, x: r.left + best.sx, y: r.top + best.sy }; });
   if (other) { await p.mouse.click(other.x, other.y); await p.waitForTimeout(300); }
   const c4 = await p.evaluate(() => window.__game.ui.pinned?.id);
-  check('a click on a passenger in the model pins that one', !!other && c4 === other.id);
+  check(`a click on a passenger in the model pins that one (${other ? 'clicked ' + other.id + ', pinned ' + c4 : 'nobody standing apart in view'})`, !!other && c4 === other.id);
   await p.screenshot({ path: process.env.SHOT_PIN || '/dev/null' }).catch(() => {});
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   const c5 = await p.evaluate(() => ({ pinned: !!window.__game.ui.pinned, hidden: document.querySelector('#pax').hidden, lod: window.__game.ren.lod }));
