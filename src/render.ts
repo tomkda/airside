@@ -20,7 +20,7 @@ import { seating, galleries } from './seating';
 import { DECK } from './frontage';
 import { inJunction, Shell } from './shell';
 import { hubRoof, shellRoof, freeShell, LANTERN } from './roofs';
-import { polyCentre, turn, centreOf, hallPts, shaped, gripsOf, Grip, zonePts, frameOf, bendPath, toWorld as shapeToWorld, heart, Shaped } from './shapes';
+import { polyCentre, turn, centreOf, hallPts, shaped, gripsOf, Grip, zonePts, frameOf, bendPath, toWorld as shapeToWorld, heart, Shaped, inZone } from './shapes';
 import { gripsFor, styleOfZone, roofTop } from './world';
 const lerp2 = (a: Pt, b: Pt, t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 /** Sequential ramp for the commercial heatmap, pale sand to rust, in the print's palette. */
@@ -832,6 +832,7 @@ export class Renderer {
       return [sub(sub(c, a), b), add(sub(c, b), a), add(add(c, a), b), add(sub(c, a), b)];
     };
     void at; void rect;
+    this.walkFloor(sim, zn, top);
     this.structure(sim, zn, top, 0);
     this.drawItems(sim, zn, f, top);
     if (zn.type === 'claim' && z > 1) {
@@ -924,10 +925,23 @@ export class Renderer {
    *  (over it): a column at every crossing of the grid, and round a concourse the glazed wall with its mullions.
    *  The grid is the building's own frame, so it bends and tapers with it: bays of about 9 m along a concourse (a
    *  common terminal bay, 30 ft), with a row of columns at each wall and each side of the walk; halls span further. */
+  /** v1.33: the walk, as a floor of its own: a light stone laid wherever there is no room, edged with a darker inlay
+   *  that follows the shopfronts, the lounges and a hall's equipment, so circulation reads apart from what is programmed. */
+  walkFloor(sim: Sim, zn: Zone, top: number) {
+    const z = this.cam.zoom; if (z < 1.1 || this.commerce) return; const g = this.ctx;
+    for (const F of sim.d.circ.floors()) { if (F.id !== zn.id || F.level !== zn.level) continue;
+      g.beginPath();
+      for (const e of F.polys) for (const ring of [e.outer, ...e.holes]) { ring.forEach((p, i) => { const [x, y] = this.P(p.x, p.y, top); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); }
+      g.fillStyle = zn.type === 'concourse' ? 'rgba(247,242,230,0.92)' : 'rgba(247,242,230,0.6)'; g.fill('evenodd');
+      if (z > 1.6) { g.strokeStyle = 'rgba(126,100,62,0.5)'; g.lineWidth = Math.max(0.8, 0.22 * z); g.lineJoin = 'round'; g.stroke(); }
+    }
+    // (a hall's equipment stands on a darker mat: the processing floor, apart from the walk)
+    if (zn.type !== 'concourse' && z > 1.6) for (const r of sim.d.circ.rooms()) if (r.hall && r.level === zn.level && inZone(r.pts[0], zn)) this.poly(r.pts, 'rgba(70,60,44,0.13)', top);
+  }
   structure(sim: Sim, zn: Zone, top: number, pass: 0 | 1) {
     const z = this.cam.zoom; if (z < 1.5 || this.commerce) return;
     const G = gridOf(zn, sim.d.budgets.get(zn.id)?.spineW || 9); if (!G) return; const g = this.ctx; const { us, vs, S, conc, pt } = G;
-    if (pass === 0) { if (z > FIT_ZOOM && !conc) this.poly(this.rectPts(zn), 'rgba(246,240,228,0.42)', top);   // (v1.05: a hall's floor reads light up close, as a plan's public floor does)
+    if (pass === 0) {    // (v1.05: a hall's floor reads light up close, as a plan's public floor does)
       if (z > FIT_ZOOM) for (const u of us) this.line(pt(u, 0.6), pt(u, S - 0.6), 0.05, 'rgba(40,36,30,0.09)', top, 'butt', 0.6); return; }
     if (conc && z > FIT_ZOOM && (sim.d.shellOf.get(zn.id)?.ids.length ?? 1) < 2) {
       // the glazed wall: a fine line inside the outline, a mullion every 1.5 m
@@ -1059,7 +1073,7 @@ export class Renderer {
           break;
         case 'table': if (z > 0.7) this.poly(it.pts, mid, top); break;
         case 'plant': if (z > 0.5) this.poly(it.pts, 'rgba(94,122,85,0.5)', top); break;
-        case 'hold': this.poly(it.pts, z > FIT_ZOOM ? 'rgba(47,93,124,0.13)' : 'rgba(47,93,124,0.08)', top);
+        case 'hold': this.poly(it.pts, z > FIT_ZOOM ? 'rgba(47,93,124,0.2)' : 'rgba(47,93,124,0.14)', top);
           if (z > FIT_ZOOM && it.pts.length === 4) {   // (v1.02: a gate lounge: its seat blocks, podium and boarding lane)
             const doors = sim.d.gates.filter(q => q.zone.id === zn.id && inPoly4(q.door, it.pts, 3)).map(q => q.door);
             const ar = quadArea(it.pts); this.furniture(loungePlan(zn.id + ':' + Math.round(it.pts[0].x) + ',' + Math.round(it.pts[0].y), it.pts, heart(zn), doors, Math.round(ar / 1.7)), top); }

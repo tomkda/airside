@@ -53,6 +53,16 @@ export function bandsOf(rings: Pt[][], o: Pt, u: Pt, qs: number[]): { q0: number
   return out;
 }
 /** One shell for each group of concourse pieces on a level that touch or overlap. */
+/** v1.33: a floor less the rooms that stand on it: what is left to walk on, as outlines with their holes. Strips
+ *  narrower than twice `thin` (the joint between two shops) are closed up, and the walk's corners rounded by it. */
+export function floorLess(rings: Pt[][], rooms: Pt[][], thin: number): { outer: Pt[]; holes: Pt[][] }[] {
+  const subj = rings.filter(r => r.length >= 3).map(toPath); if (!subj.length) return [];
+  const c = new ClipperLib.Clipper(); c.AddPaths(subj, ClipperLib.PolyType.ptSubject, true); c.AddPaths(rooms.filter(r => r.length >= 3).map(toPath), ClipperLib.PolyType.ptClip, true);
+  const sol = new ClipperLib.Paths(); c.Execute(ClipperLib.ClipType.ctDifference, sol, ClipperLib.PolyFillType.pftEvenOdd, ClipperLib.PolyFillType.pftNonZero);
+  const eased = thin > 0 ? offset(offset(sol, -thin), thin) : sol;
+  const u = new ClipperLib.Clipper(); u.AddPaths(eased, ClipperLib.PolyType.ptSubject, true); const tree = new ClipperLib.PolyTree(); u.Execute(ClipperLib.ClipType.ctUnion, tree, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+  return (ClipperLib.JS.PolyTreeToExPolygons(tree) as { outer: IPath; holes: IPath[] }[]).map(e => ({ outer: fromPath(e.outer), holes: e.holes.map(fromPath) })).filter(e => Math.abs(area(e.outer)) > 4);
+}
 export function shellsOf(zones: (Shaped & { id: number; type: string; level: number })[], cuts: Cut[] = []): Shell[] {
   const out: Shell[] = [];
   const exec = (subj: IPath[], clip: IPath[], type: number) => {

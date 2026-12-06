@@ -18,7 +18,7 @@ import { buildGateAreas, GateSlot, SideGuide, SIDE_NAMES, sideName, LANE_REF, se
 import { layoutZone, LItem } from './layout';
 import { carveConcourse, carveHub, carveFree, freeRing, Budget } from './bands';
 import { letLots } from './commerce';
-import { Shell, Cut, shellsOf, Junction, junctionsOf, inJunction, junctionGap, outsideRuns, counters, JUNCTION } from './shell';
+import { Shell, Cut, shellsOf, floorLess, Junction, junctionsOf, inJunction, junctionGap, outsideRuns, counters, JUNCTION } from './shell';
 
 export interface Zone {
   id: number; type: ZoneType; level: Level; x: number; y: number; w: number; h: number; tier: 0 | 1; units?: number; cls?: Cls; leased?: number; off?: string[];
@@ -315,7 +315,7 @@ export interface Derived {
   isTrainNode(p: Pt): boolean;
   zoneAt(p: Pt, lv: Level): Zone | undefined;
   pedRoute(p: Pt, lv: Level, q: Pt, lvq: Level): Route | null;
-  /** v1.32: walks that had a room in the way (`round`) and those of them no way round was found for (`none`), counted as routes are asked for */ circ: { round: number; none: number; rooms: () => { level: number; pts: Pt[]; hall?: boolean; open?: boolean }[] };
+  /** v1.32: walks that had a room in the way (`round`) and those of them no way round was found for (`none`), counted as routes are asked for */ circ: { round: number; none: number; rooms: () => { level: number; pts: Pt[]; hall?: boolean; open?: boolean }[]; floors: () => { level: number; id: number; polys: { outer: Pt[]; holes: Pt[][] }[] }[] };
   /** v0.36: is this point inside a cut-out that takes floor from a building, on this level? */
   inCut(p: Pt, lv: Level): boolean;
   zoneReach(a: number, b: number): boolean;
@@ -1295,7 +1295,19 @@ export function derive(drawn: World): Derived {
   type RoomNet = { rooms: Room[]; near: (x0: number, y0: number, x1: number, y1: number, lv: number) => Room[]; V: Pt[]; lv: number[]; home: Room[][]; adj: number[][]; adjW: number[][]; cells: Map<string, number[]> };
   const RG = 48;   // (the grid rooms and corners are looked up by, m)
   /** legs that had a room in the way, and those of them no way round was found for (they are walked straight) */
-  const circ = { round: 0, none: 0, /** v1.33: what stands in the way of a walk: every room and block, as outlines */ rooms: (): { level: number; pts: Pt[]; hall?: boolean; open?: boolean }[] => roomsNow().rooms };
+  const circ = { round: 0, none: 0, /** v1.33: what stands in the way of a walk: every room and block, as outlines */ rooms: (): { level: number; pts: Pt[]; hall?: boolean; open?: boolean }[] => roomsNow().rooms, /** v1.33: the walk: each building's and hall's floor less its rooms, keyed by the zone it is drawn with */ floors: () => floorsNow() };
+  // v1.33: the walk as a floor of its own: each building's floor (a merged building's once) and each hall's, less
+  // every room and block that stands on it. Worked out when first asked for (the renderers ask; the sim does not).
+  let walkFloors: { level: number; id: number; polys: { outer: Pt[]; holes: Pt[][] }[] }[] | null = null;
+  const floorsNow = () => {
+    if (walkFloors) return walkFloors; const N = roomsNow(); const out: { level: number; id: number; polys: { outer: Pt[]; holes: Pt[][] }[] }[] = [];
+    const stand: { level: number; pts: Pt[]; box: Rect }[] = N.rooms.map(r => ({ level: r.level, pts: r.pts, box: r.box }));
+    // (the airport's own rooms, duty free and a court's counters are open to the walk but are not the walk)
+    for (const [, shs] of shops) for (const sh of shs) if (sh.pts.length >= 3 && (sh.court || sh.tenant === 'dutyfree' || (sh.use && OWN_USE[sh.use]))) stand.push({ level: sh.zone.level, pts: sh.pts, box: polyBox(sh.pts) });
+    const on = (lv: number, b: Rect) => stand.filter(r => r.level === lv && r.box.x < b.x + b.w && r.box.x + r.box.w > b.x && r.box.y < b.y + b.h && r.box.y + r.box.h > b.y).map(r => r.pts);
+    for (const sh of shells) out.push({ level: sh.level, id: sh.ids[0], polys: floorLess(sh.rings, on(sh.level, polyBox(sh.outer)), CIRC.thin) });
+    for (const z of otherFloor) { if (z.type === 'curb') continue; const o = zonePts(z); out.push({ level: z.level, id: z.id, polys: floorLess([o], on(z.level, polyBox(o)), CIRC.thin) }); }
+    return (walkFloors = out); };
   let roomNet: RoomNet | null = null; let scratch: { g: Float64Array; h: Float64Array; pv: Int32Array; seen: Int32Array; done: Int32Array; gen: number } | null = null;
   const inBox = (p: Pt, o: Room) => p.x > o.box.x && p.x < o.box.x + o.box.w && p.y > o.box.y && p.y < o.box.y + o.box.h;
   const roomsNow = (): RoomNet => {
@@ -1399,6 +1411,20 @@ export function derive(drawn: World): Derived {
       let len = 0, u = a; for (const v of [...via, b]) { len += dist(u, v); u = v; }
       return { via, len };
     };
+    // v1.33: a walk turns as people turn: each corner of a way round is eased into a curve of up to `CIRC.ease`
+    // radius (a quadratic through the corner's two tangent points), as tight as the room it rounds allows.
+    const eased = (prev: Pt, via: Pt[], next: Pt, lv: number): Pt[] => { const out: Pt[] = []; let a = prev;
+      for (let i = 0; i < via.length; i++) { const b = via[i], c = i + 1 < via.length ? via[i + 1] : next; const l1 = dist(a, b), l2 = dist(b, c);
+        if (l1 < 0.6 || l2 < 0.6) { out.push(b); a = b; continue; }
+        const u1 = mul(sub(b, a), 1 / l1), u2 = mul(sub(c, b), 1 / l2); const cs = Math.max(-1, Math.min(1, dot(u1, u2))); const turn = Math.acos(cs);
+        if (turn < 0.12) { out.push(b); a = b; continue; }
+        const inside = N.near(b.x - 0.01, b.y - 0.01, b.x + 0.01, b.y + 0.01, lv).filter(o => pointInPoly(b, o.wall)); const around = N.near(b.x - 6, b.y - 6, b.x + 6, b.y + 6, lv).filter(o => !inside.includes(o));
+        let t = Math.min(CIRC.ease * Math.tan(Math.min(turn, 2.6) / 2), l1 * 0.45, l2 * 0.45), done = false;
+        for (let tries = 0; tries < 4 && t > 0.35; tries++, t *= 0.55) { const p0 = sub(b, mul(u1, t)), p2 = add(b, mul(u2, t)); const q = [0.25, 0.5, 0.75].map(k => add(add(mul(p0, (1 - k) * (1 - k)), mul(b, 2 * k * (1 - k))), mul(p2, k * k)));
+          if (q.some(m => around.some(o => pointInPoly(m, o.wall)) || !onFloor(m, lv))) continue;
+          out.push(p0, ...q, p2); a = p2; done = true; break; }
+        if (!done) { out.push(b); a = b; } }
+      return out; };
     const roomOf = (p: Pt, lv: number) => rooms.find(o => o.level === lv && o.door && inBox(p, o) && pointInPoly(p, o.pts));
     const pts: Pt[] = [], lvs: Level[] = []; let a = from, la = lv0, extra = 0, changed = false;
     for (let i = 0; i < r.pts.length; i++) {
@@ -1407,7 +1433,7 @@ export function derive(drawn: World): Derived {
         // (out of a room by its door, and into one by its door)
         const ra = roomOf(a, la), rb = roomOf(b, la); const seq = [a]; if (ra && ra !== rb) seq.push(ra.door!); if (rb && rb !== ra) seq.push(rb.door!); seq.push(b);
         let len = 0, any = seq.length > 2;
-        for (let k = 0; k + 1 < seq.length; k++) { const w = round(seq[k], seq[k + 1], la); if (w) { any = true; len += w.len; for (const q of w.via) { pts.push(q); lvs.push(lb); } } else len += dist(seq[k], seq[k + 1]); if (k + 2 < seq.length) { pts.push(seq[k + 1]); lvs.push(lb); } }
+        for (let k = 0; k + 1 < seq.length; k++) { const w = round(seq[k], seq[k + 1], la); if (w) { any = true; len += w.len; for (const q of eased(seq[k], w.via, seq[k + 1], la)) { pts.push(q); lvs.push(lb); } } else len += dist(seq[k], seq[k + 1]); if (k + 2 < seq.length) { pts.push(seq[k + 1]); lvs.push(lb); } }
         if (any) { extra += len - dist(a, b); changed = true; }
       }
       pts.push(b); lvs.push(lb); a = b; la = lb;
