@@ -1071,6 +1071,7 @@ export class Sim {
       if (near === undefined) { near = 0; for (const z of this.termOf(p.flight)?.zones ?? []) if (z.type === 'concourse') for (const sh of this.d.shops.get(z.id) ?? []) { const dd = Math.hypot(sh.door.x - g.door.x, sh.door.y - g.door.y);
           if (sh.use === 'garden' && dd <= USES.gardenNear) near = Math.max(near, USES.gardenSat); if (sh.use === 'square' && dd <= USES.squareNear) near = Math.max(near, USES.squareSat); if (sh.use === 'tower' && dd <= TOWER.near) near = Math.max(near, TOWER.sat); } this.gardenCache.set(g.id, near); }
       if (near && dwell > 5) { p.sat += near; const N = this.stats.needs!; N.garden = (N.garden ?? 0) + 1; } }
+    if (p.flight.gate.zone.tall && dwell > GREAT.naveWait) { p.sat += GREAT.nave; this.say(p, 'waited under the high roof'); }   // (v1.30)
     if (dwell > 20 && p.flight.gate.zone.tier === 1) p.sat += 4;
     else if (dwell > 40) p.sat -= 3;
     const delay = p.flight.readyT - p.flight.schedDep;

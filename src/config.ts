@@ -387,7 +387,7 @@ export const HALL = { minDia: 60, maxDia: 400, shapes: [{ sides: 32, name: 'Roun
 export const WANT = { stand: 15, standSat: 0.2, standMax: 6, seatSat: 1, wcOf: 2, wcFar: 120, wcSat: 2, foodSat: 2 };
 /** v1.23: a great hall: a check-in hall of double height. Its roof stands `rise` m higher, on tall glazing; it costs
  *  `cost` a m² of floor; everyone who checks in under it is `sat` the happier. Game tuning. */
-export const GREAT = { rise: 9, cost: 900, sat: 1.5 };
+export const GREAT = { rise: 9, cost: 900, sat: 1.5, /** v1.30: a concourse of double height: what a passenger who waited `naveWait` min at a gate under it gains */ nave: 1.5, naveWait: 5 };
 /** v1.28: a gallery in a great hall: a floor `up` m over the check-in floor along the wall away from the kerb, `depth` of
  *  the hall's depth (`min`–`max` m), `inset` in from each end and at most `span` m long (in the middle of the wall), laid out in bays of about `bay` m as a café that looks
  *  down on the hall. `cost` a m². After check-in, `take` in `of` passengers with `spare` minutes before departure go

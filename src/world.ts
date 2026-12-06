@@ -6,7 +6,7 @@ import {
   rectsOverlap, intersectRect, inRect, rectSegDist, rectCorners, clampToRect, segIntersection, segsIntersect, pointInPoly, deg, segDist,
   polyLen, along,
 } from './geom';
-import { STYLES, Style, FOOT, LEVELS, GROUND, ZONES, ZoneType, Level, SITE, TUNE, MOVER, PIER, HALL, CLASSES, Cls, rwyClass, TAXI_CLASSES, ROAD_LANES, WALK, ROADS, FRONTAGE, ShopType, TenantId, SITES, GROWTH, APRON, AREA, COMMERCE as SC, CURVE_MIN , HIGHWAY } from './config';
+import { STYLES, Style, FOOT, LEVELS, GROUND, ZONES, ZoneType, Level, SITE, TUNE, MOVER, PIER, HALL, CLASSES, Cls, rwyClass, TAXI_CLASSES, ROAD_LANES, WALK, ROADS, FRONTAGE, ShopType, TenantId, SITES, GROWTH, APRON, AREA, COMMERCE as SC, CURVE_MIN , HIGHWAY, GREAT } from './config';
 import { combosOf, Combo } from './combine';
 import { autoFrontage, autoForecourt, curbCuts, autoWalks, autoRoads, trainLinks, SELF_CONNECT, AutoTag, DeckSpan, FrontGuide, Head } from './frontage';
 import { NSeg, Net, buildNet, dijkstra, allPairs, nearestNode } from './net';
@@ -114,7 +114,7 @@ export function migrateWorld(w: World): World {
   // concourse with a list of stands, so a hall's were never looked at)
   for (const z of w.zones) {
     if (z.type !== 'concourse' || !Array.isArray(z.rooms)) delete z.rooms; else { z.rooms = z.rooms.filter(r => r && typeof r.side === 'string' && isFinite(r.u0) && isFinite(r.u1) && r.u1 > r.u0).map(r => ({ side: r.side, u0: r.u0, u1: r.u1, ...(r.use && USE_IDS.includes(r.use) ? { use: r.use } : {}) })); if (!z.rooms.length) delete z.rooms; }
-    if (z.type !== 'checkin' || z.tall !== true) delete z.tall;
+    if ((z.type !== 'checkin' && z.type !== 'concourse') || z.tall !== true) delete z.tall;
     if (!z.tall || z.gallery !== true) delete z.gallery;
     if (z.type !== 'concourse' || !z.towerFloors || typeof z.towerFloors !== 'object') delete z.towerFloors; else for (const k of Object.keys(z.towerFloors)) { const n = Math.round(z.towerFloors[k]); if (!(n >= 2 && n <= 6)) delete z.towerFloors[k]; else z.towerFloors[k] = n; }
     if (z.type !== 'concourse' || !z.uses || typeof z.uses !== 'object') delete z.uses; else for (const k of Object.keys(z.uses)) if (!USE_IDS.includes(z.uses[k])) delete z.uses[k];
@@ -1744,3 +1744,6 @@ export function followRunwayEnd(world: World, fixed: Pt, oldEnd: Pt, newEnd: Pt,
   }
   return { moves, adds, cost, dels, block };
 }
+
+/** v1.30: how high a module's roof stands: its level's, or `GREAT.rise` higher under a great hall or a high concourse. */
+export function roofTop(z: { level: Level; tall?: boolean }): number { return LEVELS[z.level].z1 + (z.tall ? GREAT.rise : 0); }

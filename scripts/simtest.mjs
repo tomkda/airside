@@ -246,6 +246,19 @@ console.log('log:', sim.log.slice(0, 6));
     const a = run(false), b = run(true); const told = b.s.pax.filter(p => (p.log ?? []).includes('checked in under the great hall')).length;
     console.log('a great hall: its roof at +' + b.top + ' (single: +' + a.top + ') | satisfaction ' + b.sat.toFixed(1) + ' against ' + a.sat.toFixed(1) + ' | missed ' + b.missed);
     check('a great hall stands 9 m taller in the section, lifts the day a little and misses nobody', b.top === a.top + 9 && b.sat > a.sat + 0.2 && b.sat < a.sat + 2 && b.missed === 0); }
+  // v1.30: a high concourse. With the sample's concourse double height its section stands 9 m taller and a lounge
+  // tower on it starts from the higher roof; passengers who waited at its gates say so and the day is a little
+  // better; a save keeps the height on a concourse and drops it from security
+  { const run = tall => { const w = sampleWorld(); const c = w.zones.find(z => z.type === 'concourse'); if (tall) c.tall = true; const s = new Sim(w, 7); s.relayout();
+      const lot = (s.d.shops.get(c.id) ?? []).find(q => !q.court && q.pts.length === 4 && q.depth >= 15); if (lot) { c.uses = { [lot.key]: 'tower' }; c.towerFloors = { [lot.key]: 3 }; s.relayout(); }
+      s.startDay(); while (s.day < 1 && s.t < 23.9 * 60) s.step(0.25);
+      const m = { x: c.x + c.w / 2, y: c.y + c.h / 2 }; const sec = sectionAlong(w, s.d, { x: m.x, y: m.y + 200 }, { x: m.x, y: m.y - 200 }, 'x'); const slab = sec.slabs.find(q => q.type === 'concourse');
+      const tw = lot ? sectionAlong(w, s.d, { x: lot.door.x, y: m.y + 200 }, { x: lot.door.x, y: m.y - 200 }, 'x').towers ?? [] : [];
+      return { sat: s.stats.satSum / Math.max(1, s.stats.satN), top: slab ? slab.z1 : 0, tower: tw.length ? tw[0].z0 : -1, missed: s.stats.missed, told: s.pax.filter(p => (p.log ?? []).includes('waited under the high roof')).length, w }; };
+    const a = run(false), b = run(true); const w2 = JSON.parse(JSON.stringify(b.w)); w2.zones.find(z => z.type === 'security').tall = true; const mg = migrateWorld(w2);
+    const kept = mg.zones.find(z => z.type === 'concourse').tall === true, dropped = mg.zones.find(z => z.type === 'security').tall === undefined;
+    console.log('a high concourse: its roof at +' + b.top + ' (single: +' + a.top + '), a lounge tower from +' + b.tower + ' (single: +' + a.tower + ') | satisfaction ' + b.sat.toFixed(1) + ' against ' + a.sat.toFixed(1) + ' | missed ' + b.missed + ' | a save keeps it ' + kept + ', drops it from security ' + dropped);
+    check('a high concourse stands 9 m taller in the section with its tower on top, lifts the day a little and is kept through a save', b.top === a.top + 9 && a.tower > 0 && b.tower === a.tower + 9 && b.sat > a.sat + 0.2 && b.sat < a.sat + 2 && a.told === 0 && b.missed === a.missed && kept && dropped); }
   // v1.24: roofs that move: two more architectures, kept through a save
   { const names = CFG.STYLES.map(q => q.name + ' (' + q.roof + ')'); const w = sampleWorld(); w.sites[0].style = 5; const kept = migrateWorld(JSON.parse(JSON.stringify(w))).sites[0].style; w.sites[0].style = 9; const bad9 = migrateWorld(JSON.parse(JSON.stringify(w))).sites[0].style;
     console.log('architectures: ' + names.join(', ') + ' | style 5 through a save: ' + kept + ', style 9: ' + bad9);
