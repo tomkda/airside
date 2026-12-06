@@ -17,6 +17,7 @@ import { derive, runwayTaxi, migrateWorld } from './src/world';
 import { sectionAlong } from './src/section';
 import * as ROOF from './src/roofs';
 import * as SHELL from './src/shell';
+import * as SHAPES from './src/shapes';
 import { advise } from './src/advisor';
 const sim = new Sim(sampleWorld(), 7);
 console.log('issues:', sim.d.issues.map(i => i.level + ': ' + i.text));
@@ -259,6 +260,17 @@ console.log('log:', sim.log.slice(0, 6));
     const kept = mg.zones.find(z => z.type === 'concourse').tall === true, dropped = mg.zones.find(z => z.type === 'security').tall === undefined;
     console.log('a high concourse: its roof at +' + b.top + ' (single: +' + a.top + '), a lounge tower from +' + b.tower + ' (single: +' + a.tower + ') | satisfaction ' + b.sat.toFixed(1) + ' against ' + a.sat.toFixed(1) + ' | missed ' + b.missed + ' | a save keeps it ' + kept + ', drops it from security ' + dropped);
     check('a high concourse stands 9 m taller in the section with its tower on top, lifts the day a little and is kept through a save', b.top === a.top + 9 && a.tower > 0 && b.tower === a.tower + 9 && b.sat > a.sat + 0.2 && b.sat < a.sat + 2 && a.told === 0 && b.missed === a.missed && kept && dropped); }
+  // v1.31: tree columns. A single-height concourse has none; high, its inner rows are trees at twice the bay, every
+  // bough inside the building, the wall rows still columns; the great hall has them too, and the section draws them
+  { const w = sampleWorld(); const c = w.zones.find(z => z.type === 'concourse'), h = w.zones.find(z => z.type === 'checkin'); const none = FIT.treesOf(c) === null && FIT.treesOf(h) === null;
+    c.tall = true; h.tall = true; const d = derive(w); const sw = d.budgets.get(c.id)?.spineW || 9; const G = FIT.gridOf(c, sw), T = FIT.treesOf(c, sw), H = FIT.treesOf(h), GH = FIT.gridOf(h);
+    const inC = T.trees.every(t => SHAPES.inZone(t.base, c) && t.arms.length === 4 && t.arms.every(a => SHAPES.inZone(a, c))), inH = H.trees.every(t => SHAPES.inZone(t.base, h) && t.arms.every(a => SHAPES.inZone(a, h)));
+    const perRow = T.trees.length / T.rows.length, bays = G.us.length - 1; const walls = !T.rows.includes(G.vs[0]) && !T.rows.includes(G.vs[G.vs.length - 1]);
+    const m = { x: c.x + c.w / 2, y: c.y + c.h / 2 }; const sec = sectionAlong(w, d, { x: c.x - 40, y: m.y }, { x: c.x + c.w + 40, y: m.y }, 'x'); const st = sec.trees ?? [];
+    const w0 = sampleWorld(); const sec0 = sectionAlong(w0, derive(w0), { x: c.x - 40, y: m.y }, { x: c.x + c.w + 40, y: m.y }, 'x');
+    console.log('tree columns: none under a single-height roof ' + none + ' | the high concourse ' + T.trees.length + ' in ' + T.rows.length + ' rows (' + bays + ' bays of ordinary grid), the great hall ' + H.trees.length + ' in ' + H.rows.length + ' | a cut along the concourse shows ' + st.length + ', forking at +' + (st[0]?.fork ?? 0).toFixed(1) + ' to +' + (st[0]?.top ?? 0).toFixed(1));
+    check('a high concourse and a great hall stand on tree columns at twice the bay, every bough inside the building, the wall columns kept, drawn in the section; a single-height building has none',
+      none && inC && inH && walls && T.rows.length === 2 && Math.abs(perRow - Math.round(bays / 2)) < 0.01 && H.trees.length >= 4 && H.rows.length === GH.vs.length - 2 && st.length === perRow && st.every(t => t.top - t.fork > 8 && t.s1 > t.s + 2 && t.s0 < t.s - 2) && (sec0.trees ?? []).length === 0); }
   // v1.24: roofs that move: two more architectures, kept through a save
   { const names = CFG.STYLES.map(q => q.name + ' (' + q.roof + ')'); const w = sampleWorld(); w.sites[0].style = 5; const kept = migrateWorld(JSON.parse(JSON.stringify(w))).sites[0].style; w.sites[0].style = 9; const bad9 = migrateWorld(JSON.parse(JSON.stringify(w))).sites[0].style;
     console.log('architectures: ' + names.join(', ') + ' | style 5 through a save: ' + kept + ', style 9: ' + bad9);

@@ -3431,6 +3431,8 @@ function sectionSVG(sec: Section, W: number, H: number): string {
   const bar = sec.len > 500 ? 100 : 50; line(W - 14 - bar * k, H - 12, W - 14, H - 12, INK, 1.4); for (const x of [W - 14 - bar * k, W - 14]) line(x, H - 15, x, H - 9, INK, 1.2); text(W - 14 - bar * k / 2, H - 16, `${bar} m`, 8, 'middle', INK, 500);
   text(pad, H - 9, 'A', 10, 'middle', INK, 800); text(W - 26 - bar * k, H - 9, 'A', 10, 'middle', INK, 800);
   // v1.22: lounge towers: floor on floor, each stepped in from the one below with its terrace, the deck and its canopy on top
+  // (v1.31: tree columns: the trunk to the fork, the boughs raking to the roof)
+  for (const t of sec.trees ?? []) { line(X(t.s), Y(t.z0), X(t.s), Y(t.fork), INK, 1.6); for (const e of [t.s0, t.s1]) line(X(t.s), Y(t.fork), X(e), Y(t.top), INK, 0.9); }
   for (const q of sec.towers ?? []) { const w = q.s1 - q.s0, mid = (q.s0 + q.s1) / 2;
     for (let k = 0; k < q.floors; k++) { const hw = (w / 2) * (1 - TOWER.step * 1.6 * k), sh = (k % 2 ? 1 : -1) * w * 0.035 * k, z0 = q.z0 + k * TOWER.floorH;
       rect(X(mid + sh - hw), Y(z0), X(mid + sh + hw), Y(z0 + TOWER.floorH - 0.5), 'rgba(170,200,215,0.6)', INK, 0.8); for (let s = mid + sh - hw + 3; s < mid + sh + hw - 1; s += 3) line(X(s), Y(z0), X(s), Y(z0 + TOWER.floorH - 0.5), 'rgba(40,36,30,0.45)', 0.5);

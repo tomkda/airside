@@ -299,6 +299,25 @@ export function gridOf(zn: Shaped & { type: string }, spineW = 9): { us: number[
   return { us, vs, L, S, conc, pt };
 }
 
+/** v1.31: tree columns. Under a high roof the inner columns give way to trees at twice the bay: a trunk to where the
+ *  ordinary ceiling was, then four boughs raking out to carry the roof at the quarter points of the bay (the way a long
+ *  span is carried on few supports: Stuttgart, Stansted, Madrid T4). `TREES` is proportion, not a standard: tuning. */
+export const TREES = { /** bays of the ordinary grid to a tree */ every: 2, /** how far a bough reaches, of the tree's bay */ reach: 0.27, /** the trunk and a bough, m across */ trunk: 0.9, bough: 0.34, /** at most this far across the building, m */ across: 7 };
+export interface Tree { /** the foot of the trunk */ base: Pt; /** where the boughs meet the roof */ arms: Pt[] }
+/** The trees of a high concourse or great hall, and the rows of the grid they stand in place of (`rows`: values of
+ *  `gridOf(...).vs`). Null where the building is not high or has no grid. */
+export function treesOf(zn: Shaped & { type: string; tall?: boolean }, spineW = 9): { trees: Tree[]; rows: number[] } | null {
+  if (!zn.tall || (zn.type !== 'concourse' && zn.type !== 'checkin')) return null; const G = gridOf(zn, spineW); if (!G) return null;
+  const inner = G.vs.slice(1, -1); const rows = inner.length ? inner : G.vs.slice();
+  const bay = G.L / (G.us.length - 1); const n = Math.max(1, Math.round((G.us.length - 1) / TREES.every)); const step = G.L / n; const ru = Math.min(step * TREES.reach, bay * 0.9);
+  const cl = (x: number, hi: number) => Math.max(0.6, Math.min(hi - 0.6, x)); const trees: Tree[] = [];
+  for (const v of rows) { const gaps = G.vs.filter(w => w !== v).map(w => Math.abs(w - v)); const rv = Math.min(TREES.across, Math.min(...gaps, G.S) * 0.4);
+    for (let i = 0; i < n; i++) { const u = (i + 0.5) * step; const arms: Pt[] = [];
+      for (const [du, dv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) arms.push(G.pt(cl(u + du * ru, G.L), cl(v + dv * rv, G.S)));
+      trees.push({ base: G.pt(u, v), arms }); } }
+  return { trees, rows };
+}
+
 /** v1.07: a moving walkway from its four corners: the pallet bed, a glass balustrade down each side, a comb plate at
  *  each end. */
 export function walkwayPlan(pts: Pt[]): Furn[] {
