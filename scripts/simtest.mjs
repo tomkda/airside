@@ -263,6 +263,13 @@ console.log('log:', sim.log.slice(0, 6));
     const said = s.stats.needs.deck ?? 0;
     console.log('the viewing deck: ' + said + ' went up in the day | at the half hours ' + up + ' seen up there, ' + onDeck + ' drawn on the deck; of the guests of the tower ' + high + ' drawn upstairs and ' + low + ' in the room at its foot | lounge takings ' + Math.round(s.stats.rev.lounges));
     check('passengers with time to spare go up to the viewing deck, are drawn on it, and the guests of the tower are spread over its floors', said > 40 && up > 5 && onDeck === up && high > low && s.stats.missed === 0); }
+  // v1.26: the swept canopy over the departures kerb, as the section meets it
+  { const can = (st, tall, along) => { const w = sampleWorld(); w.sites[0].style = st; const h = w.zones.find(z => z.type === 'checkin'); if (tall) h.tall = true; const d2 = derive(w); const mx = h.x + h.w * 0.4;
+      const sec = along ? sectionAlong(w, d2, { x: h.x - 20, y: h.y + h.h + 12 }, { x: h.x + h.w + 20, y: h.y + h.h + 12 }, 'x') : sectionAlong(w, d2, { x: mx, y: h.y + h.h + 200 }, { x: mx, y: h.y - 100 }, 'x'); const hall = sec.slabs.find(q => q.type === 'checkin');
+      return { c: sec.slabs.find(q => q.canopy)?.canopy, hall, low: sec.slabs.filter(q => q.type === 'curb' && q.level === 0 && q.canopy).length }; };
+    const a = can(0, false), b = can(0, true), c = can(4, false), e = can(0, false, true); const { out, lift } = CFG.canopyOf(30, false);
+    console.log('the canopy: leaves the hall at +' + a.c.z.toFixed(1) + ' and reaches ' + Math.abs(a.c.s1 - a.c.s0).toFixed(1) + ' m out, its edge ' + a.c.lift.toFixed(1) + ' m higher | a great hall: +' + b.c.z.toFixed(1) + ', ' + Math.abs(b.c.s1 - b.c.s0).toFixed(1) + ' m | under the wave: +' + c.c.z.toFixed(1) + ' | cut along the kerb: ' + (e.c ? 'drawn' : 'none'));
+    check('the section shows the departures kerb under a canopy that leaves the hall at its eaves, reaches over the kerb towards the road and lifts at its edge; a great hall carries it higher and further, a wave lifts it where the wave is high, the arrivals kerb has none', a.c && a.hall && Math.abs(a.c.s0 - a.hall.s0) < 1.5 && a.c.s1 < a.c.s0 && Math.abs(a.c.z - (a.hall.z1 - 0.4)) < 0.01 && a.c.lift > 2 && a.c.lift <= CFG.CANOPY.liftMax && Math.abs(b.c.z - a.c.z - 9) < 0.01 && Math.abs(b.c.s1 - b.c.s0) > Math.abs(a.c.s1 - a.c.s0) + 2 && c.c.z > a.c.z + 0.4 && a.low === 0 && !e.c && Math.abs(out - 21.6) < 0.01 && lift > 4); }
   if (bad) { console.log(bad + ' CHECK(S) FAILED'); process.exit(1); } }
 `;
 const dir = mkdtempSync(join(tmpdir(), 'simtest-'));

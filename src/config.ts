@@ -597,6 +597,16 @@ export const STYLES: Style[] = [
 /** v1.24: the moving roofs: a wave `waveLen` m from crest to crest, a fold every `foldLen` m; both rise up to `amp` of the
  *  building's width (at most `max` m) and are built in strips `strip` m wide across the building. */
 export const ROOFS = { waveLen: 60, foldLen: 15, amp: 0.11, max: 6, strip: 3 };
+/** v1.26: the canopy over a departures kerb: the hall's roof carried out `reach` of the kerb's depth (at most `max` m; a
+ *  great hall `greatReach`, `greatMax`), sweeping up towards its leading edge by `lift` of that reach (at most `liftMax`
+ *  m), `thick` m deep at the wall and `edge` at its edge. Proportions after the wing canopies of recent terminals; the
+ *  figures are tuning. */
+export const CANOPY = { reach: 0.72, max: 22, greatReach: 0.9, greatMax: 30, lift: 0.2, liftMax: 4.5, thick: 1.1, edge: 0.28 };
+/** How far the canopy reaches over a kerb `D` m deep, and how far its edge lifts. */
+export function canopyOf(D: number, tall: boolean): { out: number; lift: number } {
+  const out = Math.min(D * (tall ? CANOPY.greatReach : CANOPY.reach), tall ? CANOPY.greatMax : CANOPY.max);
+  return { out, lift: Math.min(CANOPY.liftMax, out * CANOPY.lift) };
+}
 /** v1.25: how far a wave or folded roof stands above the flat roof line, `q` m along a building `across` m wide (0 for
  *  any other roof). The model, the roof plan and the section all read it, so they agree. */
 export function roofRise(S: Style, across: number, q: number): number {

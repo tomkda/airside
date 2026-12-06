@@ -1,6 +1,6 @@
 {
   "name": "airside",
-  "version": "1.2.5",
+  "version": "1.2.6",
   "private": true,
   "description": "Airside: airport builder / simulator, browser alpha",
   "type": "module",

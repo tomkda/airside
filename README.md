@@ -37,7 +37,14 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v1.25)
+## What's in the alpha (v1.26)
+
+- **A canopy that sweeps (v1.26):** the roof over the departures kerb was a flat slab at the hall's eaves. It is now one swept surface: it leaves the hall at its eaves, reaches out over the kerb to the island between the set-down lanes and the through lanes, rises towards its leading edge (about a fifth of its reach, 4.5 m at most) and thins as it goes, on the same tall paired columns.
+  - Under the **wave** and the **folded plate** it carries the roof's own form out over the kerb, crest for crest and ridge for ridge, so the hall and its canopy are one roof. Under the other architectures it is a plain upswept wing in the roof's colour with the eave's colour on its edge and soffit.
+  - A **great hall** carries it higher and further (up to 30 m), as before.
+  - It follows a **bent or turned hall** along its kerb.
+  - The **section** draws it (it had still shown the old low canopy over a departures kerb).
+  - In the 3D model and the section; the roof plan keeps its dashed roof-edge line. Nothing in the sim reads it.
 
 - **Finished properly (v1.25):** nothing new; a pass over what v1.17 to v1.24 left rough or unlooked-at, each fault found by looking or by clicking.
   - **The wave and the fold are one roof in true slopes.** They were built from 3 m steps, which on a bent pier read as stairs. Each is now a single skin laid over the whole building, so it follows a bend, a taper or a twist smoothly; the wave is shaded smooth and the folded plate keeps its creases.
@@ -809,6 +816,7 @@ The sim never reads the renderer, and the renderer never writes the sim. That sp
 - Routes (v1.06): one share for the whole airport, not route by route or airline by airline; the staff a new airport opens with is still the full schedule's.
 - The halls (v1.05): drawn as equipment in the plan only; the halls themselves are still mostly empty floor (no seating, trolley racks, ticket desks or offices round their edges).
 - Drawn as a plan (v1.03): lots differ in frontage since v1.04 but all run the band's full depth, with no corner units or set-back fronts; check-in, security and claim have the grid but their own fit-out is as before; the halls' equipment in 3D is still plain blocks; passengers walk through the things in the middle of the walk.
+- The canopy (v1.26): one form (an upswept wing); it does not yet differ by architecture beyond carrying the wave or fold; the arrivals kerb below and other kerbs keep the low flat canopy; the roof plan shows only its edge line; along a bent hall it is built a kerb piece at a time, so its edge is faceted at the joints.
 - Moving roofs (v1.24, v1.25): hubs and free-drawn buildings take the colours but keep a flat roof; a section cut across the building shows the roof at that one place, as a flat line at its height there; security and bag claim keep flat roofs beside a hall that waves.
 - The great hall (v1.23): the floor is not open to bag claim below; nothing inside it uses the height yet (no mezzanine, hanging signs or tall glazing in the fit-out).
 - Towers (v1.22, v1.25): passengers on the deck and terraces are drawn there but the sim holds them in the room at concourse level (they do not ride a lift, and the walk up takes no time); guests behind the glass are not seen; a tower does not shade or block anything; its figures are tuning.

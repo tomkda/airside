@@ -7,7 +7,7 @@
 //
 // The static scene is rebuilt only when the layout, the level of detail or the selection changes; aircraft,
 // bridges, vehicles, cars and people are instanced and move every frame. New buildings rise into place.
-import { USES, TOWER, GREAT, ROOFS, roofRise } from './config';
+import { USES, TOWER, GREAT, ROOFS, roofRise, CANOPY, canopyOf } from './config';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Pt, Rect, dist, sub, norm, add, mul, lerpPt, polyLen, sliceLine, offsetLine, segDist } from './geom';
@@ -506,14 +506,22 @@ export class Renderer3D {
       // from its edge. Other kerbs keep the low canopy over the sidewalk.
       const hallZ = d.zones.find(q => q.id === z.auto?.module);
       if (z.level === 1 && z.auto?.deck === 'dep' && hallZ?.type === 'checkin') {
-        const top = LEVELS[1].z1 + (hallZ.tall ? GREAT.rise : 0), out = Math.min(D * (hallZ.tall ? 0.9 : 0.72), hallZ.tall ? 30 : 22), col = plainS ? '#7C725F' : CS.finC;   // (v1.23: a great hall's roof sweeps further over its kerb, at its own height)
-        misc.push({ ...fbox(-1.2, out), z0: top - 0.15, z1: top + 0.75, c: plainS ? ROOF : CS.roofC });
-        misc.push({ ...fbox(out - 0.2, out + 0.35), z0: top - 0.5, z1: top + 0.95, c: plainS ? '#CFC6B4' : CS.edgeC });
-        misc.push({ ...fbox(out - 0.05, out + 0.1), z0: top - 2.6, z1: top - 0.5, c: '#B9CACD', plain: true });
-        const vc = Math.min(out - 1.2, D * 0.65);
-        for (let s2 = 9; s2 < L - 4; s2 += 18) for (const k of [-0.9, 0.9]) { const p = add(add(a, mul(al, s2 + k)), mul(inw, vc)); misc.push({ x: p.x - 0.28, y: p.y - 0.28, w: 0.56, h: 0.56, z0: zz, z1: top - 0.15, c: col, plain: true }); }
+        // v1.26: that roof is a canopy that sweeps: it leaves the hall at its eaves and rises to its leading edge, thinning
+        // as it goes, and under a wave or a folded roof it carries the roof's own form out over the kerb
+        const top = LEVELS[1].z1 + (hallZ.tall ? GREAT.rise : 0) - 0.4, { out, lift } = canopyOf(D, !!hallZ.tall), col = plainS ? '#7C725F' : CS.finC;
+        const HF = frameOf(hallZ), hH = !!(hallZ.bend || hallZ.taper || hallZ.twist) || HF.w >= HF.h, hAcross = hH ? HF.h : HF.w, hLong = hH ? HF.w : HF.h;
+        const qAt = (s2: number) => { const lp = toLocal(hallZ, add(a, mul(al, s2))); return Math.max(0, Math.min(hLong, hH ? lp.x - HF.x : lp.y - HF.y)); };
+        const form = CS.roof === 'wave' || CS.roof === 'folded'; const rise = (s2: number) => (form ? 0.45 + roofRise(CS, hAcross, qAt(s2)) : 0);
+        const zTop = (s2: number, v: number) => top + rise(s2) + lift * Math.pow(Math.max(0, v) / out, 2);
+        // (stations along the kerb: every metre and a half, and at every ridge and valley of a fold)
+        const ss: number[] = []; for (let s2 = 0; s2 < L - 0.05; s2 += 1.5) ss.push(s2); ss.push(L);
+        if (CS.roof === 'folded') { const q0 = qAt(0), q1 = qAt(L); if (Math.abs(q1 - q0) > 1) { const lo = Math.min(q0, q1), hi = Math.max(q0, q1); for (let q = Math.ceil(lo / (ROOFS.foldLen / 2)) * (ROOFS.foldLen / 2); q < hi; q += ROOFS.foldLen / 2) ss.push(((q - q0) / (q1 - q0)) * L); }
+          ss.sort((x, y) => x - y); for (let k = ss.length - 1; k > 0; k--) if (ss[k] - ss[k - 1] < 0.3 && k < ss.length - 1) ss.splice(k, 1); }
+        add3(canopyMesh(ss.map(s2 => add(a, mul(al, s2))), inw, -1.2, out, 7, (k, v) => zTop(ss[k], v), plainS ? ROOF : CS.roofC, plainS ? '#CFC6B4' : CS.edgeC, CS.roof !== 'folded'));
+        const vc = Math.min(out - 1.2, D * 0.65); const under = (s2: number, v: number) => zTop(s2, v) - (CANOPY.thick + (CANOPY.edge - CANOPY.thick) * (v / out));
+        for (let s2 = 9; s2 < L - 4; s2 += 18) for (const k of [-0.9, 0.9]) { const p = add(add(a, mul(al, s2 + k)), mul(inw, vc)); misc.push({ x: p.x - 0.28, y: p.y - 0.28, w: 0.56, h: 0.56, z0: zz, z1: under(s2 + k, vc) + 0.1, c: col, plain: true }); }
         // (and a beam back to the building over each pair)
-        for (let s2 = 9; s2 < L - 4; s2 += 18) { const p0 = add(a, mul(al, s2)); const c = add(p0, mul(inw, vc / 2)); misc.push({ x: c.x - 0.3, y: c.y - vc / 2, w: 0.6, h: vc, z0: top - 1.0, z1: top - 0.15, c: col, rot: ang, plain: true }); }
+        for (let s2 = 9; s2 < L - 4; s2 += 18) { const p0 = add(a, mul(al, s2)); const c = add(p0, mul(inw, vc / 2)); misc.push({ x: c.x - 0.3, y: c.y - vc / 2, w: 0.6, h: vc, z0: top - 1.9, z1: top - 1.05, c: col, rot: ang, plain: true }); }
       } else {
       misc.push({ ...fbox(0, 7), z0: zz + 5.2, z1: zz + 5.7, c: plainS ? ROOF : CS.roofC });
       if (!plainS) misc.push({ ...fbox(6.7, 7.1), z0: zz + 5.0, z1: zz + 5.8, c: CS.edgeC });
@@ -1158,6 +1166,36 @@ function roofSkin(z: Zone, top: number, S: Style, sel: boolean): THREE.Mesh | nu
       const n = new THREE.Vector3(-u.x * sl, 1, -u.y * sl).normalize(); N.setXYZ(i, n.x, n.y, n.z); }
     N.needsUpdate = true; }
   const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: sel ? '#CFE0EA' : S.roofC, side: THREE.DoubleSide })); m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+/**
+ * v1.26: a canopy as one mesh: along a line of stations, from `v0` to `v1` out along `n`, in `nv` steps across; its top at
+ * `zTop(station, v)`, its underside below that by a depth that thins from the wall to the leading edge, closed at the
+ * edge and both ends. The top in the roof's colour, the edge and soffit in the eave's.
+ */
+function canopyMesh(line: Pt[], n: Pt, v0: number, v1: number, nv: number, zTop: (k: number, v: number) => number, roofC: string, edgeC: string, smooth: boolean) {
+  const pos: number[] = []; const col: number[] = []; const idx: number[] = []; const cR = new THREE.Color(roofC), cE = new THREE.Color(edgeC);
+  const W = nv + 1; const th = (v: number) => CANOPY.thick + (CANOPY.edge - CANOPY.thick) * Math.max(0, Math.min(1, v / v1));
+  line.forEach((p, k) => { for (let i = 0; i <= nv; i++) { const v = v0 + ((v1 - v0) * i) / nv; const x = p.x + n.x * v, y = p.y + n.y * v, z = zTop(k, v);
+      pos.push(x, z, y); col.push(cR.r, cR.g, cR.b); pos.push(x, z - th(v), y); col.push(cE.r, cE.g, cE.b); } });
+  const T = (k: number, i: number) => (k * W + i) * 2, B = (k: number, i: number) => T(k, i) + 1;
+  for (let k = 0; k + 1 < line.length; k++) { for (let i = 0; i < nv; i++) {
+      idx.push(T(k, i), T(k, i + 1), T(k + 1, i), T(k + 1, i), T(k, i + 1), T(k + 1, i + 1));
+      idx.push(B(k, i), B(k + 1, i), B(k, i + 1), B(k + 1, i), B(k + 1, i + 1), B(k, i + 1)); }
+    idx.push(T(k, nv), B(k, nv), T(k + 1, nv), T(k + 1, nv), B(k, nv), B(k + 1, nv));   // (the leading edge)
+    idx.push(T(k, 0), T(k + 1, 0), B(k, 0), T(k + 1, 0), B(k + 1, 0), B(k, 0)); }
+  for (const k of [0, line.length - 1]) for (let i = 0; i < nv; i++) idx.push(T(k, i), B(k, i), T(k, i + 1), T(k, i + 1), B(k, i), B(k, i + 1));
+  let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+  // (the edge, soffit and ends are their own faces: split the mesh so the top's colour does not run into them)
+  g = g.toNonIndexed(); const P = g.getAttribute('position'), C = g.getAttribute('color');
+  for (let t = 0; t < P.count; t += 3) { let tops = 0; for (let q = 0; q < 3; q++) if (Math.abs(C.getX(t + q) - cR.r) < 1e-4 && Math.abs(C.getY(t + q) - cR.g) < 1e-4 && Math.abs(C.getZ(t + q) - cR.b) < 1e-4) tops++;
+    const c = tops === 3 ? cR : cE; for (let q = 0; q < 3; q++) C.setXYZ(t + q, c.r, c.g, c.b); }
+  g.computeVertexNormals();
+  if (smooth) { // (a swept surface: shade the top by the surface's own slope, so no facet shows)
+    const N = g.getAttribute('normal'); const key = (i: number) => `${P.getX(i).toFixed(2)},${P.getY(i).toFixed(2)},${P.getZ(i).toFixed(2)}`; const acc = new Map<string, THREE.Vector3>();
+    for (let i = 0; i < P.count; i++) { if (C.getX(i) !== cR.r || N.getY(i) < 0.3) continue; const k = key(i); const v = acc.get(k) ?? new THREE.Vector3(); v.x += N.getX(i); v.y += N.getY(i); v.z += N.getZ(i); acc.set(k, v); }
+    for (let i = 0; i < P.count; i++) { if (C.getX(i) !== cR.r || N.getY(i) < 0.3) continue; const v = acc.get(key(i))!.clone().normalize(); N.setXYZ(i, v.x, v.y, v.z); } N.needsUpdate = true; }
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.castShadow = true; m.receiveShadow = true;
   return m;
 }
 /** An upright prism on a convex outline: walls and a flat top. */
