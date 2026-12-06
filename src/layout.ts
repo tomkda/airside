@@ -2,7 +2,7 @@
 // procedural plan drawn from real planning rules: island check-in with queue mazes, banked security
 // lanes and a greeters' hall in front of long reclaim carousels. Concourses are carved in bands.ts.
 // Unit counts come from the plan, not from floor area.
-import { Pt, add, mul, sub, dist, norm, center, clamp, lerpPt } from './geom';
+import { Pt, add, mul, sub, dist, norm, center, clamp, lerpPt, dot } from './geom';
 import type { ZoneType } from './config';
 import type { World, Zone, Frame } from './world';
 import { toWorld, dirWorld, shaped, inZone, toLocal, frameOf, zonePts, polyBox } from './shapes';
@@ -65,6 +65,7 @@ export function orient(z: Zone, world: World) {
 }
 
 type F = ReturnType<typeof orient>;
+type UV = { u: number; v: number };
 const helpers = (f: F) => {
   const P = (u: number, v: number): Pt => add(add(f.a, mul(f.along, u)), mul(f.inward, v));
   const R = (u0: number, v0: number, u1: number, v1: number) => [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
@@ -87,7 +88,7 @@ function doors(f: F, items: LItem[]) {
 }
 
 // ---------------------------------------------------------------- check-in
-function checkin(f: F) {
+function checkin(f: F, cores: UV[]) {
   const { P, R, L } = helpers(f); const W = f.edgeLen, D = f.depth;
   const items: LItem[] = []; const slots: Pt[] = [];
   doors(f, items);
@@ -99,6 +100,8 @@ function checkin(f: F) {
     const desk: { p: Pt; j: number; k: number; s: number; pts: Pt[] }[] = [];
     for (let k = 0; k < nI; k++) {
       const uc = off + k * pitch;
+      // (v1.33: no island where the stair between the hall's two levels comes up: the bay is left clear for it)
+      if (cores.some(c => Math.abs(c.u - uc) < 8 && c.v > v0 - 5 && c.v < v1 + 5)) continue;
       items.push({ k: 'belt', pts: R(uc - 1, v0, uc + 1, v1), closed: true });
       for (let j = 0; j < per; j++) {
         const v = v0 + 1.2 + j * 2.4;
@@ -118,8 +121,10 @@ function checkin(f: F) {
   } else {
     // Shallow hall: one frontal counter line with a belt behind and a queue band in front.
     const n = Math.max(1, Math.floor((W - 6) / 2.6)); const v = Math.max(8, D - 7);
-    items.push({ k: 'belt', pts: R(3, v + 2, W - 3, v + 3.5), closed: true });
-    const order = centreOut(n);
+    // (v1.33: the line of desks parts round a stair that comes up in it)
+    const gaps = cores.filter(c => c.v > v - 6 && c.v < v + 8 && c.u > 10 && c.u < W - 10).map(c => c.u).sort((a, b) => a - b);
+    { let u0 = 3; for (const g of [...gaps, Infinity]) { const u1 = Math.min(W - 3, g - 5); if (u1 - u0 > 2) items.push({ k: 'belt', pts: R(u0, v + 2, u1, v + 3.5), closed: true }); u0 = g + 5; } }
+    const order = centreOut(n).filter(i => { const u = 3 + (i + 0.5) * ((W - 6) / n); return !gaps.some(g => Math.abs(g - u) < 5.9); });
     order.forEach((i, r) => { const u = 3 + (i + 0.5) * ((W - 6) / n); slots.push(P(u, v - 3)); items.push({ k: 'counter', pts: R(u - 0.9, v - 0.9, u + 0.9, v + 0.9), closed: true, slot: r }); });
     for (let r = 0; r < Math.min(4, Math.floor((v - 6) / 2.4)); r++) items.push({ k: 'stanchion', pts: L(6 + (r % 2 ? 3 : 0), 4 + r * 2.4, W - 6 - (r % 2 ? 0 : 3), 4 + r * 2.4) });
   }
@@ -152,7 +157,7 @@ function security(f: F) {
 }
 
 // ---------------------------------------------------------------- baggage claim
-function claim(f: F, want: number | undefined, need: number) {
+function claim(f: F, want: number | undefined, need: number, cores: UV[]) {
   const { P, R } = helpers(f); const W = f.edgeLen, D = f.depth;
   const items: LItem[] = []; const slots: Pt[] = [];
   doors(f, items);
@@ -166,7 +171,7 @@ function claim(f: F, want: number | undefined, need: number) {
   const len = clamp(Fd / rows - 12, 12, 55);
   const pitch = 26; const per = Math.max(1, Math.floor((W - 6) / pitch)); const off = (W - per * pitch) / 2 + pitch / 2;
   const pos: { uc: number; vc: number; r: number; k: number }[] = [];
-  for (let r = 0; r < rows; r++) for (let k = 0; k < per; k++) pos.push({ uc: off + k * pitch, vc: F0 + 6 + r * (len + 12) + len / 2, r, k });
+  for (let r = 0; r < rows; r++) for (let k = 0; k < per; k++) { const uc = off + k * pitch, vc = F0 + 6 + r * (len + 12) + len / 2; if (cores.some(c => Math.abs(c.u - uc) < 8 && Math.abs(c.v - vc) < len / 2 + 5) && per * rows > 1) continue; pos.push({ uc, vc, r, k }); }   // (v1.33: none where the stair comes down)
   const ord = centreOut(per);
   pos.sort((a, b) => a.r - b.r || ord.indexOf(a.k) - ord.indexOf(b.k));
   const max = pos.length;
@@ -197,21 +202,22 @@ function passport(f: F) {
 }
 
 // ---------------------------------------------------------------- entry point
-export function layoutZone(z: Zone, world: World, opts: { items?: LItem[]; claimNeed: number }): { frame: Frame; max: number; count?: number } {
+export function layoutZone(z: Zone, world: World, opts: { items?: LItem[]; claimNeed: number; /** v1.33: where stairs between levels stand, in the world */ cores?: Pt[] }): { frame: Frame; max: number; count?: number } {
   // v0.34: a bent hall is laid out on its straight frame, with its neighbours brought into that frame (each as the box
   // its outline fills there), and everything is then carried onto the arc
   if ((z.bend || z.twist) && z.type !== 'concourse') {
     const zl: Zone = { ...z, ...frameOf(z), rot: undefined, bend: undefined, twist: undefined };
     const local: World = { ...world, zones: world.zones.map(o => (o.id === z.id ? zl : { ...o, ...polyBox(zonePts(o).map(p => toLocal(z, p))), rot: undefined, bend: undefined, twist: undefined, sides: undefined, taper: undefined, poly: undefined })) };
-    const L = layoutZone(zl, local, opts); const f = L.frame; const W = (p: Pt) => toWorld(z, p);
+    const L = layoutZone(zl, local, { ...opts, cores: opts.cores?.filter(p => inZone(p, z)).map(p => toLocal(z, p)) }); const f = L.frame; const W = (p: Pt) => toWorld(z, p);
     const a = W(f.a), b = W(f.b); const mid = lerpPt(f.a, f.b, 0.5);
     return { ...L, frame: { ...f, a, b, along: norm(sub(b, a)), inward: norm(sub(W(add(mid, f.inward)), W(mid))), edgeLen: dist(a, b), slots: f.slots.map(W), items: f.items.map(it => ({ ...it, pts: it.pts.map(W) })) } };
   }
   const f = orient(z, world);
+  const cores: UV[] = (opts.cores ?? []).map(p => ({ u: dot(sub(p, f.a), f.along), v: dot(sub(p, f.a), f.inward) })).filter(c => c.u > 0 && c.u < f.edgeLen && c.v > 0 && c.v < f.depth);
   let items: LItem[] = [], slots: Pt[] = [], max = 0, count: number | undefined;
-  if (z.type === 'checkin') ({ items, slots, max } = checkin(f));
+  if (z.type === 'checkin') ({ items, slots, max } = checkin(f, cores));
   else if (z.type === 'security') ({ items, slots, max } = security(f));
-  else if (z.type === 'claim') ({ items, slots, max, count } = claim(f, z.units, opts.claimNeed));
+  else if (z.type === 'claim') ({ items, slots, max, count } = claim(f, z.units, opts.claimNeed, cores));
   else if (z.type === 'passport') ({ items, slots, max } = passport(f));
   else if (z.type === 'concourse') items = opts.items ?? [];
   else if (z.type === 'curb') {

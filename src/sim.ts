@@ -127,6 +127,14 @@ export const DAY_START = 4 * 60;
 export const DAY_END = 24 * 60;
 
 // ------------------------------------------------------------------ simulation
+/** v1.33: the point a fraction `f` of the way round a carousel's outline, `d` out from it. */
+function beltSide(o: Pt[], f: number, d: number): Pt {
+  const n = o.length; let per = 0, ar = 0; for (let i = 0; i < n; i++) { const q = o[(i + 1) % n]; per += Math.hypot(q.x - o[i].x, q.y - o[i].y); ar += o[i].x * q.y - q.x * o[i].y; }
+  let s = ((f % 1) + 1) % 1 * per;
+  for (let i = 0; i < n; i++) { const a = o[i], b = o[(i + 1) % n]; const L = Math.hypot(b.x - a.x, b.y - a.y); if (s <= L || i === n - 1) { const t = L ? Math.min(1, s / L) : 0; const ex = (b.x - a.x) / (L || 1), ey = (b.y - a.y) / (L || 1); const sg = ar > 0 ? 1 : -1;
+      return { x: a.x + (b.x - a.x) * t + ey * sg * d, y: a.y + (b.y - a.y) * t - ex * sg * d }; } s -= L; }
+  return o[0];
+}
 export class Sim {
   world: World;
   d!: Derived;
@@ -1189,7 +1197,9 @@ export class Sim {
           const ci = p.flight.claim === proc && p.flight.carousel >= 0 ? p.flight.carousel : 0;
           const c = proc.frame.slots[ci] ?? center(proc.zone);
           const a = this.r() * Math.PI * 2;
-          const r = go(clampIn(add(c, { x: Math.cos(a) * 13, y: Math.sin(a) * 9 }), proc.zone), proc.zone.level);
+          // (v1.33: they stand round the belt, a step or two back from it, not on it)
+          const belt = proc.frame.items.find(it => it.k === 'carousel' && it.slot === ci && it.pts.length > 6);
+          const r = go(clampIn(belt ? beltSide(belt.pts, a / (Math.PI * 2), 1.4 + (p.id % 5) * 0.5) : add(c, { x: Math.cos(a) * 13, y: Math.sin(a) * 9 }), proc.zone), proc.zone.level);
           if (r && (!route || r.len < route.len)) { route = r; p.proc = proc; }
         }
         if (!route) { this.stuck(p, this.hasType('claim') ? 'No walking route to bag claim' : 'No bag claim built'); return; }

@@ -315,7 +315,7 @@ export interface Derived {
   isTrainNode(p: Pt): boolean;
   zoneAt(p: Pt, lv: Level): Zone | undefined;
   pedRoute(p: Pt, lv: Level, q: Pt, lvq: Level): Route | null;
-  /** v1.32: walks that had a room in the way (`round`) and those of them no way round was found for (`none`), counted as routes are asked for */ circ: { round: number; none: number };
+  /** v1.32: walks that had a room in the way (`round`) and those of them no way round was found for (`none`), counted as routes are asked for */ circ: { round: number; none: number; rooms: () => { level: number; pts: Pt[]; hall?: boolean; open?: boolean }[] };
   /** v0.36: is this point inside a cut-out that takes floor from a building, on this level? */
   inCut(p: Pt, lv: Level): boolean;
   zoneReach(a: number, b: number): boolean;
@@ -1291,24 +1291,47 @@ export function derive(drawn: World): Derived {
   // actually meets are searched, so a walk along the concourse costs a handful of corners. The airport's own open
   // rooms (seating, a garden, a square), walk-through duty free and a court's counters are not walls. A leg with no
   // way round is left as it was: nobody is stranded by a shopfront.
-  type Room = { level: number; box: Rect; pts: Pt[]; wall: Pt[]; nodes: Pt[]; door?: Pt; /** a gate lounge: open to the walk, and a corner may stand just inside it */ open?: boolean };
+  type Room = { level: number; box: Rect; pts: Pt[]; wall: Pt[]; nodes: Pt[]; door?: Pt; /** a hall's equipment (v1.33) */ hall?: boolean; /** a gate lounge: open to the walk, and a corner may stand just inside it */ open?: boolean };
   type RoomNet = { rooms: Room[]; near: (x0: number, y0: number, x1: number, y1: number, lv: number) => Room[]; V: Pt[]; lv: number[]; home: Room[][]; adj: number[][]; adjW: number[][]; cells: Map<string, number[]> };
   const RG = 48;   // (the grid rooms and corners are looked up by, m)
   /** legs that had a room in the way, and those of them no way round was found for (they are walked straight) */
-  const circ = { round: 0, none: 0 };
+  const circ = { round: 0, none: 0, /** v1.33: what stands in the way of a walk: every room and block, as outlines */ rooms: (): { level: number; pts: Pt[]; hall?: boolean; open?: boolean }[] => roomsNow().rooms };
   let roomNet: RoomNet | null = null; let scratch: { g: Float64Array; h: Float64Array; pv: Int32Array; seen: Int32Array; done: Int32Array; gen: number } | null = null;
   const inBox = (p: Pt, o: Room) => p.x > o.box.x && p.x < o.box.x + o.box.w && p.y > o.box.y && p.y < o.box.y + o.box.h;
   const roomsNow = (): RoomNet => {
     if (roomNet) return roomNet;
-    const raw: { level: number; pts: Pt[]; door?: Pt; open?: boolean }[] = [];
+    const raw: { level: number; pts: Pt[]; door?: Pt; open?: boolean; hall?: boolean }[] = [];
     for (const [, shs] of shops) for (const sh of shs) { if (sh.pts.length < 3 || sh.court || sh.tenant === 'dutyfree' || (sh.use && OWN_USE[sh.use])) continue; raw.push({ level: sh.zone.level, pts: sh.pts, door: sh.door }); }
     // (a restroom core is a room; so is a gate lounge to anyone not bound for it or coming out of it)
     for (const [id, its] of bandItems) { const z = zs.find(q => q.id === id); if (z) for (const it of its) if ((it.k === 'wc' || it.k === 'hold') && it.closed && it.pts.length >= 3) raw.push({ level: z.level, pts: it.pts, open: it.k === 'hold' }); }
+    // v1.33: a hall's equipment is in the way too. A check-in island (its belt and the desks along it), a security
+    // lane's tables and x-ray (the portal beside them is the way through), a built carousel, a booth, a kiosk, an
+    // office and a restroom: each a block, squared up on its own long axis so a row of desks is one wall, not twenty.
+    const obb = (parts: Pt[][], e0: Pt) => { const e = norm(e0), n = { x: -e.y, y: e.x }; let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+      for (const q of parts) for (const p of q) { const u = dot(p, e), v = dot(p, n); u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+      const P = (u: number, v: number) => add(mul(e, u), mul(n, v)); return [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)]; };
+    const mid = (q: Pt[]) => ({ x: q.reduce((t, p) => t + p.x, 0) / q.length, y: q.reduce((t, p) => t + p.y, 0) / q.length });
+    const longAxis = (q: Pt[]) => (dist(q[0], q[1]) >= dist(q[1], q[2]) ? sub(q[1], q[0]) : sub(q[2], q[1]));
+    for (const z of zs) { if (z.type === 'concourse' || z.type === 'curb') continue; const its = frames.get(z.id)?.items; if (!its) continue;
+      const four = (k: string) => its.filter(it => it.k === k && it.closed && it.pts.length === 4);
+      if (z.type === 'checkin') { const desks = four('counter'); const used = new Set<LItem>();
+        for (const b of four('belt')) { const c = mid(b.pts); const ax = longAxis(b.pts); const half = Math.max(dist(b.pts[0], b.pts[1]), dist(b.pts[1], b.pts[2])) / 2 + 1; const e = norm(ax);
+          const mine = desks.filter(q => { const m = sub(mid(q.pts), c); return Math.abs(dot(m, e)) < half && Math.abs(m.x * e.y - m.y * e.x) < 4.5; }); mine.forEach(q => used.add(q));
+          raw.push({ level: z.level, pts: obb([b.pts, ...mine.map(q => q.pts)], ax), hall: true }); }
+        for (const q of desks) if (!used.has(q)) raw.push({ level: z.level, pts: q.pts, hall: true });
+        for (const q of four('kiosk')) raw.push({ level: z.level, pts: q.pts, hall: true }); }
+      else if (z.type === 'security') { const bits = [...four('divest'), ...four('recompose')];
+        for (const x of four('xray')) { const c = mid(x.pts); const ax = longAxis(x.pts), e = norm(ax); const mine = bits.filter(q => { const m = sub(mid(q.pts), c); return Math.abs(m.x * e.y - m.y * e.x) < 1.5 && Math.abs(dot(m, e)) < 40; });
+          raw.push({ level: z.level, pts: obb([x.pts, ...mine.map(q => q.pts)], ax), hall: true }); } }
+      else if (z.type === 'passport') { for (const q of four('counter')) raw.push({ level: z.level, pts: q.pts, hall: true }); }
+      else if (z.type === 'claim') {
+        for (const it of its) { if (it.k === 'carousel' && it.closed && it.pts.length === 18) raw.push({ level: z.level, pts: [0, 2, 4, 6, 8, 9, 11, 13, 15, 17].map(i => it.pts[i]), hall: true }); else if ((it.k === 'office' || it.k === 'wc') && it.closed && it.pts.length === 4) raw.push({ level: z.level, pts: it.pts, hall: true }); } }
+    }
     const grow = (pts: Pt[], d: number) => { const n = pts.length; const ccw = pts.reduce((t, p, i) => t + (p.x * pts[(i + 1) % n].y - pts[(i + 1) % n].x * p.y), 0) > 0;
       return pts.map((p, i) => { const a = pts[(i + n - 1) % n], b = pts[(i + 1) % n]; const e0 = norm(sub(p, a)), e1 = norm(sub(b, p)); const out = (e: Pt) => (ccw ? { x: e.y, y: -e.x } : { x: -e.y, y: e.x });
         const m = norm(add(out(e0), out(e1))); const c = Math.max(0.35, dot(m, out(e0))); return add(p, mul(m, d / c)); }); };
     const rooms: Room[] = raw.map(r => { const wall = grow(r.pts, CIRC.clear); const xs = wall.map(q => q.x), ys = wall.map(q => q.y); const x = Math.min(...xs), y = Math.min(...ys);
-      return { level: r.level, pts: r.pts, wall, box: { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }, nodes: grow(r.pts, CIRC.off), door: r.door, open: r.open }; });
+      return { level: r.level, pts: r.pts, wall, box: { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }, nodes: grow(r.pts, CIRC.off), door: r.door, open: r.open, hall: r.hall }; });
     // (and the floor a cut-out took is in the way like any room: its wall and corners as `skirt` has them)
     for (const c of skirtCuts) { const xs = c.wall.map(q => q.x), ys = c.wall.map(q => q.y); const x = Math.min(...xs), y = Math.min(...ys); rooms.push({ level: c.level, pts: c.pts, wall: c.wall, box: { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }, nodes: c.nodes.slice() }); }
     const grid = new Map<string, Room[]>();
@@ -1332,6 +1355,16 @@ export function derive(drawn: World): Derived {
         //  inside that lounge but never runs along it; two such corners across one aisle see each other)
         const both = home[i].length > 0 && home[k].length > 0; const pull = (u: Pt, v: Pt, h: Room[]) => (h.length && !both && dd > 2 * CIRC.pull ? lerpPt(u, v, CIRC.pull / dd) : u); const p1 = pull(p, q, home[i]), q1 = pull(q, p, home[k]);
         if (near(Math.min(p.x, q.x), Math.min(p.y, q.y), Math.max(p.x, q.x), Math.max(p.y, q.y), lv[i]).some(o => !(both && (home[i].includes(o) || home[k].includes(o))) && crosses(p1, q1, o.wall)) || !onFloor(lerpPt(p, q, 0.5), lv[i])) continue; adj[i].push(k); adj[k].push(i); adjW[i].push(dd); adjW[k].push(dd); } });
+    // (v1.33: and across open floor: a hall's blocks stand further than `sight` from the next module's rooms, so each
+    //  corner is also joined to the nearest few it can see up to three times as far, where it has none that way yet)
+    const far = Math.ceil(R * 3 / RG);
+    V.forEach((p, i) => { if (home[i].length) return; const ci = Math.floor(p.x / RG), cj = Math.floor(p.y / RG); const cand: [number, number][] = [];
+      for (let di = -far; di <= far; di++) for (let dj = -far; dj <= far; dj++) for (const k of cells.get(lv[i] + ':' + (ci + di) + ':' + (cj + dj)) ?? []) { if (k === i || home[k].length) continue; const dd = dist(p, V[k]); if (dd > R && dd <= R * 3) cand.push([dd, k]); }
+      cand.sort((a, b) => a[0] - b[0] || a[1] - b[1]); let made = 0, tried = 0; const dirs: Pt[] = [];
+      for (const [dd, k] of cand) { if (made >= 4 || tried >= 24) break; const q = V[k]; const u = mul(sub(q, p), 1 / dd); if (dirs.some(w => dot(w, u) > 0.94)) continue; tried++;
+        if (adj[i].includes(k)) { dirs.push(u); continue; }
+        if (near(Math.min(p.x, q.x), Math.min(p.y, q.y), Math.max(p.x, q.x), Math.max(p.y, q.y), lv[i]).some(o => crosses(p, q, o.wall)) || !onFloor(lerpPt(p, q, 0.5), lv[i]) || !onFloor(lerpPt(p, q, 0.25), lv[i]) || !onFloor(lerpPt(p, q, 0.75), lv[i])) continue;
+        adj[i].push(k); adj[k].push(i); adjW[i].push(dd); adjW[k].push(dd); dirs.push(u); made++; } });
     return (roomNet = { rooms, near, V, lv, home, adj, adjW, cells });
   };
   const aisle = (from: Pt, lv0: Level, r: Route | null): Route | null => {
@@ -1524,7 +1557,7 @@ export function derive(drawn: World): Derived {
   // ---- Interior layouts (see layout.ts). Carousels default to one per three gates in the terminal.
   for (const z of zs) {
     const T = termOf.get(z.id);
-    const L = layoutZone(z, world, { items: bandItems.get(z.id), claimNeed: Math.ceil((T?.gates ?? 0) / 3) });
+    const L = layoutZone(z, world, { items: bandItems.get(z.id), claimNeed: Math.ceil((T?.gates ?? 0) / 3), cores: z.type === 'checkin' || z.type === 'claim' ? cores.filter(k => !k.frontage) : undefined });
     frames.set(z.id, L.frame);
     if (z.type === 'checkin' || z.type === 'security' || z.type === 'passport') units.set(z.id, { max: L.max, count: clamp(z.units ?? L.max, 1, Math.max(1, L.max)) });
     if (z.type === 'claim') units.set(z.id, { max: L.max, count: L.count ?? 1 });
