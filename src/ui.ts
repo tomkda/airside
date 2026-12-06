@@ -3011,6 +3011,8 @@ export class UI {
       ${(() => { const N = (s.stats.satN >= 200 ? s.stats : s.history[s.history.length - 1]?.stats ?? s.stats).needs; if (!N) return '';   // (v1.16: what passengers wanted)
         const pc = (a: [number, number]) => a[0] + a[1] ? `${Math.round(100 * a[0] / (a[0] + a[1]))}%` : '—'; const worst = Object.entries(N.stood).sort((p, q) => q[1] - p[1])[0];
         return `<p class="limit"><span class="label">Wants met</span> a seat at the gate ${pc(N.seat)} · a restroom within ${WANT.wcFar} m ${pc(N.wc)} · a meal ${pc(N.food)}${worst && worst[1] >= 10 ? ` · most stood at ${worst[0]} (${worst[1]})` : ''}${N.deck ? ` · ${N.deck} went up to a viewing deck` : ''}${N.gallery ? ` · ${N.gallery} sat in a gallery over check-in` : ''}</p>`; })()}
+      ${(() => { const E = (s.stats.satN >= 200 ? s.stats : s.history[s.history.length - 1]?.stats ?? s.stats).esc; if (!E || !E.rides) return '';   // (v1.34)
+        return `<p class="limit"><span class="label">Between floors</span> ${E.rides} rides on the escalator banks, ${E.lift} of them by lift${E.held ? ` · ${E.held} waited to step on, ${E.worst < 1 ? Math.round(E.worst * 60) + ' s' : E.worst.toFixed(1) + ' min'} at most` : ''}</p>`; })()}
       ${s.routes < 1 ? `<p class="limit"><span class="label">Routes</span> ${Math.round(s.routes * 100)}% of the region's demand. Airlines add ${Math.round(ROUTES.step * 100)}% after each good day (satisfaction ${ROUTES.good} or better, nobody stranded, no flight turned away). ${esc(s.routesNote)}</p>` : ''}
       <table class="tbl"><thead><tr><th>Airline</th><th>Fleet</th><th>Asked</th><th>Got</th></tr></thead><tbody>${rows}</tbody></table>
       ${sj}
@@ -3440,6 +3442,12 @@ function sectionSVG(sec: Section, W: number, H: number): string {
     const top = q.z0 + q.floors * TOWER.floorH, hwT = (w / 2) * (1 - TOWER.step * 1.6 * (q.floors - 1));
     for (const s of [mid - hwT * 0.55, mid + hwT * 0.55]) line(X(s), Y(top), X(s), Y(top + 3.4), INK, 0.9); rect(X(mid - hwT * 0.8), Y(top + 3.4), X(mid + hwT * 0.8), Y(top + 3.8), '#cfc8b8', INK, 0.8);
     if (X(q.s1) - X(q.s0) > 30) text(X(mid), Y(top + 3.8) - 4, 'LOUNGE TOWER', 7.5); }
+  // v1.34: an escalator bank the cut runs along: the incline with its balustrade, landings, and the lift's shaft behind
+  for (const q of sec.banks ?? []) { const x0 = X(q.s0), x1 = X(q.s1), y0 = Y(LEVELS[0].z0), y1 = Y(LEVELS[1].z0); const k = vk;
+    if (q.lift) { const m = (q.lift[0] + q.lift[1]) / 2; rect(X(m - 1.3), Y(LEVELS[1].z1 - 0.6), X(m + 1.3), y0, 'rgba(191,214,224,0.55)', 'rgba(70,110,130,0.9)', 0.8); rect(X(m - 1.1), Y(LEVELS[0].z0 + 5.2), X(m + 1.1), Y(LEVELS[0].z0 + 2.8), 'rgba(111,120,126,0.5)', INK, 0.6); }
+    out.push(`<polygon points="${f(x0)},${f(y0)} ${f(x1)},${f(y1)} ${f(x1)},${f(y1 + 1.0 * k)} ${f(x0 + (x1 - x0) * 0.12)},${f(y0)}" fill="#6f787e" stroke="${INK}" stroke-width="0.8"/>`);
+    line(x0, y0 - 1.0 * k, x1, y1 - 1.0 * k, 'rgba(70,110,130,0.95)', 1.2); line(x0, y0, x0, y0 - 1.0 * k, 'rgba(70,110,130,0.95)', 1); line(x1, y1, x1, y1 - 1.0 * k, 'rgba(70,110,130,0.95)', 1);
+    if (Math.abs(x1 - x0) > 40) text((x0 + x1) / 2, (y0 + y1) / 2 - 1.0 * k - 6, 'ESCALATORS', 7); }
   // v1.28: a great hall's gallery: its floor, the balustrade at its edge over the hall, tables and people's heads
   for (const q of sec.galleries ?? []) { const x0 = X(q.s0), x1 = X(q.s1), xe = X(q.edge);
     rect(Math.min(x0, x1), Y(q.z), Math.max(x0, x1), Y(q.z - 0.45), '#e6dfcf', INK, 0.9); line(xe, Y(q.z), xe, Y(q.z + 1.1), 'rgba(70,110,130,0.9)', 1.2);

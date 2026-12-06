@@ -3,11 +3,11 @@
 // stand where the sim put them), and one in a café, restaurant or lounge sits at one of its chairs or stools.
 // Pure and read-only, as traffic.ts is for cars: the sim's passengers do not move; both renderers ask where to draw
 // them.
-import type { Sim } from './sim';
+import type { Sim, Pax } from './sim';
 import { Pt, pointInPoly, segDist } from './geom';
 import { heart } from './shapes';
 import { lotPlan, loungePlan, towerPlate, galleryOf, Gallery, Furn } from './fitout';
-import { TOWER } from './config';
+import { TOWER, ESC, LEVELS } from './config';
 
 /** The places to sit in a room's furniture: every seat of a beam, every chair, stool and armchair. */
 export function seatsOf(fs: Furn[]): Pt[] {
@@ -94,4 +94,18 @@ export function seating(sim: Sim): Map<number, Seat> {
   }
   last = { d, t: sim.t, n: sim.pax.length, map };
   return map;
+}
+
+/** v1.34: where a passenger on an escalator bank is drawn: on the up or the down escalator (or in the lift), at the
+ *  height they have climbed to. Null for anyone else. Read-only. */
+export function rideSpot(sim: { d: { cores: { run: number; dir: Pt; n: Pt; top: Pt; foot: Pt; lift: Pt[] }[] } }, p: Pax): { x: number; y: number; z: number; lift: boolean } | null {
+  if (p.esc === undefined || !p.path.length) return null; const k = sim.d.cores[p.esc]; if (!k || !k.run) return null;
+  const up = p.level === 0; const from = up ? k.foot : k.top, to = up ? k.top : k.foot; const total = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+  const s = Math.max(0, Math.min(total, total - Math.hypot(to.x - p.x, to.y - p.y))); const f = Math.max(0, Math.min(1, (s - ESC.land) / k.run));
+  const z = LEVELS[p.level].z0 + (LEVELS[p.pathLv[0]].z0 - LEVELS[p.level].z0) * f; const lift = p.id % ESC.liftOf === 0;
+  if (lift) { const c = { x: (k.lift[0].x + k.lift[2].x) / 2, y: (k.lift[0].y + k.lift[2].y) / 2 }; const e = Math.max(0, Math.min(1, Math.min(s, total - s) / ESC.land)); const a = s < total / 2 ? from : to;
+    return { x: a.x + (c.x - a.x) * e, y: a.y + (c.y - a.y) * e, z, lift }; }
+  // (keeping right: the escalator going up is on the bank's far side from its lift, the one going down beside it)
+  const side = (up ? -1 : 1) * (ESC.stair / 2 + ESC.width / 2) * Math.max(0, Math.min(1, Math.min(s, total - s) / ESC.land));
+  return { x: p.x + k.n.x * side, y: p.y + k.n.y * side, z, lift };
 }

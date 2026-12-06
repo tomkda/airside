@@ -11,7 +11,7 @@ import { USES, TOWER, GREAT, ROOFS, roofRise, CANOPY, canopyOf } from './config'
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Pt, Rect, dist, sub, norm, add, mul, lerpPt, polyLen, sliceLine, offsetLine, segDist } from './geom';
-import { STYLES, Style, PAL, SITE, ZONES, LEVELS, ZoneType, FRONTAGE, CLASSES, GROWTH, TUNE, FOOT , HIGHWAY } from './config';
+import { STYLES, Style, PAL, SITE, ZONES, LEVELS, ZoneType, FRONTAGE, CLASSES, GROWTH, TUNE, FOOT , HIGHWAY, ESC } from './config';
 import type { Sim, Flight } from './sim';
 import type { Renderer } from './render';
 import { wayWidth, runwayWidth, siteOf, Zone, Site, styleOfZone, roofTop } from './world';
@@ -21,10 +21,10 @@ import { carPoses, CAR_COLS } from './traffic';
 import { inZone, turn, centreOf, shaped, hallPts, barPieces, zonePts , heart, frameOf, toWorld, toLocal } from './shapes';
 import { aircraftGeo, treeGeo, towerGeo, poleGeo, glowTexture, textTexture, skyTexture, PlaneGeo } from './models3d';
 import { shopOpen, openCount } from './hours';
-import { seating, galleries } from './seating';
+import { rideSpot, seating, galleries } from './seating';
 import { hubRoof, shellRoof, SKIN, LANTERN, HubRoof, ShellRoof } from './roofs';
 import { bandsOf } from './shell';
-import { lotPlan, loungePlan, corePlan, spinePlan, walkwayPlan, gridOf, treesOf, TREES, towerPlate, Furn } from './fitout';
+import { lotPlan, loungePlan, corePlan, spinePlan, walkwayPlan, gridOf, treesOf, TREES, towerPlate, Furn, bankPlan } from './fitout';
 
 const UP = 0.05;   // lift flat things a little off the ground so they don't flicker
 /** v0.98: the flat layers (strip, taxiway, road, runway, their markings) are stacked centimetres apart; drawn, the
@@ -649,7 +649,7 @@ export class Renderer3D {
         add3(extrudeShape(sh.rings, L1.z1 - 0.5, L1.z1 + (moving ? 0 : 0.25), S.roofC)); }
     }
     // ---- buildings: a glazed box under a white roof, or opened up (glass walls, floor and fit-out)
-    const solid: Box[] = []; const glazing: Box[] = []; const see: Box[] = []; const fit: Box[] = []; const roofs: Box[] = []; const boughs: number[] = [];
+    const solid: Box[] = []; const glazing: Box[] = []; const see: Box[] = []; const fit: Box[] = []; const banksDone = new Set<number>(); const roofs: Box[] = []; const boughs: number[] = [];
     // v1.22: lounge towers: floor plates stacked over the room, each stepped in and turned a little from the one below (so
     // every floor has a terrace on the slab under it), glazed with mullions, glass balustrades, and on top an open
     // deck under a canopy on four posts. Not while the terminal is opened up.
@@ -757,7 +757,29 @@ export class Renderer3D {
         if (G && G.us.length * G.vs.length < 1200) for (const u of G.us) for (const v of G.vs) { if (T?.rows.includes(v)) continue; const q = G.pt(u, v); fit.push({ x: q.x - 0.35, y: q.y - 0.35, w: 0.7, h: 0.7, z0: L.z0 + 0.5, z1: colTop, c: '#F1ECE0', plain: true }); }
         if (T) { const h = TREES.trunk / 2; for (const t of T.trees) { fit.push({ x: t.base.x - h, y: t.base.y - h, w: 2 * h, h: 2 * h, z0: L.z0 + 0.5, z1: L.z1 - 0.4, c: '#F1ECE0', plain: true, rot: z.rot });
             for (const a of t.arms) boughs.push(t.base.x, L.z1 - 0.6, t.base.y, a.x, colTop, a.y); } } }
-      for (const k of d.cores) if (inRectPt(k, z)) fit.push({ x: k.x - 6, y: k.y - 6, w: 12, h: 12, z0: 0, z1: L.z1 - 0.6, c: '#7C725F' });
+      for (let ki = 0; ki < d.cores.length; ki++) { const k = d.cores[ki]; const bk = bankPlan(k);
+        if (!bk) { if (inRectPt(k, z)) fit.push({ x: k.x - 6, y: k.y - 6, w: 12, h: 12, z0: 0, z1: L.z1 - 0.6, c: '#7C725F' }); continue; }
+        // v1.34: an escalator bank. From below: two escalators and a stair rising in steps to the floor above, with glass
+        // balustrades, and the lift's glazed shaft. From above: the well they come up through, railed round, and the shaft.
+        if (banksDone.has(ki) || !inZone(z.level === 1 ? k.top : k.foot, z, 1)) continue; banksDone.add(ki);
+        const rot = Math.atan2(bk.dir.y, bk.dir.x); const zA = LEVELS[0].z0 + 0.5, zB = LEVELS[1].z0 + 0.5;
+        const bx = (c: Pt, len: number, wd: number, z0: number, z1: number, col: string): Box => ({ x: c.x - len / 2, y: c.y - wd / 2, w: len, h: wd, z0, z1, c: col, rot, plain: true });
+        const P = (a: Pt, u: number, v: number): Pt => ({ x: a.x + bk.dir.x * u + bk.n.x * v, y: a.y + bk.dir.y * u + bk.n.y * v });
+        const lc = { x: (bk.lift[0].x + bk.lift[2].x) / 2, y: (bk.lift[0].y + bk.lift[2].y) / 2 };
+        if (z.level === 0) { const N = 30, du = bk.run / N, dz = (zB - zA) / N;
+          for (const q of bk.esc) for (let i = 0; i < N; i++) { const c = P(q.a, (i + 0.5) * du, 0), zt = zA + (i + 1) * dz;
+            fit.push(bx(c, du + 0.02, ESC.width - 0.25, zt - 1.0, zt, '#4E565B'));
+            for (const sd of [-1, 1]) fit.push(bx(P(c, 0, sd * (ESC.width / 2 - 0.1)), du + 0.02, 0.07, zt - dz, zt + 0.95, '#BFD6E0')); }
+          for (let i = 0; i < N; i++) { const c = P(bk.stair.a, (i + 0.5) * du, 0), zt = zA + (i + 1) * dz; fit.push(bx(c, du + 0.02, ESC.stair - 0.2, Math.max(zA, zt - 1.4), zt, '#E4DDCC')); }
+          fit.push(bx(lc, ESC.car, ESC.car, zA, zB + 3.6, '#BFD6E0')); fit.push(bx(lc, ESC.car + 0.3, ESC.car + 0.3, zA, zA + 0.3, '#6F787E')); }
+        else { const c0 = { x: (k.top.x + k.foot.x) / 2, y: (k.top.y + k.foot.y) / 2 }; const W = ESC.width + ESC.stair / 2, f0 = L.z0 + 0.5;
+          fit.push(bx(c0, bk.run, 2 * W, f0, f0 + 0.09, '#5B564C'));
+          for (const q of bk.esc) { fit.push(bx(P(q.a, bk.run / 2, 0), bk.run, ESC.width - 0.25, f0 + 0.09, f0 + 0.14, '#3B4045')); fit.push(bx(P(q.b, -0.6, 0), 1.2, ESC.width - 0.25, f0 + 0.09, f0 + 0.2, '#C3C8CA')); }
+          fit.push(bx(P(bk.stair.a, bk.run / 2, 0), bk.run, ESC.stair - 0.2, f0 + 0.09, f0 + 0.13, '#CFC7B4'));
+          for (const sd of [-1, 1]) fit.push(bx(P(c0, 0, sd * W), bk.run, 0.08, f0, f0 + 1.1, '#BFD6E0'));
+          fit.push(bx(P(c0, -bk.run / 2, 0), 0.08, 2 * W, f0, f0 + 1.1, '#BFD6E0'));
+          fit.push(bx(lc, ESC.car, ESC.car, f0, f0 + 3.6, '#BFD6E0')); fit.push(bx(lc, ESC.car + 0.3, ESC.car + 0.3, f0, f0 + 0.3, '#6F787E')); }
+      }
     }
     add3(instancedBoxes([...solid, ...misc, ...fit], true));
     if (boughs.length) add3(strutMesh(boughs, TREES.bough, '#F1ECE0'));
@@ -940,6 +962,7 @@ export class Renderer3D {
         const hi = high && q.shop?.use === 'tower' ? high.get(q.id) : undefined; const at = hi?.up !== undefined ? hi : seats?.get(q.id);
         if (hi?.up !== undefined) fz = (q.shop ? roofTop(q.shop.zone) : LEVELS[q.level].z1) + hi.up * TOWER.floorH + 0.1;
         if (at?.z !== undefined) fz = LEVELS[q.level].z0 + at.z;   // (v1.28: on a gallery)
+        const rd = q.esc !== undefined ? rideSpot(sim, q) : null; if (rd) { o.position.set(rd.x, rd.z + 0.5, rd.y); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); o.updateMatrix(); this.people.setMatrixAt(p, o.matrix); this.people.setColorAt(p, this.col.set(q.mood ? cols[q.mood] : '#3E5A72')); p++; continue; }   // (v1.34: on an escalator, at the height climbed)
         o.position.set(at ? at.x : q.x, (fz >= 0 ? fz : LEVELS[q.level].z0) + 0.5, at ? at.y : q.y); o.rotation.set(0, 0, 0); o.scale.set(1, at && hi?.up === undefined ? 0.72 : 1, 1); o.updateMatrix();
         this.people.setMatrixAt(p, o.matrix); this.people.setColorAt(p, this.col.set(q.mood ? cols[q.mood] : q.id % 3 ? '#3E5A72' : q.id % 2 ? '#8A6BB0' : '#5E7A55')); p++;
       }

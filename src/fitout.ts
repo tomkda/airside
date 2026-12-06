@@ -10,7 +10,7 @@
 // cubicles, basins and a family room between.
 import { Pt, dist, segDist } from './geom';
 import { Shaped, frameOf, toWorld, toLocal } from './shapes';
-import { GALLERY } from './config';
+import { GALLERY, ESC } from './config';
 
 /** One piece of furniture or wall. `box`: four corners; `disc`: a centre and `r`; `line`: two ends and `w`.
  *  `c` is its tone: 0 a wall or partition, 1 furniture, 2 a counter or desk, 3 planting, 4 a seat block (with `n`
@@ -393,4 +393,16 @@ export function galleryOf(z: Shaped & { id: number; type: string; tall?: boolean
   furn.push({ t: 'box', pts: [...land.slice(0, 2), A(sx1 + run, y0), A(sx1 + run, y1), A(sx1, y1), A(sx0, y1)].filter((_, k) => k !== 1 && k !== 4), c: 7, h: 0.02 });
   for (let x = sx1; x <= sx1 + run + 0.01; x += run / 16) furn.push({ t: 'line', pts: [A(x, y0), A(x, y1)], w: 0.06, c: 5, h: 0 });
   return done({ bays, land, flight, foot: A(sx1 + run + 1.4, (y0 + y1) / 2), furn, area: len * D, depth: D, z: GALLERY.up });
+}
+
+/**
+ * v1.34: an escalator bank as it is drawn: two escalators either side of a stair, each from its foot (`a`, on the lower
+ * level) to its top (`b`), the one going up on the far side from the lift (people keep right), the well they rise
+ * through, and the lift beside it. The plan, the model and the section read it; the sim rides `Core` itself.
+ */
+export interface Bank { esc: { a: Pt; b: Pt; up: boolean }[]; stair: { a: Pt; b: Pt }; well: Pt[]; lift: Pt[]; dir: Pt; n: Pt; run: number }
+export function bankPlan(k: { run: number; dir: Pt; n: Pt; top: Pt; foot: Pt; well: Pt[]; lift: Pt[] }): Bank | null {
+  if (!k.run) return null; const c = { x: (k.top.x + k.foot.x) / 2, y: (k.top.y + k.foot.y) / 2 }; const h = k.run / 2;
+  const P = (u: number, v: number): Pt => ({ x: c.x + k.dir.x * u + k.n.x * v, y: c.y + k.dir.y * u + k.n.y * v }); const off = ESC.stair / 2 + ESC.width / 2;
+  return { esc: [{ a: P(-h, -off), b: P(h, -off), up: true }, { a: P(-h, off), b: P(h, off), up: false }], stair: { a: P(-h, 0), b: P(h, 0) }, well: k.well, lift: k.lift, dir: k.dir, n: k.n, run: k.run };
 }

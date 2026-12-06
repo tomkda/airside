@@ -41,6 +41,7 @@ export interface Section {
   /** v1.31: tree columns near the cut: the trunk's place along it, how far its boughs reach, its foot, fork and top */ trees?: { s: number; s0: number; s1: number; z0: number; fork: number; top: number }[];
   /** v1.22: lounge towers the cut runs through: from and to along the cut at the roof, the roof's height and the floors */ towers?: { s0: number; s1: number; z0: number; floors: number }[];
   /** v1.28: a great hall's gallery the cut runs through: from and to along the cut, which of the two is its edge over the hall, and its floor's height */ galleries?: { s0: number; s1: number; edge: number; z: number }[];
+  /** v1.34: an escalator bank the cut runs along: its foot and its head along the cut, and the lift's shaft if the cut passes it */ banks?: { s0: number; s1: number; lift?: [number, number] }[];
   /** v1.20: the lanterns of squares the cut runs under: from and to along the cut, and from the roof to its top */ lanterns?: { s0: number; s1: number; z0: number; z1: number }[];
   /** the aircraft on the stand the cut runs through: its nose at `s`, nose towards the building */
   aircraft?: { s: number; len: number; cls: Cls; door: number; gate: string };
@@ -104,6 +105,12 @@ export function sectionAlong(world: World, d: Derived, a: Pt, b: Pt, name: strin
   for (const z of d.zones) { if (z.type !== 'checkin' || !z.tall || !z.gallery) continue; const f = d.frames.get(z.id); const g = galleryOf(z, f ? { x: (f.a.x + f.b.x) / 2, y: (f.a.y + f.b.y) / 2 } : undefined); if (!g) continue;
     let run: number | null = null; for (let s = 0; s <= len + 0.5; s += 0.5) { const inside = s <= len && g.bays.some(q => pointInPoly(at(s), q)); if (inside && run === null) run = s;
       if (!inside && run !== null) { if (s - run >= 2) { const r0 = run; const e0 = Math.min(...g.bays.map(q => segDist(at(r0), q[0], q[1]))), e1 = Math.min(...g.bays.map(q => segDist(at(s), q[0], q[1]))); gals.push({ s0: r0, s1: s, edge: e0 <= e1 ? r0 : s, z: LEVELS[z.level].z0 + g.z }); } run = null; } } }
+  // v1.34: escalator banks whose line the cut runs along (both ends within 5 m of it)
+  const banks: NonNullable<Section['banks']> = []; { const ux = (b.x - a.x) / (len || 1), uy = (b.y - a.y) / (len || 1);
+    for (const k of d.cores) { if (!k.run) continue; const h = k.run / 2; const c = { x: (k.top.x + k.foot.x) / 2, y: (k.top.y + k.foot.y) / 2 };
+      const e0 = { x: c.x - k.dir.x * h, y: c.y - k.dir.y * h }, e1 = { x: c.x + k.dir.x * h, y: c.y + k.dir.y * h };
+      if (segDist(e0, a, b) > 5 || segDist(e1, a, b) > 5) continue; const S = (p: Pt) => (p.x - a.x) * ux + (p.y - a.y) * uy;
+      const ls = k.lift.map(S); banks.push({ s0: S(e0), s1: S(e1), lift: [Math.min(...ls), Math.max(...ls)] }); } }
   // what it crosses
   const strips: SecStrip[] = []; const sOf = (p: Pt) => dist(a, p);
   for (const q of d.roadPieces) { if (d.rampRefs.has(q.ref)) continue; const x = segIntersection(a, b, q.a, q.b); if (x) strips.push({ s: sOf(x), w: q.lanes >= 4 ? 16 : 9, z: 0, kind: 'road' }); }
@@ -120,7 +127,7 @@ export function sectionAlong(world: World, d: Derived, a: Pt, b: Pt, name: strin
   // (two crossings of one road within a few metres are one road)
   strips.sort((p, q) => p.s - q.s);
   const merged: SecStrip[] = []; for (const q of strips) { const l = merged[merged.length - 1]; if (l && l.kind === q.kind && Math.abs(l.s - q.s) < 4 && Math.abs(l.z - q.z) < 1) continue; merged.push(q); }
-  const sec: Section = { a, b, len, slabs, strips: merged, name, lanterns, towers, galleries: gals, trees: trees.filter(t => slabs.some(q => (q.type === 'checkin' || q.type === 'concourse') && t.s >= q.s0 && t.s <= q.s1 && q.z1 >= t.top)) };
+  const sec: Section = { a, b, len, slabs, strips: merged, name, lanterns, towers, galleries: gals, banks, trees: trees.filter(t => slabs.some(q => (q.type === 'checkin' || q.type === 'concourse') && t.s >= q.s0 && t.s <= q.s1 && q.z1 >= t.top)) };
   if (g) { const door = dist(a, g.door); const L = CLASSES[g.cls].length; const nose = dist(a, g.stand) - L / 2; sec.aircraft = { s: Math.max(door + 4, nose), len: L, cls: g.cls, door, gate: g.num }; }
   return sec;
 }

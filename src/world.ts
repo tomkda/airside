@@ -6,7 +6,7 @@ import {
   rectsOverlap, intersectRect, inRect, rectSegDist, rectCorners, clampToRect, segIntersection, segsIntersect, pointInPoly, deg, segDist,
   polyLen, along,
 } from './geom';
-import { STYLES, Style, FOOT, LEVELS, GROUND, ZONES, ZoneType, Level, SITE, TUNE, MOVER, PIER, HALL, CLASSES, Cls, rwyClass, TAXI_CLASSES, ROAD_LANES, WALK, ROADS, FRONTAGE, ShopType, TenantId, SITES, GROWTH, APRON, AREA, COMMERCE as SC, CURVE_MIN , HIGHWAY, GREAT, CIRC } from './config';
+import { STYLES, Style, FOOT, LEVELS, GROUND, ZONES, ZoneType, Level, SITE, TUNE, MOVER, PIER, HALL, CLASSES, Cls, rwyClass, TAXI_CLASSES, ROAD_LANES, WALK, ROADS, FRONTAGE, ShopType, TenantId, SITES, GROWTH, APRON, AREA, COMMERCE as SC, CURVE_MIN , HIGHWAY, GREAT, CIRC, ESC, escRun } from './config';
 import { combosOf, Combo } from './combine';
 import { autoFrontage, autoForecourt, curbCuts, autoWalks, autoRoads, trainLinks, SELF_CONNECT, AutoTag, DeckSpan, FrontGuide, Head } from './frontage';
 import { NSeg, Net, buildNet, dijkstra, allPairs, nearestNode } from './net';
@@ -225,7 +225,13 @@ export interface Gate {
   outward: Pt;
   frontNode: number; rwys: Set<number>[];          // runways that reach this gate, per aircraft class
 }
-export interface Core { x: number; y: number; frontage: boolean }
+export interface Core { x: number; y: number; frontage: boolean;
+  /** v1.34: a bank of two escalators with a stair between them and a lift beside: `run` is how far it runs along the
+   *  floor (0: an old point core, where no bank fits), `dir` the way up, `top` and `foot` where it is stepped on and
+   *  off (Level 1 and the ground), `well` its outline and `lift` the lift's, `n` the side the lift is on */
+  run: number; dir: Pt; n: Pt; top: Pt; foot: Pt; well: Pt[]; lift: Pt[];
+  /** a plain stair in the open between a deck kerb and the ground kerb under it: no bank */
+  kerb?: boolean }
 export interface Issue { level: 'error' | 'warn' | 'info'; text: string; zoneId?: number; runwayId?: number }
 export interface MissingLink { a: Pt; b: Pt; text: string }
 export interface Units { max: number; count: number; /** v0.31: food-court counters of a concourse, let in step with its own lots */ courts?: number }
@@ -313,9 +319,11 @@ export interface Derived {
   wayPieces: Way[];
   autoRoads: Way[]; trainLinks: { a: Pt; b: Pt; apm?: boolean; land?: boolean; from?: number; to?: number; line?: number; stations?: number; loop?: boolean }[]; served: Set<number>;
   isTrainNode(p: Pt): boolean;
+  /** v1.34: the escalator bank that is stepped on or off at this point (its `top` or `foot`), as an index into `cores`; -1 if none */
+  coreAt(p: Pt): number;
   zoneAt(p: Pt, lv: Level): Zone | undefined;
   pedRoute(p: Pt, lv: Level, q: Pt, lvq: Level): Route | null;
-  /** v1.32: walks that had a room in the way (`round`) and those of them no way round was found for (`none`), counted as routes are asked for */ circ: { round: number; none: number; rooms: () => { level: number; pts: Pt[]; hall?: boolean; open?: boolean }[]; floors: () => { level: number; id: number; polys: { outer: Pt[]; holes: Pt[][] }[] }[] };
+  /** v1.32: walks that had a room in the way (`round`) and those of them no way round was found for (`none`), counted as routes are asked for */ circ: { round: number; none: number; rooms: () => { level: number; pts: Pt[]; hall?: boolean; open?: boolean; well?: boolean }[]; floors: () => { level: number; id: number; polys: { outer: Pt[]; holes: Pt[][] }[] }[] };
   /** v0.36: is this point inside a cut-out that takes floor from a building, on this level? */
   inCut(p: Pt, lv: Level): boolean;
   zoneReach(a: number, b: number): boolean;
@@ -932,11 +940,31 @@ export function derive(drawn: World): Derived {
     const k = clamp(Math.floor(dist(s[0], s[1]) / 80), 1, max);
     return Array.from({ length: k }, (_, i) => lerpPt(s[0], s[1], (i + 0.5) / k));
   };
-  const vertical = (p: Pt, up: number[], down: number[], frontage: boolean) => {
-    const a = ped.push({ p, level: 1, zones: up }) - 1;
-    const b = ped.push({ p, level: 0, zones: down }) - 1;
-    pedE.push([a, b, 25]); vpairs.push([a, b]);
-    cores.push({ x: p.x, y: p.y, frontage });
+  // v1.34: a change of level is a bank of escalators, not a point. It is laid where the two levels are joined, along
+  // the upper module's short axis (else its long one), or for a frontage stair along the face and just inside it; its
+  // well, landings and lift must all stand on the upper module's floor and on a ground-level module's under it. Where
+  // none fits the join is the point it always was.
+  const vertical = (p: Pt, up: number[], down: number[], frontage: boolean, along?: Pt) => {
+    const U = zs.filter(z => up.includes(z.id) && z.type !== 'curb'), D = zs.filter(z => down.includes(z.id) && z.type !== 'curb');
+    const main = U.slice().sort((a, b) => b.w * b.h - a.w * a.h)[0];
+    const half = escRun() / 2, W = ESC.width + ESC.stair / 2;
+    const bank = (c0: Pt, e: Pt, n: Pt) => { const P = (u: number, v: number) => add(add(c0, mul(e, u)), mul(n, v));
+      const well = [P(-half, -W), P(half, -W), P(half, W), P(-half, W)]; const l0 = W + 0.8; const lift = [P(-ESC.car / 2, l0), P(ESC.car / 2, l0), P(ESC.car / 2, l0 + ESC.car), P(-ESC.car / 2, l0 + ESC.car)];
+      const top = P(half + ESC.land, 0), foot = P(-half - ESC.land, 0);
+      const all = [...well, ...lift, top, foot, P(half + ESC.land, -W), P(half + ESC.land, W), P(-half - ESC.land, -W), P(-half - ESC.land, W), P(0, l0 + ESC.car + 2)];
+      if (!all.every(q => U.some(z => inZone(q, z, -0.4))) || !all.every(q => D.some(z => inZone(q, z, -0.4)))) return null;
+      return { run: 2 * half, dir: e, n, top, foot, well, lift }; };
+    let B: ReturnType<typeof bank> = null;
+    if (main && D.length) {
+      const rot = main.rot ?? 0; const ax = { x: Math.cos(rot), y: Math.sin(rot) }, ay = { x: -Math.sin(rot), y: Math.cos(rot) }; const neg = (q: Pt) => mul(q, -1);
+      if (frontage && along) { const e = norm(along); let n = { x: -e.y, y: e.x }; if (dot(n, sub(heart(main), p)) < 0) n = neg(n); const c0 = add(p, mul(n, W + 1.2)); B = bank(c0, e, n) ?? bank(c0, neg(e), n); }
+      else if (!frontage) { const [s1, s2] = main.w >= main.h ? [ay, ax] : [ax, ay]; for (const e of [s1, s2]) { const n = { x: -e.y, y: e.x }; B = bank(p, e, n) ?? bank(p, e, neg(n)); if (B) break; } }
+    }
+    const a = ped.push({ p: B ? B.top : p, level: 1, zones: up }) - 1;
+    const b = ped.push({ p: B ? B.foot : p, level: 0, zones: down }) - 1;
+    // (the ride costs its time on foot: the run and its landings at the escalator's speed)
+    pedE.push([a, b, B ? (B.run + 2 * ESC.land) * TUNE.walkSpeed / ESC.speed : 25]); vpairs.push([a, b]);
+    cores.push(B ? { x: p.x, y: p.y, frontage, ...B } : { x: p.x, y: p.y, frontage, run: 0, dir: { x: 1, y: 0 }, n: { x: 0, y: 1 }, top: p, foot: p, well: [], lift: [], kerb: !main });
   };
   for (let i = 0; i < zs.length; i++) for (let j = i + 1; j < zs.length; j++) {
     const A = zs[i], B = zs[j];
@@ -953,7 +981,7 @@ export function derive(drawn: World): Derived {
         const sh: [Pt, Pt] = [ends[0] ?? ov[0], ends[1] ?? ov[1]];
         const cb = A.type === 'curb' ? A : B, md = A.type === 'curb' ? B : A;
         if (A.level === B.level) { for (const p of spread(sh, 4)) ped.push({ p, level: A.level, zones: [A.id, B.id] }); }
-        else if (cb.level === 0) for (const p of spread(sh, 2)) vertical(p, [...new Set([md.id, ...zonesAt(p, 1)])], [...new Set([cb.id, ...zonesAt(p, 0)])], true);
+        else if (cb.level === 0) for (const p of spread(sh, 2)) vertical(p, [...new Set([md.id, ...zonesAt(p, 1)])], [...new Set([cb.id, ...zonesAt(p, 0)])], true, sub(sh[1], sh[0]));
         continue;
       }
       if (!TERMINAL_TYPES.has(A.type) || !TERMINAL_TYPES.has(B.type)) continue;
@@ -968,7 +996,7 @@ export function derive(drawn: World): Derived {
     else {
       const up = A.level === 1 ? A : B, dn = A.level === 1 ? B : A;
       if (dn.type === 'curb' && ZONES[up.type].terminal)
-        for (const p of spread(sh, 2)) vertical(p, [...new Set([up.id, ...zonesAt(p, 1)])], [...new Set([dn.id, ...zonesAt(p, 0)])], true);
+        for (const p of spread(sh, 2)) vertical(p, [...new Set([up.id, ...zonesAt(p, 1)])], [...new Set([dn.id, ...zonesAt(p, 0)])], true, sub(sh[1], sh[0]));
     }
   }
   for (const u of zs.filter(z => z.level === 1 && !shaped(z))) for (const l of zs.filter(z => z.level === 0 && !shaped(z) && (ZONES[z.type].terminal || z.type === 'curb'))) {
@@ -980,10 +1008,12 @@ export function derive(drawn: World): Derived {
   }
   // v0.9: a lot that no sidewalk reaches lays its own to the nearest curb (frontage.ts)
   // (laid above, before the self-laid aprons: `laid`)
+  const coreKeys = new Map<string, number>();
   // v0.10: AirTrain stations join into one line; riding it is a fast edge in the pedestrian network
   const tLinks = trainLinks(zs);
   const tNode = new Map<number, number>(); const tKeys = new Set<string>();
   const tKey = (p: Pt) => `${Math.round(p.x)},${Math.round(p.y)}`;
+  cores.forEach((k, i) => { if (k.run) { coreKeys.set(tKey(k.top), i); coreKeys.set(tKey(k.foot), i); } });
   for (const z of zs) if (z.type === 'train') { const c = center(z); tNode.set(z.id, ped.push({ p: c, level: 0, zones: [z.id] }) - 1); tKeys.add(tKey(c)); }
   for (const l of tLinks) pedE.push([tNode.get(l.a.id)!, tNode.get(l.b.id)!, dist(center(l.a), center(l.b)) / GROWTH.trainSpeed + GROWTH.trainWait * TUNE.walkSpeed]);
   // v0.16: a concourse that touches no terminal is a satellite. It links itself to the nearest concourse that is
@@ -1291,11 +1321,11 @@ export function derive(drawn: World): Derived {
   // actually meets are searched, so a walk along the concourse costs a handful of corners. The airport's own open
   // rooms (seating, a garden, a square), walk-through duty free and a court's counters are not walls. A leg with no
   // way round is left as it was: nobody is stranded by a shopfront.
-  type Room = { level: number; box: Rect; pts: Pt[]; wall: Pt[]; nodes: Pt[]; door?: Pt; /** a hall's equipment (v1.33) */ hall?: boolean; /** a gate lounge: open to the walk, and a corner may stand just inside it */ open?: boolean };
+  type Room = { level: number; box: Rect; pts: Pt[]; wall: Pt[]; nodes: Pt[]; door?: Pt; /** a hall's equipment (v1.33) */ hall?: boolean; /** an escalator bank's well or lift (v1.34) */ well?: boolean; /** a gate lounge: open to the walk, and a corner may stand just inside it */ open?: boolean };
   type RoomNet = { rooms: Room[]; near: (x0: number, y0: number, x1: number, y1: number, lv: number) => Room[]; V: Pt[]; lv: number[]; home: Room[][]; adj: number[][]; adjW: number[][]; cells: Map<string, number[]> };
   const RG = 48;   // (the grid rooms and corners are looked up by, m)
   /** legs that had a room in the way, and those of them no way round was found for (they are walked straight) */
-  const circ = { round: 0, none: 0, /** v1.33: what stands in the way of a walk: every room and block, as outlines */ rooms: (): { level: number; pts: Pt[]; hall?: boolean; open?: boolean }[] => roomsNow().rooms, /** v1.33: the walk: each building's and hall's floor less its rooms, keyed by the zone it is drawn with */ floors: () => floorsNow() };
+  const circ = { round: 0, none: 0, /** v1.33: what stands in the way of a walk: every room and block, as outlines */ rooms: (): { level: number; pts: Pt[]; hall?: boolean; open?: boolean; well?: boolean }[] => roomsNow().rooms, /** v1.33: the walk: each building's and hall's floor less its rooms, keyed by the zone it is drawn with */ floors: () => floorsNow() };
   // v1.33: the walk as a floor of its own: each building's floor (a merged building's once) and each hall's, less
   // every room and block that stands on it. Worked out when first asked for (the renderers ask; the sim does not).
   let walkFloors: { level: number; id: number; polys: { outer: Pt[]; holes: Pt[][] }[] }[] | null = null;
@@ -1312,7 +1342,7 @@ export function derive(drawn: World): Derived {
   const inBox = (p: Pt, o: Room) => p.x > o.box.x && p.x < o.box.x + o.box.w && p.y > o.box.y && p.y < o.box.y + o.box.h;
   const roomsNow = (): RoomNet => {
     if (roomNet) return roomNet;
-    const raw: { level: number; pts: Pt[]; door?: Pt; open?: boolean; hall?: boolean }[] = [];
+    const raw: { level: number; pts: Pt[]; door?: Pt; open?: boolean; hall?: boolean; well?: boolean }[] = [];
     for (const [, shs] of shops) for (const sh of shs) { if (sh.pts.length < 3 || sh.court || sh.tenant === 'dutyfree' || (sh.use && OWN_USE[sh.use])) continue; raw.push({ level: sh.zone.level, pts: sh.pts, door: sh.door }); }
     // (a restroom core is a room; so is a gate lounge to anyone not bound for it or coming out of it)
     for (const [id, its] of bandItems) { const z = zs.find(q => q.id === id); if (z) for (const it of its) if ((it.k === 'wc' || it.k === 'hold') && it.closed && it.pts.length >= 3) raw.push({ level: z.level, pts: it.pts, open: it.k === 'hold' }); }
@@ -1339,11 +1369,13 @@ export function derive(drawn: World): Derived {
       else if (z.type === 'claim') {
         for (const it of its) { if (it.k === 'carousel' && it.closed && it.pts.length === 18) raw.push({ level: z.level, pts: [0, 2, 4, 6, 8, 9, 11, 13, 15, 17].map(i => it.pts[i]), hall: true }); else if ((it.k === 'office' || it.k === 'wc') && it.closed && it.pts.length === 4) raw.push({ level: z.level, pts: it.pts, hall: true }); } }
     }
+    // (v1.34: an escalator bank's well and its lift are in the way on both levels; they are stepped on at the landings)
+    for (const k of cores) if (k.run) for (const lv of [0, 1]) { raw.push({ level: lv, pts: k.well, well: true }); raw.push({ level: lv, pts: k.lift, well: true }); }
     const grow = (pts: Pt[], d: number) => { const n = pts.length; const ccw = pts.reduce((t, p, i) => t + (p.x * pts[(i + 1) % n].y - pts[(i + 1) % n].x * p.y), 0) > 0;
       return pts.map((p, i) => { const a = pts[(i + n - 1) % n], b = pts[(i + 1) % n]; const e0 = norm(sub(p, a)), e1 = norm(sub(b, p)); const out = (e: Pt) => (ccw ? { x: e.y, y: -e.x } : { x: -e.y, y: e.x });
         const m = norm(add(out(e0), out(e1))); const c = Math.max(0.35, dot(m, out(e0))); return add(p, mul(m, d / c)); }); };
     const rooms: Room[] = raw.map(r => { const wall = grow(r.pts, CIRC.clear); const xs = wall.map(q => q.x), ys = wall.map(q => q.y); const x = Math.min(...xs), y = Math.min(...ys);
-      return { level: r.level, pts: r.pts, wall, box: { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }, nodes: grow(r.pts, CIRC.off), door: r.door, open: r.open, hall: r.hall }; });
+      return { level: r.level, pts: r.pts, wall, box: { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }, nodes: grow(r.pts, CIRC.off), door: r.door, open: r.open, hall: r.hall, well: r.well }; });
     // (and the floor a cut-out took is in the way like any room: its wall and corners as `skirt` has them)
     for (const c of skirtCuts) { const xs = c.wall.map(q => q.x), ys = c.wall.map(q => q.y); const x = Math.min(...xs), y = Math.min(...ys); rooms.push({ level: c.level, pts: c.pts, wall: c.wall, box: { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }, nodes: c.nodes.slice() }); }
     const grid = new Map<string, Room[]>();
@@ -1583,7 +1615,7 @@ export function derive(drawn: World): Derived {
   // ---- Interior layouts (see layout.ts). Carousels default to one per three gates in the terminal.
   for (const z of zs) {
     const T = termOf.get(z.id);
-    const L = layoutZone(z, world, { items: bandItems.get(z.id), claimNeed: Math.ceil((T?.gates ?? 0) / 3), cores: z.type === 'checkin' || z.type === 'claim' ? cores.filter(k => !k.frontage) : undefined });
+    const L = layoutZone(z, world, { items: bandItems.get(z.id), claimNeed: Math.ceil((T?.gates ?? 0) / 3), cores: z.type === 'checkin' || z.type === 'claim' ? cores.map(k => (k.run ? [...k.well, ...k.lift, k.top, k.foot] : k.frontage ? [] : [{ x: k.x - 5, y: k.y - 5 }, { x: k.x + 5, y: k.y + 5 }])).filter(q => q.length) : undefined });
     frames.set(z.id, L.frame);
     if (z.type === 'checkin' || z.type === 'security' || z.type === 'passport') units.set(z.id, { max: L.max, count: clamp(z.units ?? L.max, 1, Math.max(1, L.max)) });
     if (z.type === 'claim') units.set(z.id, { max: L.max, count: L.count ?? 1 });
@@ -1683,7 +1715,7 @@ export function derive(drawn: World): Derived {
     zoneAt, pedRoute, circ, inCut: (p: Pt, lv: Level) => !!inWall(p, lv) && !onFloor(p, lv), zoneReach, gateUsable, shops, terminals, termOf, gateLetter, gateSlots: GA.slots, gateGuides: GA.guides, lease, budgets,   // (inCut: in a cut-out, and off the floor: a notch's rounded corners keep a little of it)
     zones: zs, decks: FR.decks, frontGuides: FR.guides, autoWalks: laid,
     roadPieces: pieces, rounds, heads, rampRefs: new Set(fore.filter(w => w.fore === 'ramp').map(w => w.id)),
-    wayPieces: source.ways.filter(w => w.kind !== 'road'), autoRoads: laidRoads, trainLinks: [...tLinks.map(l => ({ a: center(l.a), b: center(l.b) })), ...movers.map(m => ({ ...m, apm: true }))], served, isTrainNode: (p: Pt) => tKeys.has(tKey(p)),
+    wayPieces: source.ways.filter(w => w.kind !== 'road'), autoRoads: laidRoads, trainLinks: [...tLinks.map(l => ({ a: center(l.a), b: center(l.b) })), ...movers.map(m => ({ ...m, apm: true }))], served, isTrainNode: (p: Pt) => tKeys.has(tKey(p)), coreAt: (p: Pt) => coreKeys.get(tKey(p)) ?? -1,
   };
 }
 

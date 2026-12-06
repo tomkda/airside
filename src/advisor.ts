@@ -1,7 +1,7 @@
 // v0.59: the advisor. It reads the day (the schedule's turned-away flights, the airfield's holds, each module's level
 // of service) and says what is holding the airport back, worst first, each with the one upgrade that would lift it.
 // Pure: it reads the sim and decides nothing about cost or room; ui.ts works those out and lays the upgrade.
-import { WANT } from './config';
+import { WANT , ESC } from './config';
 import { ROUTES, TUNE, ZONES, LOS, BANK, BAGS, CLASSES, WEATHER, PARK, SITE, GROWTH, UNLOCKS } from './config';
 import { runwayExits, rapidExit, exitFactor, secondRunway } from './airfield';
 import type { Sim } from './sim';
@@ -114,6 +114,9 @@ export function advise(sim: Sim): Advice[] {
     if (p.bankTooFar > 0) { const T = d.terminals.filter(q => q.active).map(q => ({ q, m: sim.terminalMct(q) })).sort((x, y) => y.m.min - x.m.min)[0];
       out.push({ key: 'mct', kind: 'info', weight: 50 + Math.min(40, p.bankTooFar / 10), title: 'Gates too far apart to connect',
         why: `${p.bankTooFar} connection${p.bankTooFar === 1 ? ' was' : 's were'} not sold today: the walk between the two gates would not fit between the flights.${T ? ` ${T.q.name} needs ${Math.round(T.m.min)} minutes for a change between its furthest gates (${Math.round(T.m.walk)} of them walking); a bank leaves ${BANK.window + BANK.connect} at most.` : ''} Keep a bank's gates together, shorten the way between them (a concourse over 300 m gets moving walkways, a satellite its people mover), or build stands nearer the middle.` }); }
+    { const E = (sim.stats.paxDep >= 400 ? sim.stats : sim.history[sim.history.length - 1]?.stats)?.esc;   // (v1.34: a queue to step on to an escalator)
+      if (E && E.worst > 1.5) out.push({ key: 'escalators', kind: 'info', weight: 30 + Math.min(40, E.worst * 8), title: 'A queue at the escalators',
+        why: `${E.held} passengers waited to step on to an escalator today, the longest ${E.worst.toFixed(1)} minutes: one takes about ${ESC.perMin} people a minute. A hall has a bank in its middle and two along its kerb; a longer hall, or a second one, shares the load, and flights spread through the hour bring fewer at once.` }); }
     { const N = (sim.stats.paxDep >= 400 ? sim.stats : sim.history[sim.history.length - 1]?.stats)?.needs;   // (v1.16: what passengers wanted and did not find)
       if (N) { const sh = (a: [number, number]) => a[0] + a[1] >= 100 ? a[1] / (a[0] + a[1]) : 0; const worst = Object.entries(N.stood).sort((x, y) => y[1] - x[1])[0];
         if (sh(N.seat) > 0.15) out.push({ key: 'seats', kind: 'info', weight: 30 + sh(N.seat) * 40, title: 'Standing room only at the gates',

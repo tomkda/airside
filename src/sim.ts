@@ -3,7 +3,7 @@
 // Everything moves on networks: aircraft on taxiways, cars on roads, people through doors, cores and sidewalks.
 import { lounges, seatsOf, galleries } from './seating';
 import { lotPlan } from './fitout';
-import { USES, TOWER, GREAT, GALLERY } from './config';
+import { USES, TOWER, GREAT, GALLERY, ESC, LEVELS } from './config';
 import { Pt, add, mul, dist, polyLen, along, rng, clamp, center, segDist, lerpPt, pointInPoly } from './geom';
 import { COMBINE } from './combine';
 import { WANT, ROUTES, BAGS, PARK, BANK, Bank, GROUND, CLASSES, AcClass, Cls, AIRLINES, Airline, Level, SITE, TUNE, ZONES, ZoneType, ShopType, COMMERCE, GROWTH, UNLOCKS, Unlock, UnlockId, WEATHER, WeatherKind, Offer, Deal, ROADS, MOVER, YIELD } from './config';
@@ -12,7 +12,7 @@ import { World, Derived, Zone, Gate, RunwayInfo, Wind, Route, Terminal, Shop, Fl
 import { wayLen, waySegs, isRingRef, ringRef } from './ways';
 import type { Head } from './frontage';
 import { FACE_ID, EAR_ID } from './frontage';
-import { toLocal, clampInto, frameOf, polyArea } from './shapes';
+import { toLocal, clampInto, frameOf, polyArea, inZone } from './shapes';
 import { flowBins, newFlow, tenantsOf } from './commerce';
 import { Goal, checkGoals } from './goals';
 import { DJ, dijkstra, trace, nearestNode } from './net';
@@ -29,6 +29,7 @@ export interface Pax {
   id: number; dep: boolean; flight: Flight; party: Party; bags: boolean;
   x: number; y: number; level: Level;
   path: Pt[]; pathLv: Level[]; steps: Step[];
+  /** v1.34: the escalator bank they are on or waiting to step on to (an index into `d.cores`), and the time they may step on */ esc?: number; hold?: number;
   stage: 'walk' | 'queue' | 'service' | 'dwell' | 'waitBag' | 'curbWait' | 'shopping' | 'gallery' | 'stuck' | 'done';
   /** v1.28: the hall whose gallery they are bound for or sitting in (a seat is kept for them) */ gal?: number;
   proc?: Proc; since: number; serviceEnd: number; bagNo: number;
@@ -92,6 +93,7 @@ export interface DayStats {
   walkSum: number; walkN: number; flights: number; delayed: number; cancelled: number; delaySum: number;
   rev: { slots: number; pax: number; shops: number; food: number; lounges: number; dutyfree: number; rent: number; parking: number; curb: number; hotel: number; rental: number; rideshare: number };
   cost: { staff: number; upkeep: number; /** v0.86: bags sent on after their flights */ bags: number };
+  /** v1.34: changes of level today: rides in all, by lift, how many waited to step on to an escalator, and the longest such wait (min) */ esc: { rides: number; lift: number; held: number; worst: number };
   /** v1.16: wants met and not met today, [met, unmet]: a seat at the gate, a restroom near it, a meal; and who stood, by gate id */ needs?: { seat: [number, number]; wc: [number, number]; food: [number, number]; stood: Record<string, number>; /** v1.28: sat in a great hall's gallery */ gallery?: number; /** v1.17: waited near a garden */ garden?: number; /** v1.25: went up to a viewing deck */ deck?: number };
   /** v0.86: bags checked for departing flights, and those that missed them */ bagsDep: number; bagsLate: number; /** v0.90: bags a flight waited for */ bagsHeld: number;
   /** v0.95: flights cancelled while the wind was across every runway */ windLost?: number;
@@ -117,7 +119,7 @@ const emptyStats = (): DayStats => ({
   paxDep: 0, paxArr: 0, missed: 0, stranded: 0, satSum: 0, satN: 0,
   waits: { curb: { sum: 0, n: 0, max: 0 }, checkin: { sum: 0, n: 0, max: 0 }, security: { sum: 0, n: 0, max: 0 }, claim: { sum: 0, n: 0, max: 0 }, passport: { sum: 0, n: 0, max: 0 } },
   walkSum: 0, walkN: 0, flights: 0, delayed: 0, cancelled: 0, delaySum: 0,
-  rev: { slots: 0, pax: 0, shops: 0, food: 0, lounges: 0, dutyfree: 0, rent: 0, parking: 0, curb: 0, hotel: 0, rental: 0, rideshare: 0 }, cost: { staff: 0, upkeep: 0, bags: 0 }, needs: { seat: [0, 0], wc: [0, 0], food: [0, 0], stood: {} }, bagsDep: 0, bagsLate: 0, bagsHeld: 0, lotFull: 0, xfer: 0, xferMissed: 0, ground: { moves: 0, taxi: 0, hold: 0, gate: 0, standoffs: 0, tows: 0 },
+  rev: { slots: 0, pax: 0, shops: 0, food: 0, lounges: 0, dutyfree: 0, rent: 0, parking: 0, curb: 0, hotel: 0, rental: 0, rideshare: 0 }, cost: { staff: 0, upkeep: 0, bags: 0 }, needs: { seat: [0, 0], wc: [0, 0], food: [0, 0], stood: {} }, esc: { rides: 0, lift: 0, held: 0, worst: 0 }, bagsDep: 0, bagsLate: 0, bagsHeld: 0, lotFull: 0, xfer: 0, xferMissed: 0, ground: { moves: 0, taxi: 0, hold: 0, gate: 0, standoffs: 0, tows: 0 },
 });
 
 /** All revenue lines for a day. rent is the top-up when a lot's sales share falls short of its minimum guarantee. */
@@ -290,6 +292,7 @@ export class Sim {
   // ---------------------------------------------------------------- layout changes
   /** v0.70: minutes on foot (and by people mover) from one gate's door to another's; Infinity with no way. */
   private walkCache = new Map<string, number>();
+  /** v1.34: when each escalator (bank × 2 + 1 for the one going down) next has a free step */ escFree = new Map<number, number>();
   gateWalk(a: Gate, b: Gate): number {
     if (a === b) return 0; const k = a.id < b.id ? a.id + '|' + b.id : b.id + '|' + a.id; let v = this.walkCache.get(k);
     if (v === undefined) { const r = this.d.pedRoute(a.door, a.zone.level, b.door, b.zone.level); v = r ? r.len / TUNE.walkSpeed : Infinity; this.walkCache.set(k, v); }
@@ -305,7 +308,7 @@ export class Sim {
   }
   relayout() {
     this.d = derive(this.world);
-    this.airCache.clear(); this.roadCache.clear(); this.headCache.clear(); this.deckCache.clear(); this.kerbCache.clear(); this.avoidCache.clear(); this.meetCache.clear(); this.shopLoad.clear(); this.walkCache.clear();
+    this.airCache.clear(); this.roadCache.clear(); this.headCache.clear(); this.deckCache.clear(); this.kerbCache.clear(); this.avoidCache.clear(); this.meetCache.clear(); this.shopLoad.clear(); this.walkCache.clear(); this.escFree.clear(); for (const p of this.pax) { p.esc = undefined; p.hold = undefined; }
     for (const f of this.flights) f.route = undefined;   // (v0.58: the airfield's nodes are new ones)
     // (v1.16: the lounges are new ones: whoever is waiting is counted into the one their gate is in now)
     this.loungeOcc.clear(); this.seatOcc.clear(); this.wcCache.clear(); this.seatCap.clear(); this.gardenCache.clear(); this.seatOcc.clear(); for (const p of this.pax) if (p.stage === 'dwell' && p.seatLot !== undefined) this.seatOcc.set(p.seatLot, (this.seatOcc.get(p.seatLot) ?? 0) + 1); { const L = lounges(this.d); for (const p of this.pax) if (p.stage === 'dwell' && p.room !== undefined) { const h = L.byGate.get(p.flight.gate.id); p.room = h; if (h !== undefined) this.loungeOcc.set(h, (this.loungeOcc.get(h) ?? 0) + 1); } }
@@ -1340,15 +1343,29 @@ export class Sim {
 
   /** v0.79: how many of a desk queue stand inside its own module (the rest stand outside its entry: see `queueSlot`). */
   queueRoom(proc: Proc): number {
-    const f = proc.frame; return Math.max(4, Math.floor((f.edgeLen * 0.8) / 1.15)) * Math.max(1, Math.floor((f.depth * 0.42) / 1.9));
+    const f = proc.frame; const full = Math.max(4, Math.floor((f.edgeLen * 0.8) / 1.15)) * Math.max(1, Math.floor((f.depth * 0.42) / 1.9));
+    const Q = this.queueSpots(proc); if (!Q.wells.length) return full;
+    while (Q.raw < full) this.queueSlot(proc, Q.pos.length);   // (v1.34: less the places an escalator bank stands on)
+    return Q.inside;
+  }
+  /** v1.34: the places of a queue in order, less those an escalator bank or its lift stands on (kept per fit-out frame). */
+  private qSpots = new WeakMap<Frame, { pos: Pt[]; raw: number; inside: number; wells: Pt[][] }>();
+  private queueSpots(proc: Proc) {
+    let Q = this.qSpots.get(proc.frame);
+    if (!Q) { const z = proc.zone; const grow = (q: Pt[]) => { const c = { x: (q[0].x + q[2].x) / 2, y: (q[0].y + q[2].y) / 2 }; return q.map(p => { const dx = p.x - c.x, dy = p.y - c.y, L = Math.hypot(dx, dy) || 1; return { x: p.x + dx / L * 1.2, y: p.y + dy / L * 1.2 }; }); };
+      Q = { pos: [], raw: 0, inside: 0, wells: this.d.cores.filter(k => k.run && (inZone(k.top, z, 1) || inZone(k.foot, z, 1))).flatMap(k => [grow(k.well), grow(k.lift)]) }; this.qSpots.set(proc.frame, Q); }
+    return Q;
   }
   queueSlot(proc: Proc, i: number): Pt {
     const f = proc.frame; const per = Math.max(4, Math.floor((f.edgeLen * 0.8) / 1.15));
-    const row = Math.floor(i / per), k = i % per;
-    const s = f.edgeLen * 0.1 + (row % 2 ? per - 1 - k : k) * 1.15;
     const maxRows = Math.max(1, Math.floor((f.depth * 0.42) / 1.9));
-    const dIn = row < maxRows ? 3 + row * 1.9 : -(4 + (row - maxRows) * 1.9);   // overflow spills outside
-    return add(add(f.a, mul(f.along, s)), mul(f.inward, dIn));
+    const at = (j: number) => { const row = Math.floor(j / per), k = j % per;
+      const s = f.edgeLen * 0.1 + (row % 2 ? per - 1 - k : k) * 1.15;
+      const dIn = row < maxRows ? 3 + row * 1.9 : -(4 + (row - maxRows) * 1.9);   // overflow spills outside
+      return { p: add(add(f.a, mul(f.along, s)), mul(f.inward, dIn)), in: row < maxRows }; };
+    const Q = this.queueSpots(proc); if (!Q.wells.length) return at(i).p;
+    while (Q.pos.length <= i && Q.raw < i + 4000) { const c = at(Q.raw++); if (!c.in || !Q.wells.some(w => pointInPoly(c.p, w))) { Q.pos.push(c.p); if (c.in) Q.inside++; } }
+    return Q.pos[i] ?? at(i).p;
   }
 
   updatePax(dt: number) {
@@ -1363,14 +1380,23 @@ export class Sim {
       if (p.stage === 'walk') {
         let step = TUNE.walkSpeed * dt * (p.ride ? GROWTH.trainSpeed : 1);
         while (step > 0 && p.path.length) {
-          const tgt = p.path[0]; const dd = dist(p, tgt);
+          const tgt = p.path[0]; let dd = dist(p, tgt);
+          // v1.34: the leg to another level is a ride on an escalator (one passenger in `ESC.liftOf` takes the lift
+          // beside it): stepped on to at the escalator's rate, so a crowd waits at its foot, and ridden at its speed
+          if (p.pathLv[0] !== p.level && p.esc === undefined && dd > 1) { const k = this.d.coreAt(tgt);
+            if (k >= 0) { p.esc = k; const st = this.stats.esc; st.rides++;
+              if (p.id % ESC.liftOf === 0) st.lift++;
+              else { const key = k * 2 + (p.level === 1 ? 1 : 0); const slot = Math.max(t, this.escFree.get(key) ?? 0); this.escFree.set(key, slot + 1 / ESC.perMin);
+                if (slot > t + 1e-9) { p.hold = slot; st.held++; st.worst = Math.max(st.worst, slot - t); } } } }
+          if (p.hold !== undefined) { if (t < p.hold) break; p.hold = undefined; }
+          const slow = p.esc !== undefined ? ESC.speed / TUNE.walkSpeed : 1; dd /= slow;
           if (dd <= step) {
-            p.x = tgt.x; p.y = tgt.y; p.level = p.pathLv[0]; p.path.shift(); p.pathLv.shift(); step -= dd; if (!p.ride) p.walked += dd;
+            p.x = tgt.x; p.y = tgt.y; p.level = p.pathLv[0]; p.path.shift(); p.pathLv.shift(); step -= dd; if (!p.ride && p.esc === undefined) p.walked += dd; p.esc = undefined;
             // station to station is a ride on the AirTrain
             const was = p.ride; p.ride = !!p.path.length && this.d.isTrainNode(tgt) && this.d.isTrainNode(p.path[0]);
             if (was !== p.ride) step = p.ride ? step * GROWTH.trainSpeed : step / GROWTH.trainSpeed;
           }
-          else { p.x += ((tgt.x - p.x) / dd) * step; p.y += ((tgt.y - p.y) / dd) * step; if (!p.ride) p.walked += step; step = 0; }
+          else { p.x += ((tgt.x - p.x) / dd) * step; p.y += ((tgt.y - p.y) / dd) * step; if (!p.ride && p.esc === undefined) p.walked += step; step = 0; }
         }
         if (p.dep && (p.steps[0] === 'gate' || p.steps[0] === 'shop' || p.steps[0] === 'dutyfree')) this.countFootfall(p);
         if (!p.path.length) this.arrive(p);
