@@ -69,6 +69,19 @@ const path = require('path');
   const bh = await p.evaluate(() => { const g = window.__game, w = g.sim.world; w.sites[0].style = 4; const h = w.zones.find(z => z.type === 'checkin'), cl = w.zones.find(z => z.id === h.pair); h.bend = -18; if (cl) cl.bend = -18; g.ui.changed(); return { open: g.sim.d.terminals[0].active, tall: !!h.tall }; });
   await p.waitForTimeout(900);
   check('a bent great hall under the wave roof builds and the terminal stays open', bh.open && bh.tall);
+  // v1.27: a hub and a free building with a courtyard take the terminal's roof: more of a model under a moving roof than a flat one
+  const tris = () => p.evaluate(() => { const t = { hubRoof: 0, shellRoof: 0 }; window.__game.ren.r3.scene.traverse(o => { const ge = o.geometry; if (ge && ge.getAttribute('position') && o.name in t) t[o.name] += ge.getAttribute('position').count; }); return t; });
+  const setStyle = async i => { await p.evaluate(i => { const g = window.__game; g.sim.world.sites.forEach(s => (s.style = i)); g.ui.changed(); }, i); await p.waitForTimeout(800); return tris(); };
+  await p.evaluate(() => { const g = window.__game, w = g.sim.world, c = w.zones.find(z => z.type === 'concourse' && !z.rot && !z.sides && z.site !== undefined) || w.zones.find(z => z.type === 'concourse');
+    w.zones.push({ id: w.nextId++, type: 'concourse', level: c.level, x: c.x - 70, y: c.y + c.h / 2 - 55, w: 110, h: 110, sides: 32, stands: [] }); g.ui.changed(); });
+  const hub0 = await setStyle(0), hubW = await setStyle(4), hubF = await setStyle(5), hubV = await setStyle(1);
+  check(`a round hub has no roof of its own under a flat one, and the wave, the pleats and the dome under theirs (${[hub0, hubW, hubF, hubV].map(t => t.hubRoof)} vertices)`, hub0.hubRoof === 0 && hubW.hubRoof > 2000 && hubF.hubRoof > 300 && hubV.hubRoof > 1000 && hubW.shellRoof === 0);
+  const fr = await p.evaluate(() => { const g = window.__game, w = g.sim.world, c = w.zones.find(z => z.type === 'concourse' && !z.rot && !z.sides); const ex = c.x + c.w, ey = c.y;
+    w.zones.push({ id: w.nextId++, type: 'concourse', level: c.level, x: ex - 30, y: ey - 120, w: 190, h: 230, poly: [{ x: ex - 30, y: ey - 20 }, { x: ex + 60, y: ey - 120 }, { x: ex + 160, y: ey - 60 }, { x: ex + 130, y: ey + 90 }, { x: ex + 20, y: ey + 110 }], stands: [] });
+    (w.cuts ??= []).push({ id: w.nextId++, level: c.level, pts: [{ x: ex + 50, y: ey - 40 }, { x: ex + 95, y: ey - 40 }, { x: ex + 95, y: ey + 20 }, { x: ex + 50, y: ey + 20 }] }); g.ui.setLod('landside', null); g.ui.changed();   // (the terminal closed up again: an opened one shows its floor, not its roof)
+    return { free: g.sim.d.shells.some(sh => sh.cut), open: g.sim.d.terminals[0].active }; });
+  const fr0 = await setStyle(0), frW = await setStyle(4), frF = await setStyle(5);
+  check(`a free building with a courtyard has the wave and the fold over its whole outline (${[fr0, frW, frF].map(t => t.shellRoof)} vertices), the terminal open`, fr.free && fr.open && fr0.shellRoof === 0 && frW.shellRoof > 3000 && frF.shellRoof > 1000);
   await p.screenshot({ path: process.env.SHOT || '/dev/null' }).catch(() => {});
   console.log(fails ? `${fails} check(s) failed` : 'all checks passed');
   await b.close(); process.exit(fails ? 1 : 0);
