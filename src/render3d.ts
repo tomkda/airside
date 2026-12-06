@@ -24,7 +24,7 @@ import { shopOpen, openCount } from './hours';
 import { seating, galleries } from './seating';
 import { hubRoof, shellRoof, SKIN, LANTERN, HubRoof, ShellRoof } from './roofs';
 import { bandsOf } from './shell';
-import { lotPlan, loungePlan, corePlan, spinePlan, walkwayPlan, gridOf, towerPlate, Furn } from './fitout';
+import { lotPlan, loungePlan, corePlan, spinePlan, walkwayPlan, gridOf, treesOf, TREES, towerPlate, Furn } from './fitout';
 
 const UP = 0.05;   // lift flat things a little off the ground so they don't flicker
 /** v0.98: the flat layers (strip, taxiway, road, runway, their markings) are stacked centimetres apart; drawn, the
@@ -649,7 +649,7 @@ export class Renderer3D {
         add3(extrudeShape(sh.rings, L1.z1 - 0.5, L1.z1 + (moving ? 0 : 0.25), S.roofC)); }
     }
     // ---- buildings: a glazed box under a white roof, or opened up (glass walls, floor and fit-out)
-    const solid: Box[] = []; const glazing: Box[] = []; const see: Box[] = []; const fit: Box[] = []; const roofs: Box[] = [];
+    const solid: Box[] = []; const glazing: Box[] = []; const see: Box[] = []; const fit: Box[] = []; const roofs: Box[] = []; const boughs: number[] = [];
     // v1.22: lounge towers: floor plates stacked over the room, each stepped in and turned a little from the one below (so
     // every floor has a terrace on the slab under it), glazed with mullions, glass balustrades, and on top an open
     // deck under a canopy on four posts. Not while the terminal is opened up.
@@ -752,10 +752,15 @@ export class Renderer3D {
         const ar = Math.abs(it.pts.reduce((t, q, i) => { const n = it.pts[(i + 1) % 4]; return t + q.x * n.y - n.x * q.y; }, 0)) / 2;
         for (const q of loungePlan(z.id + ':' + Math.round(it.pts[0].x) + ',' + Math.round(it.pts[0].y), it.pts, heart(z), doors, Math.round(ar / 1.7))) if (q.c !== 5) fit.push(furnBox(q, L.z0 + 0.5)); }
       // (v1.07: the columns of its structural grid, standing to the height the walls are cut at)
-      { const G = gridOf(z, d.budgets.get(z.id)?.spineW || 9); if (G && G.us.length * G.vs.length < 1200) for (const u of G.us) for (const v of G.vs) { const q = G.pt(u, v); fit.push({ x: q.x - 0.35, y: q.y - 0.35, w: 0.7, h: 0.7, z0: L.z0 + 0.5, z1: L.z1 - 0.4, c: '#F1ECE0', plain: true }); } }
+      // (v1.31: under a high roof they stand the whole height, and the inner rows are trees: a trunk and four boughs)
+      { const sw = d.budgets.get(z.id)?.spineW || 9; const G = gridOf(z, sw); const T = treesOf(z, sw); const colTop = roofTop(z) - 0.4;
+        if (G && G.us.length * G.vs.length < 1200) for (const u of G.us) for (const v of G.vs) { if (T?.rows.includes(v)) continue; const q = G.pt(u, v); fit.push({ x: q.x - 0.35, y: q.y - 0.35, w: 0.7, h: 0.7, z0: L.z0 + 0.5, z1: colTop, c: '#F1ECE0', plain: true }); }
+        if (T) { const h = TREES.trunk / 2; for (const t of T.trees) { fit.push({ x: t.base.x - h, y: t.base.y - h, w: 2 * h, h: 2 * h, z0: L.z0 + 0.5, z1: L.z1 - 0.4, c: '#F1ECE0', plain: true, rot: z.rot });
+            for (const a of t.arms) boughs.push(t.base.x, L.z1 - 0.6, t.base.y, a.x, colTop, a.y); } } }
       for (const k of d.cores) if (inRectPt(k, z)) fit.push({ x: k.x - 6, y: k.y - 6, w: 12, h: 12, z0: 0, z1: L.z1 - 0.6, c: '#7C725F' });
     }
     add3(instancedBoxes([...solid, ...misc, ...fit], true));
+    if (boughs.length) add3(strutMesh(boughs, TREES.bough, '#F1ECE0'));
     if (glazing.length) add3(instancedBoxes(glazing, true, this.glassMat));
     if (roofs.length) { add3(instancedBoxes(roofs, true)); add3(edgeLines(roofs.filter(b => !b.plain && b.w > 12 && b.h > 12 && b.z1 - b.z0 < 1.2), 0.35)); }
     if (see.length) add3(instancedBoxes(see, false, undefined, 0.22));
@@ -1221,6 +1226,17 @@ function canopyMesh(line: Pt[], n: Pt, v0: number, v1: number, nv: number, zTop:
     for (let i = 0; i < P.count; i++) { if (C.getX(i) !== cR.r || N.getY(i) < 0.3) continue; const v = acc.get(key(i))!.clone().normalize(); N.setXYZ(i, v.x, v.y, v.z); } N.needsUpdate = true; }
   const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.castShadow = true; m.receiveShadow = true;
   return m;
+}
+/** v1.31: raking members (a tree column's boughs) as one mesh: `segs` is x, height, y of each end, six numbers a
+ *  member; each is a square prism `w` across. */
+function strutMesh(segs: number[], w: number, c: string) {
+  const pos: number[] = []; const up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < segs.length; i += 6) { const a = new THREE.Vector3(segs[i], segs[i + 1], segs[i + 2]), b = new THREE.Vector3(segs[i + 3], segs[i + 4], segs[i + 5]);
+    const ax = b.clone().sub(a); if (ax.lengthSq() < 1e-6) continue; ax.normalize(); const s = new THREE.Vector3().crossVectors(ax, up); if (s.lengthSq() < 1e-6) s.set(1, 0, 0); s.normalize().multiplyScalar(w / 2); const t = new THREE.Vector3().crossVectors(ax, s).normalize().multiplyScalar(w / 2);
+    const ring = (o: THREE.Vector3) => [o.clone().add(s).add(t), o.clone().sub(s).add(t), o.clone().sub(s).sub(t), o.clone().add(s).sub(t)]; const A = ring(a), B = ring(b);
+    for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; for (const q of [A[k], A[n], B[n], A[k], B[n], B[k]]) pos.push(q.x, q.y, q.z); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide, emissive: c, emissiveIntensity: 0.35 })); m.castShadow = true; m.name = 'boughs'; return m;
 }
 /** A mesh from loose triangles (x, height, y for each corner): `tops` are turned to face up and may be shaded smooth by
  *  `normal`; `walls` are flat and take the edge colour. */

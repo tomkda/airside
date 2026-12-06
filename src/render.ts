@@ -14,7 +14,7 @@ import { scenery } from './scenery';
 import { roadPlan } from './roads';
 import { carPoses, CAR_COLS } from './traffic';
 import { isRingRef, wayPts, wayMid , hwyDist } from './ways';
-import { lotPlan, loungePlan, corePlan, spinePlan, gridOf, towerPlate, Furn } from './fitout';
+import { lotPlan, loungePlan, corePlan, spinePlan, gridOf, treesOf, towerPlate, Furn } from './fitout';
 import { shopOpen, gateSign } from './hours';
 import { seating, galleries } from './seating';
 import { DECK } from './frontage';
@@ -939,7 +939,13 @@ export class Renderer {
         run += len; });
     }
     const h = Math.max(0.3, 0.9 / z);   // (never under a pixel or so across)
-    for (const u of us) for (const v of vs) this.poly([pt(u - h, v - h), pt(u + h, v - h), pt(u + h, v + h), pt(u - h, v + h)], '#26221D', top);
+    // (v1.31: under a high roof the inner rows are tree columns: the trunk, and its boughs overhead drawn dashed)
+    const T = treesOf(zn, sim.d.budgets.get(zn.id)?.spineW || 9);
+    for (const u of us) for (const v of vs) { if (T?.rows.includes(v)) continue; this.poly([pt(u - h, v - h), pt(u + h, v - h), pt(u + h, v + h), pt(u - h, v + h)], '#26221D', top); }
+    if (T) for (const t of T.trees) {
+      if (z > FIT_ZOOM) { g.save(); g.setLineDash([3, 2.5]); g.strokeStyle = 'rgba(38,34,29,0.55)'; g.lineWidth = Math.max(0.7, 0.12 * z);
+        for (const a of t.arms) { this.path([t.base, a], top, false); g.stroke(); } this.path(t.arms, top, true); g.lineWidth = 0.6; g.stroke(); g.restore(); }
+      const r = Math.max(0.45, 1.2 / z); const o: Pt[] = []; for (let k = 0; k < 10; k++) o.push({ x: t.base.x + Math.cos(k * Math.PI / 5) * r, y: t.base.y + Math.sin(k * Math.PI / 5) * r }); this.poly(o, '#26221D', top); }
   }
 
   /** Walk-through duty free: the winding path everyone follows between the displays. */
