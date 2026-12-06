@@ -434,6 +434,12 @@ export const LOD = {
  *  total depth. Lots are `module` m of frontage. Where the area is thin, the bands on facing walls stop short of each
  *  other to leave `aisle` m to walk down (ACRP Report 25 gives 9–14 m for a main circulation width). */
 export const FREE = { lot: 12, module: 14, aisle: 10, wc: 160, wcDepth: 10 };   // (wc: a restroom core about every 160 m of wall, as in a concourse: no seat more than about 90 m from one; wcDepth: how deep it is, a module wide)
+/** v1.32: circulation. Rooms (shops, restaurants, lounges, restroom cores) are walls to anyone walking: the band of
+ *  lots opens a `mouth` at every door from another module, splayed `splay` each side towards the walk so it funnels, and
+ *  an `aisle` runs through the band to each gate's lounge. ACRP Report 25 asks 6-9 m clear for a secondary corridor and
+ *  wider where flows meet; the mouth is in that range and the aisle is a cross-passage of two people abreast each way:
+ *  tuning. `clear` is how near a wall anyone walks, `off` how far round a corner they turn. */
+export const CIRC = { mouth: 14, mouthMin: 6, splay: 3, aisle: 3.6, clear: 0.55, off: 1.1, /** corners further apart than this are not joined directly, m */ sight: 48, /** a corner just inside a lounge is approached from this far short of it, m */ pull: 2.5 };
 export const COMMERCE = {
   // v0.26: lots that front a junction space (a hall, food court or garden the building keeps where its pieces meet)
   plazaReach: 9,           // a lot this close to the space fronts it, m

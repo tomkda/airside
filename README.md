@@ -18,7 +18,7 @@ node scripts/aprons.mjs     # self-laid aprons and taxilanes, and reshaping by g
 node scripts/curves.mjs     # bent piers: stands, interiors and walking routes round a curve
 node scripts/stress.mjs   # 14 days with mid-day cuts and an A380 build-out
 node scripts/growth.mjs   # every growth facility, international flights and the AirTrain
-npm test                  # all fourteen sims
+npm test                  # all fifteen sims
 ```
 
 CI runs the type-check, build and all ten sims on every push and pull request. Every merge to `main` deploys the game to GitHub Pages.
@@ -37,8 +37,15 @@ There is no server. The build is one self-contained HTML file (~840 KB), with th
 | Time | `Space` pause · speed buttons 1× / 4× / 16× / 60× (game minutes per second) |
 | Edit | `Ctrl`+`Z` undo · `Ctrl`+`Shift`+`Z` redo · with the Pier tool set to "A path", click each corner and press `Enter` · drag a selected module to move it, or one of its grips to stretch, swing, resize, (the filled middle grip on a pier or a hall) bend or (the diamond grips on a pier end) taper it (everything follows as you drag; `Esc` puts it back) · drag a selected road's middle handle to bend it, or an end handle to move it · `Del` demolish · inspector `−`/`+` nudges unit counts · click a lot inside a concourse to see its scores |
 
-## What's in the alpha (v1.31)
+## What's in the alpha (v1.32)
 
+- **Circulation (v1.32):** rooms are rooms. A shop, a restaurant, a lounge, a restroom core and a courtyard now have walls, and nobody walks through one: a passenger's way is worked out round them, along the walk, through the openings and in and out of a room by its own door.
+  - Where security, a hall or another concourse opens into a concourse, the band of lots opens too: a mouth 6 to 14 m wide in front of each door, with the lots either side splayed back so the opening funnels out into the walk.
+  - A cross-aisle 3.6 m wide runs through the band of lots to every gate lounge behind it, at the lot boundary nearest the gate's door.
+  - Passengers wait for their flight inside their own gate's lounge (they used to spill into the shops behind it), shoppers stand inside the room they are buying in, and a people mover's station never stands in a shop.
+  - It works on every kind of building: straight, turned, bent and tapered piers, round hubs, and free-drawn buildings with courtyards.
+  - `node scripts/circulation.mjs` flies a day on seven buildings and looks for anyone walking or waiting inside a room that is not theirs: none in over 25,000 samples on each.
+  - Walks are a little longer, so every sim's figures moved.
 - **Tree columns (v1.31):** under a high roof the structure changes. The inner rows of columns in a high concourse or a great hall give way to trees at twice the bay: a trunk to where the ordinary ceiling was, then four boughs raking out to carry the roof. The wall columns stand the whole height. Open a terminal in the model to see them; the plan draws each trunk as a round column with its boughs dashed overhead, and the section draws them where the cut passes.
 
 - **A high concourse (v1.30):** the Height row that made a check-in hall a great hall is now on a concourse too. High roof raises the whole building 9 m on tall glazing: every piece of it, piers, hubs and free-drawn parts alike, so a building has one roof line. Its wave, fold, vault or dome stands on the higher line, and so do the lanterns of its squares and its lounge towers, which now rise from 27 m. A piece drawn into a high building is raised with it. Passengers who wait at its gates are a little happier and say so in their story; the section shows the height. Single brings it down and gives part back.
@@ -822,6 +829,7 @@ The sim never reads the renderer, and the renderer never writes the sim. That sp
 - Routes (v1.06): one share for the whole airport, not route by route or airline by airline; the staff a new airport opens with is still the full schedule's.
 - The halls (v1.05): drawn as equipment in the plan only; the halls themselves are still mostly empty floor (no seating, trolley racks, ticket desks or offices round their edges).
 - Drawn as a plan (v1.03): lots differ in frontage since v1.04 but all run the band's full depth, with no corner units or set-back fronts; check-in, security and claim have the grid but their own fit-out is as before; the halls' equipment in 3D is still plain blocks; passengers walk through the things in the middle of the walk.
+- Circulation (v1.32): the walk is not yet drawn as a floor of its own, apart from the rooms; the way round a room turns at its corners (no curved walks yet); check-in desks, security lanes and carousels are not walls yet, so a walk in a hall can still cross equipment; a lounge on a bend has a waiting floor but no drawn seats; there are no escalators or lifts (a change of level is still a point). These are the next two versions.
 - Tree columns (v1.31): seen only with the terminal opened up (the model's glass is not see-through); hubs and free-drawn buildings have none; they do not yet change with the architecture chosen.
 - A high concourse (v1.30): one height for the whole building (no high nave over a low wing); nothing inside uses the height yet (no mezzanine looking down, no taller shopfronts); a piece that joins a high building is raised free of charge; jet bridges and stands are unchanged.
 - A pinned passenger (v1.29): picked in an opened terminal only (not out on the forecourt or in a car); the way ahead is their walk to the next stop, not the whole journey; their car, bus or aircraft is not followed; one passenger at a time.

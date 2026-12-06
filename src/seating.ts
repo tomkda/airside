@@ -4,7 +4,7 @@
 // Pure and read-only, as traffic.ts is for cars: the sim's passengers do not move; both renderers ask where to draw
 // them.
 import type { Sim } from './sim';
-import { Pt } from './geom';
+import { Pt, pointInPoly, segDist } from './geom';
 import { heart } from './shapes';
 import { lotPlan, loungePlan, towerPlate, galleryOf, Gallery, Furn } from './fitout';
 import { TOWER } from './config';
@@ -28,18 +28,22 @@ const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
 /** The order a room's seats are taken in: spread through the room, not row by row (a stride coprime to their number). */
 function order(n: number): number[] { if (n < 3) return [...Array(n).keys()]; let st = Math.max(1, Math.round(n * 0.618)); while (gcd(st, n) !== 1) st++; return [...Array(n).keys()].map(k => (k * st) % n); }
 
-interface Rooms { byGate: Map<string, number>; seats: Pt[][]; lots: Map<string, Pt[]> }
+interface Rooms { byGate: Map<string, number>; seats: Pt[][]; /** v1.32: each lounge's outline */ quads: Pt[][]; /** and, by gate id, the outline of a lounge of more than four corners (a band on a bend) */ floors: Map<string, Pt[]>; lots: Map<string, Pt[]> }
 let roomsOf: { d: unknown; rooms: Rooms } | null = null;
 /** v1.16: the gate lounges of a layout: which lounge each gate's door is in (`byGate`, by gate id) and each lounge's
  *  seats in the order they are taken. Cached per derive. The sim counts seats from it. */
 export function lounges(d: Sim['d']): Rooms {
-  if (!roomsOf || roomsOf.d !== d) { const byGate = new Map<string, number>(); const seats: Pt[][] = [];
+  if (!roomsOf || roomsOf.d !== d) { const byGate = new Map<string, number>(); const seats: Pt[][] = []; const quads: Pt[][] = []; const floors = new Map<string, Pt[]>();
     for (const z of d.zones) { if (z.type !== 'concourse') continue; const f = d.frames.get(z.id); if (!f) continue;
-      for (const it of f.items) { if (it.k !== 'hold' || it.pts.length !== 4) continue;
+      for (const it of f.items) { if (it.k !== 'hold') continue;
+        // (v1.32: on a bend the lounge is a band of many corners: no seats are drawn in it yet, but the sim's waiting
+        //  passengers stand on its floor)
+        if (it.pts.length > 4 && it.closed) { for (const q of d.gates) if (q.zone.id === z.id && !floors.has(q.id) && (pointInPoly(q.door, it.pts) || it.pts.some((a, i) => segDist(q.door, a, it.pts[(i + 1) % it.pts.length]) < 3))) floors.set(q.id, it.pts); continue; }
+        if (it.pts.length !== 4) continue;
         const gs = d.gates.filter(q => q.zone.id === z.id && inQuad(q.door, it.pts, 3)); if (!gs.length) continue;
         const plan = loungePlan(z.id + ':' + Math.round(it.pts[0].x) + ',' + Math.round(it.pts[0].y), it.pts, heart(z), gs.map(q => q.door), Math.round(quadArea(it.pts) / 1.7));
-        const pts = seatsOf(plan); const o = order(pts.length); seats.push(o.map(i => pts[i])); for (const q of gs) if (!byGate.has(q.id)) byGate.set(q.id, seats.length - 1); } }
-    roomsOf = { d, rooms: { byGate, seats, lots: new Map() } }; }
+        const pts = seatsOf(plan); const o = order(pts.length); seats.push(o.map(i => pts[i])); quads.push(it.pts); for (const q of gs) if (!byGate.has(q.id)) byGate.set(q.id, seats.length - 1); } }
+    roomsOf = { d, rooms: { byGate, seats, quads, floors, lots: new Map() } }; }
   return roomsOf.rooms;
 }
 let galsOf: { d: unknown; m: Map<number, { level: number; g: Gallery; seats: Pt[] }> } | null = null;

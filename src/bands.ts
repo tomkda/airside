@@ -13,12 +13,13 @@
 // With walk-through duty free on, the stretch in front of the security exit becomes one store everyone crosses.
 import { Pt, clamp, rectsOverlap, Rect, dist } from './geom';
 import { centreOf, hallPts, inZone, toLocal, zonesOverlap, overlapOf, polyCentre, frameOf } from './shapes';
-import { CLASSES, COMMERCE, FREE } from './config';
+import { CLASSES, COMMERCE, FREE, CIRC } from './config';
 import { pointInPoly } from './geom';
 import type { World, Zone, Gate, Shop } from './world';
 import { orient, LItem } from './layout';
 
 export interface Budget {
+  /** v1.32: where the walk's centreline runs across the frame (from its first long wall) */ spineV?: number;
   hold: number; spine: number; commerce: number; seats: number;
   spineW: number; walkways: boolean; long: number; width: number;
   lots: number; window: number; kinds: Record<string, number>; depthA: number; depthB: number;
@@ -107,7 +108,7 @@ export function carveConcourse(z: Zone, world: World, gates: Gate[]): Carved {
   }
 
   // which exterior wall stretches touch another module on this level (internal, no view)
-  const walls: Record<'A' | 'B', Rect[]> = { A: [], B: [] };
+  const walls: Record<'A' | 'B', Zone[]> = { A: [], B: [] };
   const box = (p: Pt, q: Pt): Rect => ({ x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), w: Math.abs(q.x - p.x), h: Math.abs(q.y - p.y) });
   for (const o of world.zones) if (o.id !== z.id && o.level === z.level) {
     if (rectsOverlap(box(W(0, -1.5), W(L, -0.5)), o)) walls.A.push(o);
@@ -117,6 +118,15 @@ export function carveConcourse(z: Zone, world: World, gates: Gate[]): Carved {
     const v = side === 'A' ? -1 : S + 1;
     return !walls[side].some(o => rectsOverlap(box(W(u0 + 1, v - 0.5), W(u1 - 1, v + 0.5)), o));
   };
+
+  // v1.32: the mouths of the lot band: where another terminal module stands against a long wall there is a door every
+  // 80 m of shared wall (world.ts), and the band of lots is left open in front of each, as wide as the wall allows
+  const mouths: { side: 'A' | 'B'; u0: number; u1: number }[] = [];
+  for (const side of ['A', 'B'] as const) for (const o of walls[side]) { if (!['security', 'passport', 'concourse', 'checkin', 'claim'].includes(o.type)) continue;
+    const us = [U({ x: o.x, y: o.y }), U({ x: o.x + o.w, y: o.y + o.h })]; const lo = Math.max(0, Math.min(...us)), hi = Math.min(L, Math.max(...us)); if (hi - lo < 6) continue;
+    const k = clamp(Math.floor((hi - lo) / 80), 1, 4); const mw = clamp((hi - lo) / k - 2, CIRC.mouthMin, CIRC.mouth);
+    for (let i = 0; i < k; i++) { const um = lo + ((i + 0.5) * (hi - lo)) / k; mouths.push({ side, u0: um - mw / 2, u1: um + mw / 2 }); } }
+  const inMouth = (side: 'A' | 'B', u0: number, u1: number) => mouths.some(m => m.side === side && u1 > m.u0 + 0.01 && u0 < m.u1 - 0.01);
 
   const items: LItem[] = [];
   const shops: Shop[] = [];
@@ -166,13 +176,19 @@ export function carveConcourse(z: Zone, world: World, gates: Gate[]): Carved {
     cuts.add(u0); cuts.add(u0 + len);
   }
   for (const r of [...runsA, ...runsB]) for (const x of [r.u0, r.u1]) if (x > uA && x < uZ) cuts.add(x);
+  const sideCuts: Record<'A' | 'B', number[]> = { A: [], B: [] };
+  for (const m of mouths) for (const x of [m.u0, m.u1]) if (x > uA && x < uZ) sideCuts[m.side].push(x);
   // restroom cores: reserve 10 m on the deeper side every ~160 m
   const wcs: { u: number; side: 'A' | 'B' }[] = [];
   if (uZ - uA >= 60) {
     const n = Math.max(1, Math.round((uZ - uA) / 160));
     for (let k = 0; k < n; k++) {
-      const u = uA + ((uZ - uA) * (k + 0.5)) / n;
-      const side = depthAt('A', u) >= depthAt('B', u) ? 'A' : 'B';
+      let u = uA + ((uZ - uA) * (k + 0.5)) / n;
+      let side: 'A' | 'B' = depthAt('A', u) >= depthAt('B', u) ? 'A' : 'B';
+      // (v1.32: never in a mouth: the other side if it is as good a place, else along to the mouth's edge)
+      if (inMouth(side, u - 5, u + 5)) { const o: 'A' | 'B' = side === 'A' ? 'B' : 'A';
+        if (depthAt(o, u) >= 4 && !inMouth(o, u - 5, u + 5)) side = o;
+        else { const m = mouths.find(q => q.side === side && u + 5 > q.u0 && u - 5 < q.u1)!; u = m.u1 + 5.5 <= uZ - 5 ? m.u1 + 5.5 : m.u0 - 5.5; } }
       if (depthAt(side, u) >= 4) { wcs.push({ u, side }); }
       else {
         const inA = holdAt(runsA, u) > 0; const d = holdAt(inA ? runsA : runsB, u);
@@ -182,7 +198,7 @@ export function carveConcourse(z: Zone, world: World, gates: Gate[]): Carved {
   }
   const segs: Seg[] = [];
   for (const side of ['A', 'B'] as const) {
-    const xs = [...cuts]; for (const w of wcs) if (w.side === side) xs.push(w.u - 5, w.u + 5);
+    const xs = [...cuts, ...sideCuts[side]]; for (const w of wcs) if (w.side === side) xs.push(w.u - 5, w.u + 5);
     const sorted = xs.filter(x => x >= uA && x <= uZ).sort((p, q) => p - q);
     for (let i = 0; i + 1 < sorted.length; i++) {
       const u0 = sorted[i], u1 = sorted[i + 1]; if (u1 - u0 < 1) continue;
@@ -190,6 +206,7 @@ export function carveConcourse(z: Zone, world: World, gates: Gate[]): Carved {
       const hold0 = side === 'A' ? holdAt(runsA, um) : holdAt(runsB, um);
       const vWall = side === 'A' ? hold0 : S - hold0, vSpine = side === 'A' ? vs0 : vs1;
       const isWc = wcs.some(w => w.side === side && Math.abs(w.u - um) < 5.5 && u1 - u0 <= 10.5);
+      if (inMouth(side, u0, u1) && !isWc) continue;   // (v1.32: the way in from the next module: no lot)
       segs.push({ side, u0, u1, d, vWall, vSpine, window: hold0 === 0 && windowAt(side, u0, u1), wc: isWc });
     }
   }
@@ -219,9 +236,9 @@ export function carveConcourse(z: Zone, world: World, gates: Gate[]): Carved {
   const priorAt = (a0: number, a1: number) => gateU.reduce((n, g) => n + (Math.min(eu, g.u) <= a1 && Math.max(eu, g.u) >= a0 ? g.seats * 0.8 * 2.4 : 0), 0);
   const farMax = Math.max(1, eu - uA, uZ - eu);
 
-  const lot = (side: 'A' | 'B' | 'E', vWall: number, vSpine: number, u0: number, u1: number, window: boolean, df = false) => {
+  const lot = (side: 'A' | 'B' | 'E', vWall: number, vSpine: number, u0: number, u1: number, window: boolean, df = false, trim: [number, number] = [0.5, 0.5], splay: [number, number] = [0, 0]) => {
     const va = Math.min(vWall, vSpine) + 0.4, vb = Math.max(vWall, vSpine) - 0.4;
-    const a0 = u0 + 0.5, a1 = u1 - 0.5; const area = (a1 - a0) * (vb - va);
+    const a0 = u0 + trim[0], a1 = u1 - trim[1]; const area = (a1 - a0) * (vb - va) - ((splay[0] + splay[1]) * (vb - va)) / 2;
     const um = (u0 + u1) / 2;
     const door = df ? W(um, c) : W(um, side === 'A' ? vSpine + 1.4 : vSpine - 1.4);
     const i = shops.length; const key = df ? 'DF' : `${side}${Math.round(u0)}`;
@@ -230,7 +247,7 @@ export function carveConcourse(z: Zone, world: World, gates: Gate[]): Carved {
     if (!df && entrySide !== 'E' && side !== entrySide && Math.abs(um - eu) <= SC.hubReach + (u1 - u0) / 2) vis += SC.hubBonus;
     if (!df && (u0 - uA < SC.cornerM || uZ - u1 < SC.cornerM)) vis -= SC.cornerPenalty;
     shops.push({
-      zone: z, i, key, id: `${z.id}:${key}`, pts: R(a0, va, a1, vb), door, type: 'shop', kind: '', tenant: df ? 'dutyfree' : 'retail',
+      zone: z, i, key, id: `${z.id}:${key}`, pts: splay[0] || splay[1] ? (vSpine > vWall ? [W(a0, va), W(a1, va), W(a1 - splay[1], vb), W(a0 + splay[0], vb)] : [W(a0 + splay[0], va), W(a1 - splay[1], va), W(a1, vb), W(a0, vb)]) : R(a0, va, a1, vb), door, type: 'shop', kind: '', tenant: df ? 'dutyfree' : 'retail',
       area, cap: 4, window, rank: 0, side, u0, u1, depth: vb - va, frontage: a1 - a0,
       vis: clamp(vis, 0, 1), near: clamp(1 - dEntry / SC.nearSecurityM, 0, 1), far: clamp(dEntry / farMax, 0, 1),
       gates: clusterAt(u0, u1), gateScore: 0, prior: df ? gateU.reduce((n, g) => n + g.seats * 0.8 * 2.4, 0) : priorAt(u0, u1),
@@ -277,19 +294,32 @@ export function carveConcourse(z: Zone, world: World, gates: Gate[]): Carved {
   // into the next where they meet end to end at one depth (a stretch ends wherever the gates behind it change, which
   // nobody standing in the concourse can see), so any two lots side by side can be one room.
   const roomOf = (c: (typeof cells)[number]) => (z.rooms ?? []).findIndex(r => r.side === c.sg.side && (c.a + c.b) / 2 > r.u0 && (c.a + c.b) / 2 < r.u1);
-  const used = new Set<number>();
+  const used = new Set<number>(); const fin: { sg: (typeof segs)[number]; a: number; b: number }[] = [];
   cells.forEach((c, i) => { if (used.has(i)) return; const r = roomOf(c); let a = c.a, b = c.b;
     if (r >= 0) for (let grew = true; grew;) { grew = false;
       cells.forEach((o, k) => { if (k === i || used.has(k) || roomOf(o) !== r || o.sg.side !== c.sg.side || Math.abs(o.sg.vWall - c.sg.vWall) > 0.01 || Math.abs(o.sg.vSpine - c.sg.vSpine) > 0.01) return;
         if (Math.abs(o.a - b) < 0.05) { b = o.b; used.add(k); grew = true; } else if (Math.abs(o.b - a) < 0.05) { a = o.a; used.add(k); grew = true; } }); }
-    lot(c.sg.side, c.sg.vWall, c.sg.vSpine, a, b, c.sg.window); });
+    fin.push({ sg: c.sg, a, b }); });
+  // v1.32: a cross-aisle through the band to each gate's lounge, at the lot boundary nearest its door (the lots either
+  // side give up half of it each, so no lot changes its key), and the lots beside a mouth splayed back towards the walk
+  const aisles: Record<'A' | 'B', number[]> = { A: [], B: [] };
+  for (const g of mine) { const s0 = g.key[0]; if (s0 !== sideA && s0 !== sideB) continue; const side = s0 === sideA ? 'A' : 'B'; const u = U(g.door);
+    const lots = fin.filter(q => q.sg.side === side && Math.abs(q.sg.vWall - (side === 'A' ? 0 : S)) > 0.01); if (!lots.some(q => q.a < u && q.b > u)) continue;   // (its door already looks down an open stretch)
+    let best = -1, bd = Infinity; for (const q of lots) for (const x of [q.a, q.b]) { const dd = Math.abs(x - u); if (dd < bd) { bd = dd; best = x; } }
+    if (best >= 0 && !aisles[side].some(x => Math.abs(x - best) < 0.05)) aisles[side].push(best); }
+  const atAisle = (side: 'A' | 'B', x: number) => aisles[side].some(q => Math.abs(q - x) < 0.05);
+  const atMouth = (side: 'A' | 'B', x: number) => mouths.some(m => m.side === side && (Math.abs(m.u0 - x) < 0.05 || Math.abs(m.u1 - x) < 0.05));
+  const atWc = (side: 'A' | 'B', x: number) => segs.some(q => q.wc && q.side === side && (Math.abs(q.u0 - x) < 0.05 || Math.abs(q.u1 - x) < 0.05));
+  for (const q of fin) { const sd = q.sg.side; const w = q.b - q.a;
+    const tr = (x: number) => (atAisle(sd, x) ? (atWc(sd, x) ? CIRC.aisle - 0.5 : CIRC.aisle / 2) : 0.5); const sp = (x: number) => (atMouth(sd, x) && w > 8 ? Math.min(CIRC.splay, q.sg.d * 0.4) : 0);
+    lot(sd, q.sg.vWall, q.sg.vSpine, q.a, q.b, q.sg.window, false, [tr(q.a), tr(q.b)], [sp(q.a), sp(q.b)]); }
 
   const dA = Math.max(0, vs0 - hA), dB = Math.max(0, S - hB - vs1);
   return {
     shops, items, lat: horiz ? (u: number) => ({ a: holdAt(runsA, u), s0: vs0, s1: vs1, b: S - holdAt(runsB, u), S }) : undefined,
     budget: {
       hold, spine: sw * (uZ - uA), commerce, seats, spineW: sw, walkways, long: L, width: S, lots: shops.length, window: windowLots, kinds, depthA: dA, depthB: dB,
-      horiz, entryU: eu, entrySide, uA, uZ, dutyFreeOK, gates: mine.length,
+      horiz, entryU: eu, entrySide, uA, uZ, dutyFreeOK, gates: mine.length, spineV: c,
     },
   };
 }
@@ -468,12 +498,16 @@ export function carveFree(z: Zone, rings: Pt[][], gates: Gate[], others: Zone[] 
     // (a sliver at either end joins the module beside it)
     if (cuts.length > 2 && cuts[1] - cuts[0] < 0.6 * M) cuts.splice(1, 1);
     if (cuts.length > 2 && cuts[cuts.length - 1] - cuts[cuts.length - 2] < 0.6 * M) cuts.splice(cuts.length - 2, 1);
-    return cuts.slice(0, -1).map((s0, k) => {
+    const mods = cuts.slice(0, -1).map((s0, k) => {
       const s1 = cuts[k + 1]; const c = { x: w.a.x + w.t.x * (s0 + s1) / 2, y: w.a.y + w.t.y * (s0 + s1) / 2 };
       const g = mine.reduce<{ g: Gate; d: number } | null>((m, q) => { const d = dist(q.door, c); return d < CLASSES[q.cls].gateSpacing * 0.55 && (!m || d < m.d) ? { g: q, d } : m; }, null);
       const d = Math.min(...[s0 + 1, (s0 + s1) / 2, s1 - 1].map(s => depthAt({ x: w.a.x + w.t.x * s, y: w.a.y + w.t.y * s }, w.n)));
-      return { s0, s1, c, g: g?.g ?? null, door: !!g && g.d < FREE.module / 2, d, wc: false, df: false, hd: 0 };
+      return { s0, s1, c, g: g?.g ?? null, gd: g?.d ?? Infinity, door: !!g && g.d < FREE.module / 2, d, wc: false, df: false, hd: 0 };
     });
+    // (v1.32: every gate on this wall has a way through: where its door falls on the joint between two modules, so that
+    //  neither is near enough to be the door's own, the nearer of them is)
+    for (const g of new Set(mods.map(m => m.g).filter(Boolean))) { const ms = mods.filter(m => m.g === g); if (!ms.some(m => m.door)) ms.reduce((a, b) => (b.gd < a.gd ? b : a)).door = true; }
+    return mods;
   });
   // ---- v0.40: walk-through duty free. Where security (or passport control) opens straight into the area, the stretch
   //      of wall it opens through is the entry; with duty free on, a store `COMMERCE.dfLen` m along that wall, centred
