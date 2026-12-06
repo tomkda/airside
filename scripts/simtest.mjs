@@ -15,6 +15,8 @@ import * as SEAT from './src/seating';
 import * as HRS from './src/hours';
 import { derive, runwayTaxi, migrateWorld } from './src/world';
 import { sectionAlong } from './src/section';
+import * as ROOF from './src/roofs';
+import * as SHELL from './src/shell';
 import { advise } from './src/advisor';
 const sim = new Sim(sampleWorld(), 7);
 console.log('issues:', sim.d.issues.map(i => i.level + ': ' + i.text));
@@ -270,6 +272,24 @@ console.log('log:', sim.log.slice(0, 6));
     const a = can(0, false), b = can(0, true), c = can(4, false), e = can(0, false, true); const { out, lift } = CFG.canopyOf(30, false);
     console.log('the canopy: leaves the hall at +' + a.c.z.toFixed(1) + ' and reaches ' + Math.abs(a.c.s1 - a.c.s0).toFixed(1) + ' m out, its edge ' + a.c.lift.toFixed(1) + ' m higher | a great hall: +' + b.c.z.toFixed(1) + ', ' + Math.abs(b.c.s1 - b.c.s0).toFixed(1) + ' m | under the wave: +' + c.c.z.toFixed(1) + ' | cut along the kerb: ' + (e.c ? 'drawn' : 'none'));
     check('the section shows the departures kerb under a canopy that leaves the hall at its eaves, reaches over the kerb towards the road and lifts at its edge; a great hall carries it higher and further, a wave lifts it where the wave is high, the arrivals kerb has none', a.c && a.hall && Math.abs(a.c.s0 - a.hall.s0) < 1.5 && a.c.s1 < a.c.s0 && Math.abs(a.c.z - (a.hall.z1 - 0.4)) < 0.01 && a.c.lift > 2 && a.c.lift <= CFG.CANOPY.liftMax && Math.abs(b.c.z - a.c.z - 9) < 0.01 && Math.abs(b.c.s1 - b.c.s0) > Math.abs(a.c.s1 - a.c.s0) + 2 && c.c.z > a.c.z + 0.4 && a.low === 0 && !e.c && Math.abs(out - 21.6) < 0.01 && lift > 4); }
+  // v1.27: roofs for hubs and for buildings drawn free
+  { const hub = { x: 1000, y: 1000, w: 110, h: 110, sides: 32 }, hex = { ...hub, sides: 6 }, small = { ...hub, w: 24, h: 24 }; const cc = { x: 1055, y: 1055 };
+    const W = ROOF.hubRoof(hub, CFG.STYLES[4]), F = ROOF.hubRoof(hub, CFG.STYLES[5]), D = ROOF.hubRoof(hub, CFG.STYLES[1]), X = ROOF.hubRoof(hex, CFG.STYLES[5]);
+    const eave = k => F.rays[k].p; const lan = (H, k) => ({ x: cc.x + (H.rays[k].p.x - cc.x) * H.fl, y: cc.y + (H.rays[k].p.y - cc.y) * H.fl });
+    console.log('a 110 m hub: wave ' + W.at(W.rays[0].p).toFixed(1) + ' m at the eave, ' + W.at(lan(W, 0)).toFixed(1) + ' at the lantern | pleated: ' + F.rays.filter(r => r.tri).length + ' ridges, ' + F.at(eave(0)).toFixed(1) + ' m on a ridge and ' + F.at(eave(1)).toFixed(1) + ' in a valley at the eave | a hexagon: ' + X.rays.filter(r => r.tri).length + ' ridges | a dome: ' + D.at(lan(D, 0)).toFixed(1) + ' m at the lantern');
+    check('a hub takes its terminal’s roof: a wave that swells from the eave to a crest at the lantern, a crown of pleats with a ridge at every corner of a hexagon and sixteen round a round hub, a dome under a vault; a flat roof and a hub under 28 m keep the flat one', W.at(W.rays[0].p) < 0.05 && Math.abs(W.at(lan(W, 0)) - W.amp) < 0.05 && F.rays.filter(r => r.tri).length === 16 && Math.abs(F.at(eave(0)) - F.amp) < 0.05 && F.at(eave(1)) < 0.05 && X.rays.filter(r => r.tri).length === 6 && Math.abs(D.at(lan(D, 0)) - 8) < 0.05 && D.at(D.rays[3].p) < 0.05 && !ROOF.hubRoof(hub, CFG.STYLES[0]) && !ROOF.hubRoof(small, CFG.STYLES[4]) && !ROOF.hubRoof(hub, CFG.STYLES[2]));
+    // a free area on the sample's concourse, with a courtyard cut in it
+    const w = sampleWorld(); w.sites[0].style = 5; const c = w.zones.find(z => z.type === 'concourse'); const ex = c.x + c.w, ey = c.y;
+    w.zones.push({ id: w.nextId++, type: 'concourse', level: c.level, x: ex - 30, y: ey - 120, w: 190, h: 230, poly: [{ x: ex - 30, y: ey - 20 }, { x: ex + 60, y: ey - 120 }, { x: ex + 160, y: ey - 60 }, { x: ex + 130, y: ey + 90 }, { x: ex + 20, y: ey + 110 }], stands: [] });
+    w.cuts = [{ id: w.nextId++, level: c.level, pts: [{ x: ex + 50, y: ey - 40 }, { x: ex + 95, y: ey - 40 }, { x: ex + 95, y: ey + 20 }, { x: ex + 50, y: ey + 20 }] }];
+    const d2 = derive(w); const sh = d2.shellOf.get(c.id); const R = ROOF.shellRoof(sh.outer, CFG.STYLES[5]);
+    const area = r => { let a = 0; for (let i = 0; i < r.length; i++) { const p = r[i], q = r[(i + 1) % r.length]; a += p.x * q.y - q.x * p.y; } return Math.abs(a) / 2; };
+    const whole = sh.rings.reduce((t, r) => t + (r === sh.outer ? area(r) : -area(r)), 0); const bands = SHELL.bandsOf(sh.rings, R.o, R.u, R.qs);
+    const got = bands.reduce((t, b) => t + b.polys.reduce((u, pg) => u + area(pg.outer) - pg.holes.reduce((v, h) => v + area(h), 0), 0), 0);
+    const sec = sectionAlong(w, d2, { x: c.x + 40, y: c.y + c.h / 2 }, { x: ex + 150, y: c.y + c.h / 2 }, 'x'); const roofs = sec.slabs.filter(q => q.type === 'concourse' && q.roof); const top = Math.max(...roofs.flatMap(q => q.roof));
+    const inCourt = sec.slabs.some(q => q.type === 'concourse' && q.s0 < (ex + 72 - c.x - 40) && q.s1 > (ex + 72 - c.x - 40));
+    console.log('a free building with a courtyard under the folded plate: ' + (ROOF.freeShell(sh, d2.zones) ? 'one roof' : 'pieces') + ' over ' + Math.round(whole) + ' m2 in ' + bands.length + ' bands (' + Math.round(got) + ' m2), its long axis ' + Math.round((R.q1 - R.q0)) + ' m | the section: ' + roofs.length + ' stretches of roof to ' + top.toFixed(1) + ' m');
+    check('a free-drawn building with a courtyard has one folded roof across its long axis: the bands it is built from cover its floor and no more, and the section shows it over every piece', ROOF.freeShell(sh, d2.zones) && !!R && Math.abs(Math.abs(R.u.x) - 1) < 0.02 && Math.abs(got - whole) < whole * 0.01 && bands.length > 60 && roofs.length >= 2 && Math.abs(top - ROOF.SKIN - CFG.ROOFS.max) < 0.3 && sec.slabs.filter(q => q.type === 'concourse').every(q => q.roof)); }
   if (bad) { console.log(bad + ' CHECK(S) FAILED'); process.exit(1); } }
 `;
 const dir = mkdtempSync(join(tmpdir(), 'simtest-'));

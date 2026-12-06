@@ -38,6 +38,20 @@ function inPoly(p: Pt, poly: Pt[]) {
   return inside;
 }
 
+/**
+ * v1.27: a building's floor cut into bands across an axis: for each stretch `qs[i]`–`qs[i + 1]` along `u` from `o`,
+ * what of the rings (outer boundaries and holes together, even-odd) lies in it, as polygons with their holes.
+ */
+export function bandsOf(rings: Pt[][], o: Pt, u: Pt, qs: number[]): { q0: number; q1: number; polys: { outer: Pt[]; holes: Pt[][] }[] }[] {
+  const subj = rings.filter(r => r.length >= 3).map(toPath); const v = { x: -u.y, y: u.x }; const BIG = 20000; const out: { q0: number; q1: number; polys: { outer: Pt[]; holes: Pt[][] }[] }[] = [];
+  const at = (q: number, t: number) => ({ x: o.x + u.x * q + v.x * t, y: o.y + u.y * q + v.y * t });
+  for (let i = 0; i + 1 < qs.length; i++) { const q0 = qs[i], q1 = qs[i + 1];
+    const c = new ClipperLib.Clipper(); c.AddPaths(subj, ClipperLib.PolyType.ptSubject, true); c.AddPath(toPath([at(q0, -BIG), at(q1, -BIG), at(q1, BIG), at(q0, BIG)]), ClipperLib.PolyType.ptClip, true);
+    const tree = new ClipperLib.PolyTree(); c.Execute(ClipperLib.ClipType.ctIntersection, tree, ClipperLib.PolyFillType.pftEvenOdd, ClipperLib.PolyFillType.pftNonZero);
+    const ex = ClipperLib.JS.PolyTreeToExPolygons(tree) as { outer: IPath; holes: IPath[] }[];
+    out.push({ q0, q1, polys: ex.map(e => ({ outer: fromPath(e.outer), holes: e.holes.map(fromPath) })) }); }
+  return out;
+}
 /** One shell for each group of concourse pieces on a level that touch or overlap. */
 export function shellsOf(zones: (Shaped & { id: number; type: string; level: number })[], cuts: Cut[] = []): Shell[] {
   const out: Shell[] = [];

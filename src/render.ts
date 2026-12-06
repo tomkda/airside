@@ -18,7 +18,8 @@ import { lotPlan, loungePlan, corePlan, spinePlan, gridOf, towerPlate, Furn } fr
 import { shopOpen, gateSign } from './hours';
 import { seating } from './seating';
 import { DECK } from './frontage';
-import { inJunction } from './shell';
+import { inJunction, Shell } from './shell';
+import { hubRoof, shellRoof, freeShell, LANTERN } from './roofs';
 import { polyCentre, turn, centreOf, hallPts, shaped, gripsOf, Grip, zonePts, frameOf, bendPath, toWorld as shapeToWorld, heart, Shaped } from './shapes';
 import { gripsFor, styleOfZone } from './world';
 const lerp2 = (a: Pt, b: Pt, t: number): Pt => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
@@ -81,6 +82,7 @@ export class Renderer {
   ghost: Ghost | null = null;
   /** v0.19: the grip of the selected shape under the pointer, if any. */
   gripHot: Grip | null = null;
+  private freeShells: Set<unknown> = new Set();   // (v1.27: the buildings modelled from their outline alone, this frame)
   private shellIds: Map<number, unknown> = new Map();   // zones drawn as part of a shell this frame
   cursor: Pt | null = null;
   showGuides = false;          // taxiway / concourse tools show where gates would grow    // snapped cursor point while a drawing tool is active
@@ -674,7 +676,7 @@ export class Renderer {
     zones.sort((a, b) => a.level - b.level || (a.y + a.h) - (b.y + b.h));
     const tilted = this.tilt > 0.02;
     const labels: [Zone, number][] = [];
-    const shellsDone = new Set<unknown>(); this.shellIds = sim.d.shellOf;
+    const shellsDone = new Set<unknown>(); this.shellIds = sim.d.shellOf; this.freeShells = new Set(sim.d.shells.filter(sh => freeShell(sh, sim.d.zones)));
     if (!tilted) for (const zn of zones) if (zn.level <= active) this.shadow(zn, LEVELS[zn.level].z1 * 0.9);
     for (const zn of zones) {
       const L = LEVELS[zn.level];
@@ -1271,8 +1273,57 @@ export class Renderer {
     if (this.cam.zoom > 0.55) { const c = shapeToWorld(zn, { x: F.x + F.w / 2, y: F.y + Math.min(F.h, F.w) * 0.2 + (F.h > F.w ? F.h * 0.3 : 0) });
       this.label(`GREAT HALL · ${Math.round(LEVELS[zn.level].z1 - LEVELS[zn.level].z0 + GREAT.rise)} m HIGH`, c, top, 7, '#F4EDDF', { weight: 800, spacing: 0.6, bg: 'rgba(28,36,48,0.8)' }); }
   }
+  /** v1.27: a free-drawn or cut building's wave or fold in the roof plan: over its whole outline, a line at every ridge
+   *  (heavier) and valley across its long axis, the slopes that fall away from the light a tone darker. */
+  shellRoofPlan(sh: Shell, top: number, S: Style): boolean {
+    const R = shellRoof(sh.outer, S); if (!R) return false;
+    const g = this.ctx; const z = this.cam.zoom; const v = { x: -R.u.y, y: R.u.x };
+    const rgba = (hex: string, a: number) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+    const ring = () => { g.beginPath(); for (const r of sh.rings) { r.forEach((p, i) => { const [x, y] = this.P(p.x, p.y, top); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); } };
+    g.save(); ring(); g.clip('evenodd'); ring(); g.fillStyle = rgba(S.roofC, 0.62); g.fill('evenodd');
+    const at = (q: number, t: number) => ({ x: R.o.x + R.u.x * (R.q0 + q) + v.x * t, y: R.o.y + R.u.y * (R.q0 + q) + v.y * t }); const far = R.across + 400;
+    const P0 = S.roof === 'wave' ? ROOFS.waveLen : ROOFS.foldLen, L = R.q1 - R.q0;
+    const line = (q: number, c: string, w: number) => { g.strokeStyle = c; g.lineWidth = w; this.path([at(q, -far), at(q, far)], top, false); g.stroke(); };
+    for (let u = 0; u < L; u += P0) { const m = Math.min(L, u + P0 / 2), e = Math.min(L, u + P0);
+      if (e > m) this.poly([at(m, -far), at(e, -far), at(e, far), at(m, far)], 'rgba(40,36,30,0.07)', top);
+      if (z > 0.3) { if (u > 0) line(u, 'rgba(40,36,30,0.16)', 0.7); if (m < L) line(m, 'rgba(40,36,30,0.42)', S.roof === 'folded' ? 1.1 : 0.9); } }
+    g.restore(); ring(); g.strokeStyle = 'rgba(40,36,30,0.4)'; g.lineWidth = 1; g.stroke();
+    return true;
+  }
+  /** v1.27: a hub's roof in its terminal's architecture, in the roof plan: the rings of a wave or a dome, the ridges and
+   *  valleys of a pleated crown, round the lantern. */
+  hubRoofPlan(zn: Zone, top: number, S: Style): boolean {
+    const H = hubRoof(zn, S, Math.max(0.8, S.eave)); if (!H) return false;
+    const g = this.ctx; const z = this.cam.zoom; const n = H.rays.length;
+    const rgba = (hex: string, a: number) => { const k = parseInt(hex.slice(1), 16); return `rgba(${k >> 16},${(k >> 8) & 255},${k & 255},${a})`; };
+    const on = (j: number, f: number) => { const r = H.rays[((j % n) + n) % n]; return { x: H.c.x + (r.p.x - H.c.x) * f, y: H.c.y + (r.p.y - H.c.y) * f }; };
+    const loop = (f: number) => H.rays.map((_, j) => on(j, f));
+    this.poly(loop(1), rgba(S.roofC, 0.66), top);
+    const stroke = (pts: Pt[], c: string, w: number, close = false) => { g.strokeStyle = c; g.lineWidth = w; this.path(pts, top, close); g.stroke(); };
+    if (H.kind === 'folded') {
+      // each pleat: the face that falls away from the light a tone darker; ridges heavier than valleys
+      for (let j = 0; j < n; j++) if (H.rays[j].tri < H.rays[(j + 1) % n].tri === (j % 4 < 2)) this.poly([on(j, H.fl), on(j, 1), on(j + 1, 1), on(j + 1, H.fl)], 'rgba(40,36,30,0.07)', top);
+      if (z > 0.3) for (let j = 0; j < n; j++) stroke([on(j, H.fl), on(j, 1)], H.rays[j].tri ? 'rgba(40,36,30,0.42)' : 'rgba(40,36,30,0.16)', H.rays[j].tri ? 1.1 : 0.7);
+    } else if (z > 0.3) {
+      // rings: at a wave's crests (heavier) and hollows; a dome's closer together towards the eave, as a curve seen from above is
+      if (H.kind === 'wave') { const N = 24; let last = H.h(H.fl, 0), rising = 0; for (let i = 1; i <= N; i++) { const f = H.fl + ((1 - H.fl) * i) / N, hh = H.h(f, 0); const d = Math.sign(hh - last);
+          if (i > 1 && d && rising && d !== rising) stroke(loop(f - (1 - H.fl) / N), rising > 0 ? 'rgba(40,36,30,0.42)' : 'rgba(40,36,30,0.16)', rising > 0 ? 0.9 : 0.7, true); if (d) rising = d; last = hh; }
+        stroke(loop(H.fl + (1 - H.fl) * 0.5), 'rgba(40,36,30,0.12)', 0.7, true); }
+      else for (let i = 1; i <= 4; i++) stroke(loop(H.fl + (1 - H.fl) * Math.sin((i / 5) * Math.PI / 2)), 'rgba(40,36,30,0.14)', 0.8, true);
+    }
+    stroke(loop(1), rgba(S.edgeC, 0.95), 1.4, true);
+    // the lantern
+    const lan = hallPts({ ...zn, x: H.c.x - H.R * LANTERN, y: H.c.y - H.R * LANTERN, w: 2 * H.R * LANTERN, h: 2 * H.R * LANTERN });
+    this.poly(lan, rgba(S.glass ?? '#B0C0C4', 0.85), top); stroke(lan, 'rgba(40,36,30,0.3)', 0.8, true);
+    return true;
+  }
   roofPlan(zn: Zone, top: number, S: Style = STYLES[0], touch: [boolean, boolean] = [false, false]) {
-    const z = this.cam.zoom; if (z < 0.2 || zn.poly) return;
+    const z = this.cam.zoom; if (z < 0.2) return;
+    // (a building modelled from its outline has one roof: drawn once, with its first piece)
+    if (this.tilt <= 0.02) { const sh = this.shellIds.get(zn.id) as Shell | undefined;
+      if (sh && this.freeShells.has(sh) && shellRoof(sh.outer, S)) { if (sh.ids[0] === zn.id) this.shellRoofPlan(sh, top, S); return; } }
+    if (zn.poly) return;
+    if (zn.sides && this.hubRoofPlan(zn, top, S)) return;
     if (this.styledRoof(zn, top, S, touch)) return;
     const g = this.ctx; const k = Math.min(2.5, 1.2 / Math.max(z, 0.3));
     g.strokeStyle = 'rgba(244,237,223,0.55)'; g.lineWidth = 1;

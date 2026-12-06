@@ -22,6 +22,8 @@ import { inZone, turn, centreOf, shaped, hallPts, barPieces, zonePts , heart, fr
 import { aircraftGeo, treeGeo, towerGeo, poleGeo, glowTexture, textTexture, skyTexture, PlaneGeo } from './models3d';
 import { shopOpen, openCount } from './hours';
 import { seating } from './seating';
+import { hubRoof, shellRoof, SKIN, LANTERN, HubRoof, ShellRoof } from './roofs';
+import { bandsOf } from './shell';
 import { lotPlan, loungePlan, corePlan, spinePlan, walkwayPlan, gridOf, towerPlate, Furn } from './fitout';
 
 const UP = 0.05;   // lift flat things a little off the ground so they don't flicker
@@ -634,8 +636,11 @@ export class Renderer3D {
         // (opened up: the floor to the outline, no roof, so the fit-out shows)
         add3(extrudeShape(sh.rings, L1.z0, L1.z0 + (open ? 0.5 : 0.7), open ? MOD_COL.concourse : S.plinth));
         for (const r of sh.rings) add3(prism(r, L1.z0 + 0.7, L1.z1 - 1.1, GLASS.concourse, this.glassMat, false));   // (walls only: a fan cap is wrong on a concave outline)
-        if (!open) add3(extrudeShape(sh.rings, L1.z1 - 1.1, L1.z1 - 0.3, S.roofC));
-      } else if (sh.ids.length > 1 && !sh.ids.every(id => styleOf(d.zones.find(z => z.id === id)).roof === 'vault')) add3(extrudeShape(sh.rings, L1.z1 - 0.5, L1.z1 + 0.25, S.roofC));
+        if (!open) { add3(extrudeShape(sh.rings, L1.z1 - 1.1, L1.z1 - 0.3, S.roofC));
+          // v1.27: the wave or the fold over the whole outline, courtyards and all
+          const sr = shellRoof(sh.outer, S); if (sr) add3(shellSkin(sh.rings, sr, L1.z1 - 0.3, S)); }
+      } else if (sh.ids.length > 1 && !sh.ids.every(id => styleOf(d.zones.find(z => z.id === id)).roof === 'vault')) { const moving = S.roof === 'wave' || S.roof === 'folded';   // (under a moving roof the shared slab stays below every valley)
+        add3(extrudeShape(sh.rings, L1.z1 - 0.5, L1.z1 + (moving ? 0 : 0.25), S.roofC)); }
     }
     // ---- buildings: a glazed box under a white roof, or opened up (glass walls, floor and fit-out)
     const solid: Box[] = []; const glazing: Box[] = []; const see: Box[] = []; const fit: Box[] = []; const roofs: Box[] = [];
@@ -674,7 +679,11 @@ export class Renderer3D {
         add3(prism(hallPts(z), L.z0, L.z0 + 0.7, S.plinth));
         const gl = prism(hallPts(z, -0.6), L.z0 + 0.7, top - 1.1, sel ? '#8FB0C6' : S.glass ?? GLASS[z.type], this.glassMat); add3(gl);
         add3(prism(hallPts(z, Math.max(0.8, S.eave)), top - 1.1, top, sel ? '#CFE0EA' : S.roofC));
-        add3(prism(hallPts({ ...z, x: c0.x - R * 0.42, y: c0.y - R * 0.42, w: R * 0.84, h: R * 0.84 }), top, top + 3.2, GLASS.concourse, this.glassMat));
+        // v1.27: its roof in the terminal's architecture: rings of a wave, a pleated crown, or a dome, up to the lantern
+        const hr = hubRoof(z, S, Math.max(0.8, S.eave)); if (hr) add3(hubSkin(hr, top, sel ? '#CFE0EA' : S.roofC, S.edgeC));
+        const lz = hr ? top + SKIN + hr.h(hr.fl, 0.5) - 0.3 : top;
+        add3(prism(hallPts({ ...z, x: c0.x - R * LANTERN, y: c0.y - R * LANTERN, w: R * 2 * LANTERN, h: R * 2 * LANTERN }), lz, lz + 3.2, GLASS.concourse, this.glassMat));
+        if (hr) add3(prism(hallPts({ ...z, x: c0.x - R * LANTERN, y: c0.y - R * LANTERN, w: R * 2 * LANTERN, h: R * 2 * LANTERN }, 0.5), lz + 3.2, lz + 3.5, S.roofC));
         continue;
       }
       if (z.bend || z.taper || z.twist) {
@@ -1197,6 +1206,48 @@ function canopyMesh(line: Pt[], n: Pt, v0: number, v1: number, nv: number, zTop:
     for (let i = 0; i < P.count; i++) { if (C.getX(i) !== cR.r || N.getY(i) < 0.3) continue; const v = acc.get(key(i))!.clone().normalize(); N.setXYZ(i, v.x, v.y, v.z); } N.needsUpdate = true; }
   const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.castShadow = true; m.receiveShadow = true;
   return m;
+}
+/** A mesh from loose triangles (x, height, y for each corner): `tops` are turned to face up and may be shaded smooth by
+ *  `normal`; `walls` are flat and take the edge colour. */
+function triMesh(tops: number[], walls: number[], roofC: string, edgeC: string, normal?: (x: number, y: number) => [number, number, number]) {
+  for (let t = 0; t < tops.length; t += 9) {   // (wound so the face looks up: a double-sided face is lit by its winding)
+    const ax = tops[t + 3] - tops[t], ay = tops[t + 4] - tops[t + 1], az = tops[t + 5] - tops[t + 2], bx = tops[t + 6] - tops[t], by = tops[t + 7] - tops[t + 1], bz = tops[t + 8] - tops[t + 2];
+    if (az * bx - ax * bz < 0) for (let k = 0; k < 3; k++) { const q = tops[t + 3 + k]; tops[t + 3 + k] = tops[t + 6 + k]; tops[t + 6 + k] = q; } }
+  const pos = [...tops, ...walls]; const cR = new THREE.Color(roofC), cE = new THREE.Color(edgeC); const col: number[] = [];
+  for (let i = 0; i < pos.length / 3; i++) { const c = i < tops.length / 3 ? cR : cE; col.push(c.r, c.g, c.b); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+  if (normal) { const N = g.getAttribute('normal'); for (let i = 0; i < tops.length / 3; i++) { const n = normal(pos[i * 3], pos[i * 3 + 2]); N.setXYZ(i, n[0], n[1], n[2]); } N.needsUpdate = true; }
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+/** v1.27: a hub's roof as one skin: set out on its rays from the lantern to the eave, with a fascia round the eave. */
+function hubSkin(H: HubRoof, top: number, roofC: string, edgeC: string) {
+  const span = H.R * (1 - LANTERN); const nt = H.kind === 'wave' ? Math.max(8, Math.ceil(span / 1.5)) : H.kind === 'dome' ? 9 : 2; const n = H.rays.length;
+  const V = (j: number, i: number): [number, number, number] => { const r = H.rays[j % n]; const f = H.fl + ((1 - H.fl) * i) / nt; return [H.c.x + (r.p.x - H.c.x) * f, top + SKIN + H.h(f, r.tri), H.c.y + (r.p.y - H.c.y) * f]; };
+  const tops: number[] = []; const walls: number[] = [];
+  for (let j = 0; j < n; j++) { for (let i = 0; i < nt; i++) { const a = V(j, i), b = V(j + 1, i), c = V(j, i + 1), e = V(j + 1, i + 1);
+      // (a pleat's quad is cut along its fold, so each face is a true plane)
+      if (H.rays[j].tri >= H.rays[(j + 1) % n].tri) tops.push(...a, ...b, ...c, ...c, ...b, ...e); else tops.push(...a, ...b, ...e, ...a, ...e, ...c); }
+    const a = V(j, nt), b = V(j + 1, nt); walls.push(a[0], top, a[2], b[0], top, b[2], ...a, ...a, b[0], top, b[2], ...b); }
+  const smooth = H.kind === 'wave' ? (x: number, y: number): [number, number, number] => { const dx = x - H.c.x, dy = y - H.c.y, r = Math.hypot(dx, dy) || 1; const e = 0.25;
+    const sl = (H.at({ x: x + (dx / r) * e, y: y + (dy / r) * e }) - H.at({ x: x - (dx / r) * e, y: y - (dy / r) * e })) / (2 * e); const k = Math.hypot(sl, 1); return [(-sl * dx) / r / k, 1 / k, (-sl * dy) / r / k]; } : undefined;
+  const m = triMesh(tops, walls, roofC, edgeC, smooth); m.name = 'hubRoof'; return m;
+}
+/** v1.27: a free-drawn or cut building's wave or fold as one skin: its floor cut into bands across its long axis (at every
+ *  ridge and valley of a fold, so every face is a true plane), each lifted to the roof's height, with a fascia round
+ *  every edge of the outline, courtyards included. */
+function shellSkin(rings: Pt[][], R: ShellRoof, top: number, S: Style) {
+  const tops: number[] = []; const walls: number[] = []; const hz = (p: Pt) => top + SKIN + R.at(p); const qOf = (p: Pt) => (p.x - R.o.x) * R.u.x + (p.y - R.o.y) * R.u.y;
+  bandsOf(rings, R.o, R.u, R.qs).forEach((b, bi, all) => { for (const pg of b.polys) {
+      const cont = pg.outer.map(p => new THREE.Vector2(p.x, p.y)), holes = pg.holes.map(h => h.map(p => new THREE.Vector2(p.x, p.y))); const flat = [...pg.outer, ...pg.holes.flat()];
+      for (const f of THREE.ShapeUtils.triangulateShape(cont, holes)) for (const k of f) { const p = flat[k]; tops.push(p.x, hz(p), p.y); }
+      // the fascia: every edge that is the building's own (not one of the cuts between bands)
+      for (const ring of [pg.outer, ...pg.holes]) ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]; const qp = qOf(p), qq = qOf(q);
+        const onCut = (c: number, end: boolean) => !end && Math.abs(qp - c) < 0.03 && Math.abs(qq - c) < 0.03;
+        if (onCut(b.q0, bi === 0) || onCut(b.q1, bi === all.length - 1)) return;
+        walls.push(p.x, top, p.y, q.x, top, q.y, p.x, hz(p), p.y, p.x, hz(p), p.y, q.x, top, q.y, q.x, hz(q), q.y); }); } });
+  const smooth = S.roof === 'wave' ? (x: number, y: number): [number, number, number] => { const sl = R.slope({ x, y }); const k = Math.hypot(sl, 1); return [(-sl * R.u.x) / k, 1 / k, (-sl * R.u.y) / k]; } : undefined;
+  const m = triMesh(tops, walls, S.roofC, S.edgeC, smooth); m.name = 'shellRoof'; return m;
 }
 /** An upright prism on a convex outline: walls and a flat top. */
 function prism(pts: Pt[], z0: number, z1: number, c: string, material?: THREE.Material, cap = true) {
