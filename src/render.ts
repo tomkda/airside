@@ -16,7 +16,7 @@ import { carPoses, CAR_COLS } from './traffic';
 import { isRingRef, wayPts, wayMid , hwyDist } from './ways';
 import { lotPlan, loungePlan, corePlan, spinePlan, gridOf, towerPlate, Furn } from './fitout';
 import { shopOpen, gateSign } from './hours';
-import { seating } from './seating';
+import { seating, galleries } from './seating';
 import { DECK } from './frontage';
 import { inJunction, Shell } from './shell';
 import { hubRoof, shellRoof, freeShell, LANTERN } from './roofs';
@@ -708,7 +708,7 @@ export class Renderer {
       if (isActive && detail(zn)) {
         if (this.overlay) this.heat(sim, zn, top);
         if (this.commerce && zn.type === 'concourse') this.flowBand(sim, zn, top);
-        this.fitout(sim, zn, top); this.tallMark(zn, top);
+        this.fitout(sim, zn, top); this.galleryPlan(sim, zn, top); this.tallMark(zn, top);
         labels.push([zn, top]);
       } else if (isActive && this.lod === 'landside') {
         if (this.overlay) this.heat(sim, zn, top);
@@ -1264,6 +1264,18 @@ export class Renderer {
     // the parapet line
     if (!inShell) stroke([...R(0, L, 0, A), R(0, L, 0, A)[0]], 'rgba(40,36,30,0.4)', 1);
     return true;
+  }
+  /** v1.28: a great hall's gallery in the plan of the hall: the floor above as a pale sheet the desks show through, its
+   *  edge over the hall dashed (it is above the cut), its tables and counter, and the stair up to it. */
+  galleryPlan(sim: Sim, zn: Zone, top: number) {
+    const G = zn.type === 'checkin' && zn.gallery ? galleries(sim.d).get(zn.id) : undefined; if (!G) return;
+    const g = this.ctx; const z = this.cam.zoom;
+    for (const b of G.g.bays) this.poly(b, 'rgba(240,233,218,0.8)', top);
+    this.poly(G.g.land, 'rgba(240,233,218,0.8)', top);
+    if (z > FIT_ZOOM) this.furniture(G.g.furn, top);
+    g.save(); g.setLineDash([6, 4]); g.strokeStyle = 'rgba(40,36,30,0.6)'; g.lineWidth = 1.1; this.path([G.g.bays[0][3], G.g.bays[0][0], ...G.g.bays.map(b => b[1]), G.g.bays[G.g.bays.length - 1][2]], top, false); g.stroke(); g.restore();
+    // (named at its end bay, clear of the hall's own labels in the middle)
+    if (z > 0.8) { const m = G.g.bays[G.g.bays.length - 1]; this.label(`GALLERY ABOVE · ${G.seats.length} SEATS`, { x: (m[0].x + m[2].x) / 2, y: (m[0].y + m[2].y) / 2 }, top, 6.5, '#F4EDDF', { weight: 800, spacing: 0.6, bg: 'rgba(28,36,48,0.8)' }); }
   }
   /** v1.25: a great hall on the plan: the line of the higher roof inside the wall, double, and its height. */
   tallMark(zn: Zone, top: number) {

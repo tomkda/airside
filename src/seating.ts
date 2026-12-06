@@ -6,7 +6,7 @@
 import type { Sim } from './sim';
 import { Pt } from './geom';
 import { heart } from './shapes';
-import { lotPlan, loungePlan, towerPlate, Furn } from './fitout';
+import { lotPlan, loungePlan, towerPlate, galleryOf, Gallery, Furn } from './fitout';
 import { TOWER } from './config';
 
 /** The places to sit in a room's furniture: every seat of a beam, every chair, stool and armchair. */
@@ -42,9 +42,20 @@ export function lounges(d: Sim['d']): Rooms {
     roomsOf = { d, rooms: { byGate, seats, lots: new Map() } }; }
   return roomsOf.rooms;
 }
+let galsOf: { d: unknown; m: Map<number, { level: number; g: Gallery; seats: Pt[] }> } | null = null;
+/** v1.28: the galleries of a layout, by their hall's id: the gallery and its seats in the order they are taken. Cached
+ *  per derive. The sim counts seats from it. */
+export function galleries(d: Sim['d']): Map<number, { level: number; g: Gallery; seats: Pt[] }> {
+  if (!galsOf || galsOf.d !== d) { const m = new Map<number, { level: number; g: Gallery; seats: Pt[] }>();
+    for (const z of d.zones) { if (z.type !== 'checkin' || !z.tall || !z.gallery) continue; const f = d.frames.get(z.id);
+      const g = galleryOf(z, f ? { x: (f.a.x + f.b.x) / 2, y: (f.a.y + f.b.y) / 2 } : undefined); if (!g) continue;
+      const pts = seatsOf(g.furn); const o = order(pts.length); m.set(z.id, { level: z.level, g, seats: o.map(i => pts[i]) }); }
+    galsOf = { d, m }; }
+  return galsOf.m;
+}
 /** Where a passenger is drawn. `up` (v1.25): in a lounge tower, the floor above the roof they are on (0 the first, the tower's
  *  number of floors for the viewing deck); absent for anyone in the building itself. */
-export type Seat = Pt & { up?: number };
+export type Seat = Pt & { up?: number; /** (v1.28: on a gallery: its floor above the level's) */ z?: number };
 let last: { d: unknown; t: number; n: number; map: Map<number, Seat> } | null = null;
 
 /** Where each seated passenger is drawn, by passenger id. Anyone not in the map is drawn where the sim has them. */
@@ -55,8 +66,9 @@ export function seating(sim: Sim): Map<number, Seat> {
   /** A passenger's own seat (by id), or the next free one after it: so nobody changes seat because someone else left. */
   const sit = (p: { id: number }, pts: Pt[]) => { const n = pts.length; if (!n) return; let o = occ.get(pts); if (!o) occ.set(pts, o = new Set()); if (o.size >= n) return;
     let k = (p.id * 7) % n; while (o.has(k)) k = (k + 1) % n; o.add(k); map.set(p.id, pts[k]); };
-  const ps = sim.pax.filter(p => p.stage === 'dwell' || (p.stage === 'shopping' && p.shop)).sort((a, b) => a.id - b.id);
+  const ps = sim.pax.filter(p => p.stage === 'dwell' || p.stage === 'gallery' || (p.stage === 'shopping' && p.shop)).sort((a, b) => a.id - b.id);
   for (const p of ps) {
+    if (p.stage === 'gallery') { const G = p.gal !== undefined ? galleries(d).get(p.gal) : undefined; if (!G) continue; sit(p, G.seats); const at = map.get(p.id); if (at) map.set(p.id, { ...at, z: G.g.z }); continue; }
     if (p.stage === 'dwell' && p.seatLot !== undefined) { const sh = (d.shops.get(p.flight.gate.zone.id) ?? []).find(q => q.id === p.seatLot); if (!sh) continue;   // (v1.17: in open seating near the gate)
       let pts = R.lots.get(sh.id); if (!pts) { const all = seatsOf(lotPlan(sh.id, sh.kind, sh.pts, sh.door)); const o = order(all.length); pts = o.map(i => all[i]); R.lots.set(sh.id, pts); } sit(p, pts); }
     else if (p.stage === 'dwell') { const h = R.byGate.get(p.flight.gate.id); if (h === undefined || p.stood) continue; sit(p, R.seats[h]); }

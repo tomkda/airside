@@ -53,6 +53,15 @@ const path = require('path');
   await p.keyboard.press('Control+z'); await p.waitForTimeout(200); const h3 = await hall();
   check('undo lowers it again and returns the money', !h3.tall && Math.abs(h3.money - h2.money) < 1);
   await p.click('button[data-act="tall1"]'); await p.waitForTimeout(150);
+  // v1.28: the gallery: offered only in a great hall, built for a price, part back when taken out, gone with the great hall
+  const gal = () => p.evaluate(() => { const g = window.__game, h = g.sim.world.zones.find(z => z.type === 'checkin'); g.ren.selected = { kind: 'zone', id: h.id }; g.ui.tab = 'inspect'; document.body.classList.add('panel-open'); g.ui.refresh(true);
+    return { gallery: !!h.gallery, tall: !!h.tall, money: g.sim.money, offered: !!document.querySelector('button[data-act="gal1"]'), bays: g.sim.d.zones.filter(z => z.gallery).length }; });
+  const g0 = await gal(); await p.click('button[data-act="gal1"]'); await p.waitForTimeout(150); const g1 = await gal(); await p.click('button[data-act="gal0"]'); await p.waitForTimeout(150); const g2 = await gal();
+  await p.click('button[data-act="gal1"]'); await p.waitForTimeout(150); await p.click('button[data-act="tall0"]'); await p.waitForTimeout(150); const g3 = await gal();
+  console.log('gallery: paid', Math.round((g0.money - g1.money) / 1e4) / 100, 'M, back', Math.round((g2.money - g1.money) / 1e4) / 100, 'M');
+  check('Gallery is offered in a great hall, costs money, gives part back when taken out', g0.offered && !g0.gallery && g1.gallery && g1.money < g0.money && !g2.gallery && g2.money > g1.money && g2.money < g0.money);
+  check('lowering the hall takes its gallery out with it, and a single-storey hall is offered none', !g3.tall && !g3.gallery && !g3.offered);
+  await p.click('button[data-act="tall1"]'); await p.waitForTimeout(150); await gal(); await p.click('button[data-act="gal1"]'); await p.waitForTimeout(150);
   // each architecture, from the site's panel, with the model built under it (a tower, a square and a great hall standing)
   await p.evaluate(key => { const g = window.__game, w = g.sim.world, c = w.zones.find(z => z.type === 'concourse'); const all = g.sim.d.shops.get(c.id).filter(s => s.side === 'A' && !s.court && s.pts.length === 4).sort((a, b) => b.area - a.area);
     (c.uses ??= {})[all[0].key] = 'square'; const id = w.nextId++; w.zones.push({ id, type: 'concourse', level: 1, x: 3900, y: 2500, w: 420, h: 44, tier: 0, cls: 2, rot: 0.5, bend: 70, taper: 30, stands: [] }); g.ui.changed(); g.ui.set3d(true); }, key);

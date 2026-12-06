@@ -37,7 +37,7 @@ export interface Zone {
   /** v1.22: how many lounge floors a lounge tower has, by lot key (absent: `TOWER.floors`) */ towerFloors?: Record<string, number>;
   /** v1.18: lots joined into one room: a stretch (`u0`–`u1` on the frame's long axis) of one side, with its use if it has one */ rooms?: { side: string; u0: number; u1: number; use?: Use }[];
   /** v0.10: parking decks (1 = surface lot), and a mezzanine floor over a concourse's spine. */
-  floors?: number; mezz?: boolean; /** v1.23: a check-in hall of double height */ tall?: boolean;
+  floors?: number; mezz?: boolean; /** v1.23: a check-in hall of double height */ tall?: boolean; /** v1.28: a great hall with a gallery over its floor */ gallery?: boolean;
   /** v0.8: the terminal site this module belongs to. */
   site?: number;
   /** Generated, never saved: a curb grown by a road running along this terminal face (frontage.ts). */
@@ -110,12 +110,16 @@ export function migrateWorld(w: World): World {
   // v0.57: a staffing dial is a whole number on a module that has desks
   for (const z of w.zones) if (z.staff !== undefined && !((z.type === 'checkin' || z.type === 'security' || z.type === 'passport') && Number.isFinite(z.staff) && z.staff >= 0)) delete z.staff; else if (z.staff !== undefined) z.staff = Math.round(z.staff);
   // v0.56: built stands are points with the price paid; anything else is dropped (the concourse then has what it had).
-  for (const z of w.zones) if (z.stands !== undefined) {
+  // (v1.28: the checks on rooms, height, gallery, tower floors, uses and marks run on every module: they ran only on a
+  // concourse with a list of stands, so a hall's were never looked at)
+  for (const z of w.zones) {
     if (z.type !== 'concourse' || !Array.isArray(z.rooms)) delete z.rooms; else { z.rooms = z.rooms.filter(r => r && typeof r.side === 'string' && isFinite(r.u0) && isFinite(r.u1) && r.u1 > r.u0).map(r => ({ side: r.side, u0: r.u0, u1: r.u1, ...(r.use && USE_IDS.includes(r.use) ? { use: r.use } : {}) })); if (!z.rooms.length) delete z.rooms; }
     if (z.type !== 'checkin' || z.tall !== true) delete z.tall;
+    if (!z.tall || z.gallery !== true) delete z.gallery;
     if (z.type !== 'concourse' || !z.towerFloors || typeof z.towerFloors !== 'object') delete z.towerFloors; else for (const k of Object.keys(z.towerFloors)) { const n = Math.round(z.towerFloors[k]); if (!(n >= 2 && n <= 6)) delete z.towerFloors[k]; else z.towerFloors[k] = n; }
     if (z.type !== 'concourse' || !z.uses || typeof z.uses !== 'object') delete z.uses; else for (const k of Object.keys(z.uses)) if (!USE_IDS.includes(z.uses[k])) delete z.uses[k];
     if (z.type !== 'concourse' || !Array.isArray(z.noStand)) delete z.noStand; else z.noStand = z.noStand.filter(q => q && isFinite(q.x) && isFinite(q.y)).map(q => ({ x: q.x, y: q.y }));
+    if (z.stands === undefined) continue;
     if (z.type !== 'concourse' || !Array.isArray(z.stands)) delete z.stands;
     else z.stands = z.stands.filter(q => q && isFinite(q.x) && isFinite(q.y)).map(q => ({ x: q.x, y: q.y, paid: isFinite(q.paid) && q.paid > 0 ? q.paid : 0, ...(q.cls! >= 0 && q.cls! <= 3 ? { cls: Math.round(q.cls!) } : {}) }));
   }
