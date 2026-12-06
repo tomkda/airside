@@ -21,7 +21,7 @@ import { carPoses, CAR_COLS } from './traffic';
 import { inZone, turn, centreOf, shaped, hallPts, barPieces, zonePts , heart, frameOf, toWorld, toLocal } from './shapes';
 import { aircraftGeo, treeGeo, towerGeo, poleGeo, glowTexture, textTexture, skyTexture, PlaneGeo } from './models3d';
 import { shopOpen, openCount } from './hours';
-import { seating } from './seating';
+import { seating, galleries } from './seating';
 import { hubRoof, shellRoof, SKIN, LANTERN, HubRoof, ShellRoof } from './roofs';
 import { bandsOf } from './shell';
 import { lotPlan, loungePlan, corePlan, spinePlan, walkwayPlan, gridOf, towerPlate, Furn } from './fitout';
@@ -673,6 +673,14 @@ export class Renderer3D {
       if (freeIds.has(z.id) && !openSite(z)) continue;   // (its envelope is the outline's; opened up, its floor and fit-out are its own)
       const L = LEVELS[z.level];
       const sel = this.ren.selected?.kind === 'zone' && this.ren.selected.id === z.id;
+      // v1.28: a great hall's gallery: its floor on columns, the balustrade and furniture, and the stair up from the hall
+      if (z.type === 'checkin' && z.gallery) { const G = galleries(d).get(z.id); if (G) { const gz = L.z0 + G.g.z, f0 = L.z0 + 0.5;
+          for (const b of G.g.bays) { fit.push({ ...furnBox({ t: 'box', pts: b, c: 0, h: 0.45 }, gz - 0.45), c: '#E9E2D2', plain: false });
+            for (const q of [b[0], b[1]]) fit.push({ x: q.x - 0.25, y: q.y - 0.25, w: 0.5, h: 0.5, z0: f0, z1: gz - 0.45, c: '#D8D2C4', plain: true }); }
+          for (const q of G.g.furn) if (q.c !== 7 && q.c !== 5) fit.push(furnBox(q, gz));
+          fit.push({ ...furnBox({ t: 'box', pts: G.g.land, c: 0, h: 0.3 }, gz - 0.3), c: '#E9E2D2', plain: true });
+          const [t0, t1, b1, b0] = G.g.flight; const N = 14; const mx = (p: Pt, q: Pt, t: number) => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+          for (let k = 0; k < N; k++) { const u0 = k / N, u1 = (k + 1) / N; fit.push({ ...furnBox({ t: 'box', pts: [mx(t0, b0, u0), mx(t1, b1, u0), mx(t1, b1, u1), mx(t0, b0, u1)], c: 0, h: 0.3 }, f0 + (gz - f0) * (1 - u1) - 0.1), c: '#CFC8B8', plain: true }); } } }
       if (z.sides) {
         // a round or polygonal hall: plinth, a glazed drum, the roof, and a lantern over the atrium
         const top = L.z1 - 0.4; const c0 = centreOf(z); const R = Math.min(z.w, z.h) / 2;
@@ -916,6 +924,7 @@ export class Renderer3D {
         let fz = -1; if (q.level === 1) for (const fb of sim.d.footbridges) if (segDist(q, fb.a, fb.b) < 2.5) { if (!curbs1.some(z => inZone(q, z))) fz = fb.z; break; }
         const hi = high && q.shop?.use === 'tower' ? high.get(q.id) : undefined; const at = hi?.up !== undefined ? hi : seats?.get(q.id);
         if (hi?.up !== undefined) fz = LEVELS[q.level].z1 + hi.up * TOWER.floorH + 0.1;
+        if (at?.z !== undefined) fz = LEVELS[q.level].z0 + at.z;   // (v1.28: on a gallery)
         o.position.set(at ? at.x : q.x, (fz >= 0 ? fz : LEVELS[q.level].z0) + 0.5, at ? at.y : q.y); o.rotation.set(0, 0, 0); o.scale.set(1, at && hi?.up === undefined ? 0.72 : 1, 1); o.updateMatrix();
         this.people.setMatrixAt(p, o.matrix); this.people.setColorAt(p, this.col.set(q.mood ? cols[q.mood] : q.id % 3 ? '#3E5A72' : q.id % 2 ? '#8A6BB0' : '#5E7A55')); p++;
       }

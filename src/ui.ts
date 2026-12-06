@@ -13,7 +13,8 @@ import {
   Site, siteOf, fitSite, isTerminalModule, inBuildable, padRect,
 } from './world';
 import { rectsOverlap, rectSegDist, segsIntersect, segDist, add, mul } from './geom';
-import { ROUNDS, MOVER, PIER, HALL, ACCESS, WANT, USES, TOWER, GREAT } from './config';
+import { ROUNDS, MOVER, PIER, HALL, ACCESS, WANT, USES, TOWER, GREAT, GALLERY } from './config';
+import { galleryOf } from './fitout';
 import type { Use, Shop } from './world';
 import { OWN_USE } from './world';
 import { hwyNear, hwyDist } from './ways';
@@ -2482,7 +2483,11 @@ export class UI {
         </div>
       </div>
       ${z.type === 'checkin' ? `<div class="tier"><span class="label">Height</span><div class="seg"><button data-act="tall0" aria-pressed="${!z.tall}">Single</button><button data-act="tall1" aria-pressed="${!!z.tall}">Great hall${z.tall ? '' : ` · ${money(floorArea(z) * GREAT.cost)}`}</button></div>
-        <div class="muted small">A great hall is double height: its roof stands ${GREAT.rise} m higher on tall glazing, and everyone who checks in under it is the happier.</div></div>` : ''}
+        <div class="muted small">A great hall is double height: its roof stands ${GREAT.rise} m higher on tall glazing, and everyone who checks in under it is the happier.</div></div>
+        ${z.tall ? (() => { const f = s.d.frames.get(z.id); const g = galleryOf({ ...z, gallery: true }, f ? { x: (f.a.x + f.b.x) / 2, y: (f.a.y + f.b.y) / 2 } : undefined);
+          return g ? `<div class="tier"><span class="label">Gallery</span><div class="seg"><button data-act="gal0" aria-pressed="${!z.gallery}">None</button><button data-act="gal1" aria-pressed="${!!z.gallery}">Gallery${z.gallery ? '' : ` · ${money(g.area * GALLERY.cost)}`}</button></div>
+            <div class="muted small">A floor ${GALLERY.up} m up along the wall away from the kerb, ${Math.round(g.depth)} m deep: a café that looks down on the hall. After check-in, passengers with over ${GALLERY.spare} minutes in hand go up, spend a little and are the happier.${z.gallery ? ` ${s.stats.needs?.gallery ?? 0} sat there today.` : ''}</div></div>`
+            : `<div class="muted small">Too small for a gallery: it takes a hall ${GALLERY.across} m deep and ${GALLERY.long} m long.</div>`; })() : ''}` : ''}
       <button class="btn danger" data-act="demolish">Demolish (${money(floorArea(z) * def.costPerM2 * 0.4)} back)</button>`}`;
   }
 
@@ -2956,7 +2961,7 @@ export class UI {
       <p class="limit"><span class="label">Limit today</span> ${esc(p.limit)}. ${limitText[p.limit] ?? ''}</p>
       ${(() => { const N = (s.stats.satN >= 200 ? s.stats : s.history[s.history.length - 1]?.stats ?? s.stats).needs; if (!N) return '';   // (v1.16: what passengers wanted)
         const pc = (a: [number, number]) => a[0] + a[1] ? `${Math.round(100 * a[0] / (a[0] + a[1]))}%` : '—'; const worst = Object.entries(N.stood).sort((p, q) => q[1] - p[1])[0];
-        return `<p class="limit"><span class="label">Wants met</span> a seat at the gate ${pc(N.seat)} · a restroom within ${WANT.wcFar} m ${pc(N.wc)} · a meal ${pc(N.food)}${worst && worst[1] >= 10 ? ` · most stood at ${worst[0]} (${worst[1]})` : ''}${N.deck ? ` · ${N.deck} went up to a viewing deck` : ''}</p>`; })()}
+        return `<p class="limit"><span class="label">Wants met</span> a seat at the gate ${pc(N.seat)} · a restroom within ${WANT.wcFar} m ${pc(N.wc)} · a meal ${pc(N.food)}${worst && worst[1] >= 10 ? ` · most stood at ${worst[0]} (${worst[1]})` : ''}${N.deck ? ` · ${N.deck} went up to a viewing deck` : ''}${N.gallery ? ` · ${N.gallery} sat in a gallery over check-in` : ''}</p>`; })()}
       ${s.routes < 1 ? `<p class="limit"><span class="label">Routes</span> ${Math.round(s.routes * 100)}% of the region's demand. Airlines add ${Math.round(ROUTES.step * 100)}% after each good day (satisfaction ${ROUTES.good} or better, nobody stranded, no flight turned away). ${esc(s.routesNote)}</p>` : ''}
       <table class="tbl"><thead><tr><th>Airline</th><th>Fleet</th><th>Asked</th><th>Got</th></tr></thead><tbody>${rows}</tbody></table>
       ${sj}
@@ -3157,7 +3162,12 @@ export class UI {
       z.tier = 1; this.toast(`${ZONES[z.type].short} upgraded: ${ZONES[z.type].tierNames[1]}`); this.changed();
     } else if (a === 'tier0' && z && z.tier === 1) { z.tier = 0; this.changed(); }
     else if ((a === 'tall0' || a === 'tall1') && z && z.type === 'checkin') {   // v1.23: a great hall
-      if (a === 'tall1' && !z.tall) { if (!pay(floorArea(z) * GREAT.cost)) return; z.tall = true; this.toast('A great hall: the roof is raised to double height'); } else if (a === 'tall0' && z.tall) { delete z.tall; const back = floorArea(z) * GREAT.cost * STAND.refund; s.money += back; this.toast(`The hall's roof comes down to one storey · ${money(back)} back`); } else return;
+      if (a === 'tall1' && !z.tall) { if (!pay(floorArea(z) * GREAT.cost)) return; z.tall = true; this.toast('A great hall: the roof is raised to double height'); } else if (a === 'tall0' && z.tall) { const f = s.d.frames.get(z.id); const g = z.gallery ? galleryOf(z, f ? { x: (f.a.x + f.b.x) / 2, y: (f.a.y + f.b.y) / 2 } : undefined) : null; delete z.tall; delete z.gallery; const back = (floorArea(z) * GREAT.cost + (g ? g.area * GALLERY.cost : 0)) * STAND.refund; s.money += back; this.toast(`The hall's roof comes down to one storey · ${money(back)} back`); } else return;
+      this.changed(); }
+    else if ((a === 'gal0' || a === 'gal1') && z && z.type === 'checkin' && z.tall) {   // v1.28: a gallery in a great hall
+      const f = s.d.frames.get(z.id); const g = galleryOf({ ...z, gallery: true }, f ? { x: (f.a.x + f.b.x) / 2, y: (f.a.y + f.b.y) / 2 } : undefined); if (!g) return;
+      if (a === 'gal1' && !z.gallery) { if (!pay(g.area * GALLERY.cost)) return; z.gallery = true; this.toast('A gallery: a café over the hall, looking down on check-in'); }
+      else if (a === 'gal0' && z.gallery) { delete z.gallery; const back = g.area * GALLERY.cost * STAND.refund; s.money += back; this.toast(`The gallery is taken out · ${money(back)} back`); } else return;
       this.changed(); }
     else if ((a === 'staff+' || a === 'staff-' || a === 'staffAuto') && z && (z.type === 'checkin' || z.type === 'security' || z.type === 'passport')) {
       // v0.57: the module's own staffing dial. Staff come from the same pool: what one module takes, the others share.
@@ -3374,6 +3384,11 @@ function sectionSVG(sec: Section, W: number, H: number): string {
     const top = q.z0 + q.floors * TOWER.floorH, hwT = (w / 2) * (1 - TOWER.step * 1.6 * (q.floors - 1));
     for (const s of [mid - hwT * 0.55, mid + hwT * 0.55]) line(X(s), Y(top), X(s), Y(top + 3.4), INK, 0.9); rect(X(mid - hwT * 0.8), Y(top + 3.4), X(mid + hwT * 0.8), Y(top + 3.8), '#cfc8b8', INK, 0.8);
     if (X(q.s1) - X(q.s0) > 30) text(X(mid), Y(top + 3.8) - 4, 'LOUNGE TOWER', 7.5); }
+  // v1.28: a great hall's gallery: its floor, the balustrade at its edge over the hall, tables and people's heads
+  for (const q of sec.galleries ?? []) { const x0 = X(q.s0), x1 = X(q.s1), xe = X(q.edge);
+    rect(Math.min(x0, x1), Y(q.z), Math.max(x0, x1), Y(q.z - 0.45), '#e6dfcf', INK, 0.9); line(xe, Y(q.z), xe, Y(q.z + 1.1), 'rgba(70,110,130,0.9)', 1.2);
+    const dir = Math.sign((q.edge === q.s0 ? q.s1 : q.s0) - q.edge) || 1; for (let s = 1.6; s < Math.abs(q.s1 - q.s0) - 0.8; s += 3.2) { const x = X(q.edge + dir * s); line(x - 3, Y(q.z + 0.75), x + 3, Y(q.z + 0.75), INK, 0.8); line(x, Y(q.z), x, Y(q.z + 0.75), INK, 0.6); }
+    if (Math.abs(x1 - x0) > 30) text((x0 + x1) / 2, Y(q.z + 1.1) - 5, 'GALLERY', 7.5); }
   // v1.20: lanterns over squares: a glazed box on the roof with its mullions, a cap, and the daylight falling to the floor
   for (const q of sec.lanterns ?? []) { const x0 = X(q.s0), x1 = X(q.s1);
     out.push(`<polygon points="${f(x0)},${f(Y(q.z0))} ${f(x1)},${f(Y(q.z0))} ${f(x1 + (q.z0 - LEVELS[1].z0) * vk * 0.35)},${f(Y(LEVELS[1].z0))} ${f(x0 - (q.z0 - LEVELS[1].z0) * vk * 0.35)},${f(Y(LEVELS[1].z0))}" fill="rgba(255,244,200,0.35)" stroke="none"/>`);

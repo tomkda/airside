@@ -2,7 +2,8 @@
 // hall, security and the concourse to an aircraft on its stand and the taxiway beyond. Pure: it reads the layout and
 // returns what the cut passes through; ui.ts draws it.
 import { CLASSES, Cls, LEVELS, STYLES, Style, ZoneType } from './config';
-import { Pt, add, mul, sub, norm, dist, segIntersection, pointInPoly } from './geom';
+import { Pt, add, mul, sub, norm, dist, segIntersection, pointInPoly, segDist } from './geom';
+import { galleryOf } from './fitout';
 import { USES, GREAT, roofRise, canopyOf } from './config';
 import { heart, inZone, frameOf, toLocal } from './shapes';
 import { hubRoof, shellRoof, freeShell, SKIN } from './roofs';
@@ -38,6 +39,7 @@ function canopyLine(d: Derived, world: World, z: Zone, s0: number, s1: number, a
 export interface Section {
   a: Pt; b: Pt; len: number; slabs: SecSlab[]; strips: SecStrip[];
   /** v1.22: lounge towers the cut runs through: from and to along the cut at the roof, the roof's height and the floors */ towers?: { s0: number; s1: number; z0: number; floors: number }[];
+  /** v1.28: a great hall's gallery the cut runs through: from and to along the cut, which of the two is its edge over the hall, and its floor's height */ galleries?: { s0: number; s1: number; edge: number; z: number }[];
   /** v1.20: the lanterns of squares the cut runs under: from and to along the cut, and from the roof to its top */ lanterns?: { s0: number; s1: number; z0: number; z1: number }[];
   /** the aircraft on the stand the cut runs through: its nose at `s`, nose towards the building */
   aircraft?: { s: number; len: number; cls: Cls; door: number; gate: string };
@@ -88,6 +90,11 @@ export function sectionAlong(world: World, d: Derived, a: Pt, b: Pt, name: strin
   for (const z of d.zones) if (z.type === 'concourse') for (const sh of d.shops.get(z.id) ?? []) { if (sh.use !== 'square' || sh.pts.length !== 4) continue;
     const c0 = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 }; const q = sh.pts.map(p => ({ x: c0.x + (p.x - c0.x) * 0.86, y: c0.y + (p.y - c0.y) * 0.86 }));
     let run: number | null = null; for (let s = 0; s <= len + 0.5; s += 0.5) { const inside = s <= len && pointInPoly(at(s), q); if (inside && run === null) run = s; if (!inside && run !== null) { if (s - run >= 2) lanterns.push({ s0: run, s1: s, z0: LEVELS[z.level].z1, z1: LEVELS[z.level].z1 + USES.lantern }); run = null; } } }
+  // v1.28: the gallery of a great hall
+  const gals: NonNullable<Section['galleries']> = [];
+  for (const z of d.zones) { if (z.type !== 'checkin' || !z.tall || !z.gallery) continue; const f = d.frames.get(z.id); const g = galleryOf(z, f ? { x: (f.a.x + f.b.x) / 2, y: (f.a.y + f.b.y) / 2 } : undefined); if (!g) continue;
+    let run: number | null = null; for (let s = 0; s <= len + 0.5; s += 0.5) { const inside = s <= len && g.bays.some(q => pointInPoly(at(s), q)); if (inside && run === null) run = s;
+      if (!inside && run !== null) { if (s - run >= 2) { const r0 = run; const e0 = Math.min(...g.bays.map(q => segDist(at(r0), q[0], q[1]))), e1 = Math.min(...g.bays.map(q => segDist(at(s), q[0], q[1]))); gals.push({ s0: r0, s1: s, edge: e0 <= e1 ? r0 : s, z: LEVELS[z.level].z0 + g.z }); } run = null; } } }
   // what it crosses
   const strips: SecStrip[] = []; const sOf = (p: Pt) => dist(a, p);
   for (const q of d.roadPieces) { if (d.rampRefs.has(q.ref)) continue; const x = segIntersection(a, b, q.a, q.b); if (x) strips.push({ s: sOf(x), w: q.lanes >= 4 ? 16 : 9, z: 0, kind: 'road' }); }
@@ -104,7 +111,7 @@ export function sectionAlong(world: World, d: Derived, a: Pt, b: Pt, name: strin
   // (two crossings of one road within a few metres are one road)
   strips.sort((p, q) => p.s - q.s);
   const merged: SecStrip[] = []; for (const q of strips) { const l = merged[merged.length - 1]; if (l && l.kind === q.kind && Math.abs(l.s - q.s) < 4 && Math.abs(l.z - q.z) < 1) continue; merged.push(q); }
-  const sec: Section = { a, b, len, slabs, strips: merged, name, lanterns, towers };
+  const sec: Section = { a, b, len, slabs, strips: merged, name, lanterns, towers, galleries: gals };
   if (g) { const door = dist(a, g.door); const L = CLASSES[g.cls].length; const nose = dist(a, g.stand) - L / 2; sec.aircraft = { s: Math.max(door + 4, nose), len: L, cls: g.cls, door, gate: g.num }; }
   return sec;
 }

@@ -1,9 +1,9 @@
 // Simulation core. Pure logic: no DOM, no canvas. Deterministic for a given seed and command sequence.
 // Time unit: minutes of the day. One sim "day" stands in for several calendar days.
 // Everything moves on networks: aircraft on taxiways, cars on roads, people through doors, cores and sidewalks.
-import { lounges, seatsOf } from './seating';
+import { lounges, seatsOf, galleries } from './seating';
 import { lotPlan } from './fitout';
-import { USES, TOWER, GREAT } from './config';
+import { USES, TOWER, GREAT, GALLERY } from './config';
 import { Pt, add, mul, dist, polyLen, along, rng, clamp, center, segDist } from './geom';
 import { COMBINE } from './combine';
 import { WANT, ROUTES, BAGS, PARK, BANK, Bank, GROUND, CLASSES, AcClass, Cls, AIRLINES, Airline, Level, SITE, TUNE, ZONES, ZoneType, ShopType, COMMERCE, GROWTH, UNLOCKS, Unlock, UnlockId, WEATHER, WeatherKind, Offer, Deal, ROADS, MOVER, YIELD } from './config';
@@ -18,7 +18,7 @@ import { Goal, checkGoals } from './goals';
 import { DJ, dijkstra, trace, nearestNode } from './net';
 
 // ------------------------------------------------------------------ entities
-export type Step = 'checkin' | 'security' | 'dutyfree' | 'shop' | 'gate' | 'passport' | 'claim' | 'curb' | 'lot';
+export type Step = 'checkin' | 'security' | 'dutyfree' | 'shop' | 'gate' | 'passport' | 'claim' | 'curb' | 'lot' | 'gallery';
 
 export interface Party {
   id: number; dep: boolean; mode: 'curb' | 'park' | 'bus' | 'ride' | 'rental'; pax: Pax[]; atCurb: number; car?: Car; flight: Flight;
@@ -29,7 +29,8 @@ export interface Pax {
   id: number; dep: boolean; flight: Flight; party: Party; bags: boolean;
   x: number; y: number; level: Level;
   path: Pt[]; pathLv: Level[]; steps: Step[];
-  stage: 'walk' | 'queue' | 'service' | 'dwell' | 'waitBag' | 'curbWait' | 'shopping' | 'stuck' | 'done';
+  stage: 'walk' | 'queue' | 'service' | 'dwell' | 'waitBag' | 'curbWait' | 'shopping' | 'gallery' | 'stuck' | 'done';
+  /** v1.28: the hall whose gallery they are bound for or sitting in (a seat is kept for them) */ gal?: number;
   proc?: Proc; since: number; serviceEnd: number; bagNo: number;
   walked: number; sat: number; mood: 0 | 1 | 2; why?: string; stranded: boolean; premium: boolean; shop?: Shop;
   /** v1.16: the gate lounge they wait in, and that they found no seat there */ room?: number; stood?: boolean; /** v1.25: up on a lounge tower's viewing deck, not a guest of the lounge */ deck?: boolean; /** v1.21: what happened to them, in a few words each */ log?: string[]; /** v1.17: seated in open seating near the gate (that lot's id) */ seatLot?: string;
@@ -89,7 +90,7 @@ export interface DayStats {
   walkSum: number; walkN: number; flights: number; delayed: number; cancelled: number; delaySum: number;
   rev: { slots: number; pax: number; shops: number; food: number; lounges: number; dutyfree: number; rent: number; parking: number; curb: number; hotel: number; rental: number; rideshare: number };
   cost: { staff: number; upkeep: number; /** v0.86: bags sent on after their flights */ bags: number };
-  /** v1.16: wants met and not met today, [met, unmet]: a seat at the gate, a restroom near it, a meal; and who stood, by gate id */ needs?: { seat: [number, number]; wc: [number, number]; food: [number, number]; stood: Record<string, number>; /** v1.17: waited near a garden */ garden?: number; /** v1.25: went up to a viewing deck */ deck?: number };
+  /** v1.16: wants met and not met today, [met, unmet]: a seat at the gate, a restroom near it, a meal; and who stood, by gate id */ needs?: { seat: [number, number]; wc: [number, number]; food: [number, number]; stood: Record<string, number>; /** v1.28: sat in a great hall's gallery */ gallery?: number; /** v1.17: waited near a garden */ garden?: number; /** v1.25: went up to a viewing deck */ deck?: number };
   /** v0.86: bags checked for departing flights, and those that missed them */ bagsDep: number; bagsLate: number; /** v0.90: bags a flight waited for */ bagsHeld: number;
   /** v0.95: flights cancelled while the wind was across every runway */ windLost?: number;
   /** v0.96: cars that waited in a car park to meet a flight */ met?: number;
@@ -298,6 +299,7 @@ export class Sim {
     for (const f of this.flights) f.route = undefined;   // (v0.58: the airfield's nodes are new ones)
     // (v1.16: the lounges are new ones: whoever is waiting is counted into the one their gate is in now)
     this.loungeOcc.clear(); this.seatOcc.clear(); this.wcCache.clear(); this.seatCap.clear(); this.gardenCache.clear(); this.seatOcc.clear(); for (const p of this.pax) if (p.stage === 'dwell' && p.seatLot !== undefined) this.seatOcc.set(p.seatLot, (this.seatOcc.get(p.seatLot) ?? 0) + 1); { const L = lounges(this.d); for (const p of this.pax) if (p.stage === 'dwell' && p.room !== undefined) { const h = L.byGate.get(p.flight.gate.id); p.room = h; if (h !== undefined) this.loungeOcc.set(h, (this.loungeOcc.get(h) ?? 0) + 1); } }
+    this.galOcc.clear(); for (const p of this.pax) if (p.gal !== undefined && p.stage !== 'done') this.galOcc.set(p.gal, (this.galOcc.get(p.gal) ?? 0) + 1);   // (v1.28)
     this.roadLoad = new Float32Array(this.d.road.edges.length);
     // v0.11: how much of its length each road edge can use. Traffic stops and starts at a crossroads or T, so an
     // edge that ends at one holds less; a roundabout keeps traffic moving, so its ring and its approaches do not lose any.
@@ -1044,7 +1046,7 @@ export class Sim {
   story(p: Pax): string {
     const hm = (t: number) => { const m = Math.round(t); return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
     const f = p.flight; const head = p.xfer ? `Changing aircraft for ${f.code} at ${f.gate.num}, ${hm(f.schedDep)}` : p.dep ? `Flying ${f.code} from ${f.gate.num} at ${hm(f.schedDep)}` : `Off ${f.code} at ${f.gate.num}`;
-    const now = p.stage === 'stuck' ? `stuck: ${p.why ?? 'no way on'}` : p.stage === 'queue' ? `queuing${p.proc ? ' at ' + ZONES[p.proc.zone.type].short.toLowerCase() : ''}` : p.stage === 'service' ? 'being served' : p.stage === 'dwell' ? 'waiting to board' : p.stage === 'waitBag' ? 'waiting for a bag' : p.stage === 'curbWait' ? 'waiting at the kerb' : p.stage === 'shopping' ? (p.deck ? 'up on the viewing deck' : p.shop ? `in a ${p.shop.kind.toLowerCase()}` : 'shopping') : 'walking';
+    const now = p.stage === 'stuck' ? `stuck: ${p.why ?? 'no way on'}` : p.stage === 'queue' ? `queuing${p.proc ? ' at ' + ZONES[p.proc.zone.type].short.toLowerCase() : ''}` : p.stage === 'service' ? 'being served' : p.stage === 'dwell' ? 'waiting to board' : p.stage === 'waitBag' ? 'waiting for a bag' : p.stage === 'curbWait' ? 'waiting at the kerb' : p.stage === 'gallery' ? 'in the gallery over check-in' : p.stage === 'shopping' ? (p.deck ? 'up on the viewing deck' : p.shop ? `in a ${p.shop.kind.toLowerCase()}` : 'shopping') : 'walking';
     const mood = p.sat >= 80 ? 'content' : p.sat >= 65 ? 'fine' : p.sat >= 45 ? 'put out' : 'unhappy';
     return `${head}${p.premium ? ' · premium' : ''} · now ${now} · ${(p.log ?? []).slice(-4).join(' · ') || 'nothing to report yet'} · ${mood} (${Math.round(clamp(p.sat, 0, 100))})`;
   }
@@ -1073,6 +1075,7 @@ export class Sim {
     if (p.stage === 'done') return;
     if (p.proc) { p.proc.queue = p.proc.queue.filter(q => q !== p); p.proc.busy = p.proc.busy.map(b => (b === p ? null : b)); }
     if (p.shop) { this.shopLoad.set(p.shop, Math.max(0, (this.shopLoad.get(p.shop) ?? 1) - 1)); p.shop = undefined; }
+    this.freeGallery(p);
     if (p.room !== undefined) { this.loungeOcc.set(p.room, Math.max(0, (this.loungeOcc.get(p.room) ?? 1) - 1)); p.room = undefined; }
     if (p.seatLot !== undefined) { this.seatOcc.set(p.seatLot, Math.max(0, (this.seatOcc.get(p.seatLot) ?? 1) - 1)); p.seatLot = undefined; }
     p.stage = 'done';
@@ -1124,6 +1127,11 @@ export class Sim {
         const r = pick && go(pick.door, pick.zone.level);
         if (!pick || !r) { p.steps.shift(); this.advance(p); return; }
         p.shop = pick; this.shopLoad.set(pick, (this.shopLoad.get(pick) ?? 0) + 1);
+        route = r; break;
+      }
+      case 'gallery': {
+        const G = p.gal !== undefined ? galleries(this.d).get(p.gal) : undefined; const r = G && go(G.g.foot, G.level as Level);
+        if (!G || !r) { this.freeGallery(p); p.steps.shift(); this.advance(p); return; }
         route = r; break;
       }
       case 'dutyfree': {
@@ -1241,6 +1249,16 @@ export class Sim {
     p.fz = z.id;
   }
 
+  galOcc = new Map<number, number>();
+  /** v1.28: give back the gallery seat kept for a passenger. */
+  freeGallery(p: Pax) { if (p.gal === undefined) return; this.galOcc.set(p.gal, Math.max(0, (this.galOcc.get(p.gal) ?? 1) - 1)); p.gal = undefined; }
+  /** v1.28: down from the gallery: pay at the counter (less if cut short), the better for the view, and on to security. */
+  leaveGallery(p: Pax) {
+    const G = p.gal !== undefined ? galleries(this.d).get(p.gal) : undefined; const full = (this.t - p.since) >= GALLERY.stay[0] * 0.6;
+    if (G) { const take = GALLERY.spend * (full ? 1 : 0.4) * clamp(p.sat / 80, 0.5, 1.15); this.stats.rev.food += take; p.sat += GALLERY.sat; this.stats.needs!.gallery = (this.stats.needs!.gallery ?? 0) + 1; p.x = G.g.foot.x; p.y = G.g.foot.y; }
+    this.freeGallery(p);
+    if (p.stage !== 'done') { p.steps.shift(); p.stage = 'walk'; this.advance(p); }
+  }
   /** Pay for the visit (pro rata if cut short), free the unit, head to the gate. */
   leaveShop(p: Pax) {
     const sh = p.shop; if (!sh) return;
@@ -1330,6 +1348,8 @@ export class Sim {
       } else if (p.stage === 'shopping') {
         const f = p.flight;
         if (t >= p.serviceEnd || t >= f.schedDep - 30 || f.state === 'cancelled') this.leaveShop(p);
+      } else if (p.stage === 'gallery') {
+        if (t >= p.serviceEnd || t >= p.flight.schedDep - GALLERY.spare + GALLERY.stay[1] + 5 || p.flight.state === 'cancelled' || p.gal === undefined || !galleries(this.d).has(p.gal)) this.leaveGallery(p);
       } else if (p.stage === 'stuck') {
         p.mood = 2; p.sat -= dt * 0.5;
         if (Math.floor(t * 4) % 8 === 0) { const since = p.since; p.stage = 'walk'; this.advance(p); if ((p.stage as Pax['stage']) === 'stuck') p.since = since; }
@@ -1385,6 +1405,11 @@ export class Sim {
         this.lotLedger(sh).passed++;
         const c = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 };
         p.x = c.x + (this.r() - .5) * 14; p.y = c.y + (this.r() - .5) * 10;
+        return;
+      }
+      case 'gallery': {
+        p.stage = 'gallery'; p.since = this.t; p.serviceEnd = this.t + GALLERY.stay[0] + (((p.id * 37) % 100) / 100) * (GALLERY.stay[1] - GALLERY.stay[0]);
+        (p.log ??= []).push('went up to the gallery over check-in');
         return;
       }
       case 'shop': {
@@ -1467,6 +1492,9 @@ export class Sim {
         if (b && t >= b.serviceEnd) {
           proc.busy[i] = null; proc.served++; b.proc = undefined; b.steps.shift();
           if (proc.type === 'checkin' && b.dep && b.bags) this.bagIn(proc, b.flight, b);
+          // v1.28: with time in hand, some go up to the hall's gallery before security (by passenger id: no dice)
+          if (proc.type === 'checkin' && b.dep && proc.zone.gallery && b.id % GALLERY.of < GALLERY.take && b.flight.schedDep - t > GALLERY.spare) { const G = galleries(this.d).get(proc.zone.id);
+            if (G && (this.galOcc.get(proc.zone.id) ?? 0) < G.seats.length) { b.steps.unshift('gallery'); b.gal = proc.zone.id; this.galOcc.set(proc.zone.id, (this.galOcc.get(proc.zone.id) ?? 0) + 1); } }
           if (proc.type === 'security' && b.steps[0] === 'gate' && b.flight.schedDep - 25 - t > 25 && this.r() < 0.85) b.steps.unshift('shop');
           if (proc.type === 'security' && this.dutyFreeFor(b)) b.steps.unshift('dutyfree');
           this.advance(b);

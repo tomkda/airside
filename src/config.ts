@@ -388,6 +388,12 @@ export const WANT = { stand: 15, standSat: 0.2, standMax: 6, seatSat: 1, wcOf: 2
 /** v1.23: a great hall: a check-in hall of double height. Its roof stands `rise` m higher, on tall glazing; it costs
  *  `cost` a m² of floor; everyone who checks in under it is `sat` the happier. Game tuning. */
 export const GREAT = { rise: 9, cost: 900, sat: 1.5 };
+/** v1.28: a gallery in a great hall: a floor `up` m over the check-in floor along the wall away from the kerb, `depth` of
+ *  the hall's depth (`min`–`max` m), `inset` in from each end and at most `span` m long (in the middle of the wall), laid out in bays of about `bay` m as a café that looks
+ *  down on the hall. `cost` a m². After check-in, `take` in `of` passengers with `spare` minutes before departure go
+ *  up while it has a free seat, stay `stay` minutes, spend `spend` and are the happier by `sat`. A hall needs to be
+ *  `across` m deep and `long` m long to take one. Tuning: no planning standard sets these. */
+export const GALLERY = { up: 5.5, depth: 0.3, min: 8, max: 14, inset: 4, bay: 12, span: 84, cost: 1400, of: 5, take: 3, spare: 70, stay: [12, 22], spend: 9, sat: 2, across: 26, long: 40 };
 /** v1.22: a lounge tower: lounges stacked over a concourse room, each floor set back and turned a little from the one
  *  below so that it has a terrace, with an open viewing deck under a canopy on top. `floors` by default (`min`–`max`);
  *  `floorH` m a floor; `cost` a m² a floor to build; each floor above the first adds `cap` of the room's lounge places

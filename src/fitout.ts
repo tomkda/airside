@@ -9,7 +9,8 @@
 // by seat, in bays that run along the glass or square to it. A restroom core has its two rooms, screened entries,
 // cubicles, basins and a family room between.
 import { Pt, dist, segDist } from './geom';
-import { Shaped, frameOf, toWorld } from './shapes';
+import { Shaped, frameOf, toWorld, toLocal } from './shapes';
+import { GALLERY } from './config';
 
 /** One piece of furniture or wall. `box`: four corners; `disc`: a centre and `r`; `line`: two ends and `w`.
  *  `c` is its tone: 0 a wall or partition, 1 furniture, 2 a counter or desk, 3 planting, 4 a seat block (with `n`
@@ -326,4 +327,51 @@ export function towerPlate(pts: Pt[], k: number, turn: number, step: number, gro
     for (const p of q) { const d = p.x * nx + p.y * ny; if (d0 * d < 0 && Math.abs(d) > 1e-9) f = Math.min(f, Math.abs(d0 / d)); } }
   const sc = f * Math.max(0.3, 0.9 - step * k + grow);
   return q.map(p => ({ x: c.x + p.x * sc, y: c.y + p.y * sc }));
+}
+
+/** v1.28: a great hall's gallery: `bays` are its floor (each a quad: the edge over the hall first, then the wall), `land`
+ *  and `flight` the stair up to it in front of its first bay (the flight's first edge is its top), `foot` where the
+ *  stair starts on the hall floor, `furn` what stands on it, `z` its floor above the hall's. */
+export interface Gallery { bays: Pt[][]; land: Pt[]; flight: Pt[]; foot: Pt; furn: Furn[]; area: number; depth: number; z: number }
+const galMemo = new Map<string, Gallery | null>();
+/**
+ * The gallery of a great hall `z`, along the long wall away from `entry` (the middle of the edge passengers come in
+ * by: the kerb's). Null where the hall is no great hall with a gallery, or is too small for one. A café: two-tops along
+ * the balustrade looking down on the hall, round tables behind, a banquette along the wall, the counter in the middle
+ * bay. Set out on the hall's straight frame and carried onto its true shape, so it follows a bend or a twist.
+ */
+export function galleryOf(z: Shaped & { id: number; type: string; tall?: boolean; gallery?: boolean }, entry?: Pt): Gallery | null {
+  if (z.type !== 'checkin' || !z.tall || !z.gallery || z.sides || z.poly) return null;
+  const key = [z.id, z.x, z.y, z.w, z.h, z.rot ?? 0, z.bend ?? 0, z.twist ?? 0, entry ? Math.round(entry.x) + ',' + Math.round(entry.y) : ''].join('|');
+  const hit = galMemo.get(key); if (hit !== undefined) return hit;
+  const F = frameOf(z), horiz = !!(z.bend || z.taper || z.twist) || F.w >= F.h, long = horiz ? F.w : F.h, across = horiz ? F.h : F.w;
+  const done = (g: Gallery | null) => { if (galMemo.size > 400) galMemo.clear(); galMemo.set(key, g); return g; };
+  if (across < GALLERY.across || long < GALLERY.long) return done(null);
+  const P = (q: number, t: number) => toWorld(z, horiz ? { x: F.x + q, y: F.y + t } : { x: F.x + t, y: F.y + q });
+  let far = true; if (entry) { const le = toLocal(z, entry); far = (horiz ? le.y - F.y : le.x - F.x) < across / 2; }
+  const G = Math.max(GALLERY.min, Math.min(GALLERY.max, across * GALLERY.depth)), D = G - 0.5, len = Math.min(GALLERY.span, long - 2 * GALLERY.inset), start = (long - len) / 2;
+  /** A point of the gallery: `q` along it from its start, `y` in from its edge over the hall (negative: out over the hall). */
+  const A = (q: number, y: number) => P(start + q, far ? across - G + y : G - y);
+  const n = Math.max(1, Math.round(len / GALLERY.bay)), W = len / n; const furn: Furn[] = []; const bays: Pt[][] = [];
+  const cafe = Math.floor(n / 2), sx0 = 0.6, sx1 = 3.0;   // (the stair lands at the edge of the first bay, between sx0 and sx1)
+  for (let i = 0; i < n; i++) { const q0 = i * W; const at = (x: number, y: number) => A(q0 + x, y); bays.push([at(0, 0), at(W, 0), at(W, D), at(0, D)]);
+    const T = tools(W, D, at, furn, false);
+    // the balustrade: glass along the edge over the hall, open where the stair lands
+    if (i === 0) { T.line(0, 0.12, sx0, 0.12, 0.08, 6, 1.1); T.line(sx1, 0.12, W, 0.12, 0.08, 6, 1.1); } else T.line(0, 0.12, W, 0.12, 0.08, 6, 1.1);
+    if (i === 0) T.line(0, 0.12, 0, D, 0.08, 6, 1.1); if (i === n - 1) T.line(W, 0.12, W, D, 0.08, 6, 1.1);
+    // two-tops along the edge, looking down on the hall
+    for (let x = 1.6; x < W - 1; x += 2.6) if (i > 0 || x > sx1 + 1.2) T.square(x, 1.55, 0.7, 0.7, 0, false);
+    // round tables behind them, where the gallery is deep enough
+    if (D >= 8.5) for (let x = 2.2; x < W - 1.6; x += 3.6) T.round(x, D / 2 + 0.3, 0.5, 4, (hash(z.id + 'g' + i) + x) % 1.5);
+    if (i === cafe) {   // the counter, with its back bar on the wall
+      T.box(1.4, D - 3.3, W - 1.4, D - 2.5, 2, 1.1); T.box(1.4, D - 1.0, W - 1.4, D - 0.3, 1, 2.1); for (let x = 2.2; x < W - 2; x += 1.1) T.disc(x, D - 3.9, 0.18, 1, 0.75);
+    } else {   // a banquette along the wall, a small table and a chair to each pair of seats
+      const ns = Math.floor((W - 2) / 0.62); if (ns > 0) furn.push({ t: 'box', pts: [at(1, D - 1.0), at(W - 1, D - 1.0), at(W - 1, D - 0.3), at(1, D - 0.3)], c: 4, h: 0.45, n: ns, b: false });
+      for (let x = 1.7; x < W - 1.4; x += 1.86) { T.disc(x, D - 1.7, 0.3, 1, 0.75); T.chair(x, D - 2.45, 0); } } }
+  // the stair: a landing level with the gallery outside its first bay, and a flight down along the edge to the hall floor
+  const run = GALLERY.up / 0.52, y0 = -2.6, y1 = -0.1;
+  const land = [A(sx0, y0), A(sx1, y0), A(sx1, y1 + 0.2), A(sx0, y1 + 0.2)], flight = [A(sx1, y0), A(sx1, y1), A(sx1 + run, y1), A(sx1 + run, y0)];
+  furn.push({ t: 'box', pts: [...land.slice(0, 2), A(sx1 + run, y0), A(sx1 + run, y1), A(sx1, y1), A(sx0, y1)].filter((_, k) => k !== 1 && k !== 4), c: 7, h: 0.02 });
+  for (let x = sx1; x <= sx1 + run + 0.01; x += run / 16) furn.push({ t: 'line', pts: [A(x, y0), A(x, y1)], w: 0.06, c: 5, h: 0 });
+  return done({ bays, land, flight, foot: A(sx1 + run + 1.4, (y0 + y1) / 2), furn, area: len * D, depth: D, z: GALLERY.up });
 }
