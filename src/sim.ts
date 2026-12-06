@@ -4,11 +4,11 @@
 import { lounges, seatsOf, galleries } from './seating';
 import { lotPlan } from './fitout';
 import { USES, TOWER, GREAT, GALLERY } from './config';
-import { Pt, add, mul, dist, polyLen, along, rng, clamp, center, segDist } from './geom';
+import { Pt, add, mul, dist, polyLen, along, rng, clamp, center, segDist, lerpPt, pointInPoly } from './geom';
 import { COMBINE } from './combine';
 import { WANT, ROUTES, BAGS, PARK, BANK, Bank, GROUND, CLASSES, AcClass, Cls, AIRLINES, Airline, Level, SITE, TUNE, ZONES, ZoneType, ShopType, COMMERCE, GROWTH, UNLOCKS, Unlock, UnlockId, WEATHER, WeatherKind, Offer, Deal, ROADS, MOVER, YIELD } from './config';
 import { runwayExits } from './airfield';
-import { World, Derived, Zone, Gate, RunwayInfo, Wind, Route, Terminal, Shop, Flow, derive, runwayUsable, unitsOf, Frame } from './world';
+import { World, Derived, Zone, Gate, RunwayInfo, Wind, Route, Terminal, Shop, Flow, derive, runwayUsable, unitsOf, Frame, OWN_USE } from './world';
 import { wayLen, waySegs, isRingRef, ringRef } from './ways';
 import type { Head } from './frontage';
 import { FACE_ID, EAR_ID } from './frontage';
@@ -1097,6 +1097,12 @@ export class Sim {
   }
 
   /** Send a passenger toward their next step along the pedestrian network. */
+  /** v1.32: a place inside a lot, whatever its shape (a lot on a bend or in a taper is no upright rectangle, and a
+   *  shopper set down beside its middle could land next door): `s`, `t` in 0–1 across the middle of its four corners. */
+  inLot(sh: Shop, s: number, t: number): Pt {
+    if (sh.pts.length !== 4) return { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 };
+    const u = 0.2 + s * 0.6, v = 0.2 + t * 0.6; return lerpPt(lerpPt(sh.pts[0], sh.pts[1], u), lerpPt(sh.pts[3], sh.pts[2], u), v);
+  }
   advance(p: Pax) {
     const step = p.steps[0];
     if (!step) { this.finishPax(p); return; }
@@ -1157,7 +1163,18 @@ export class Sim {
         const g = p.flight.gate;
         const inward = { x: -g.outward.x, y: -g.outward.y };
         const wd = CLASSES[g.cls].gateSpacing * 0.6;
-        const spot = () => clampIn(add(add(g.door, mul(inward, 1 + this.r() * 7)), { x: (this.r() - .5) * wd * Math.abs(inward.y), y: (this.r() - .5) * wd * Math.abs(inward.x) }), g.zone);
+        // (v1.32: they wait in the gate's own lounge, anywhere on its floor, not in the shop behind it; the same three
+        //  draws as before, so the stream is where it was)
+        const Lg = lounges(this.d); const hq = Lg.byGate.get(g.id); const quad = hq !== undefined ? Lg.quads[hq] : undefined;
+        const lots = (this.d.shops.get(g.zone.id) ?? []).filter(q => !q.court && q.tenant !== 'dutyfree' && !(q.use && OWN_USE[q.use]));
+        const inLot = (q: Pt) => lots.some(o => pointInPoly(q, o.pts));
+        const old = () => clampIn(add(add(g.door, mul(inward, 1 + this.r() * 7)), { x: (this.r() - .5) * wd * Math.abs(inward.y), y: (this.r() - .5) * wd * Math.abs(inward.x) }), g.zone);
+        const band = quad ? undefined : Lg.floors.get(g.id);   // (a lounge on a bend: its corners run out along one long edge and back along the other)
+        const spot = () => {
+          if (band && band.length % 2 === 0) { const m = band.length / 2, n = band.length; const u = (0.05 + this.r() * 0.9) * (m - 1), i = Math.min(m - 2, Math.floor(u)), fr = u - i; const t0 = 0.15 + this.r() * 0.7; this.r();
+            return lerpPt(lerpPt(band[i], band[i + 1], fr), lerpPt(band[n - 1 - i], band[n - 2 - i], fr), t0); }
+          if (!quad) { let q = old(); for (let k = 0; k < 4 && inLot(q); k++) q = old(); return inLot(q) ? g.door : q; }
+          const s0 = 0.1 + this.r() * 0.8, t0 = 0.12 + this.r() * 0.76; this.r(); const a = lerpPt(quad[0], quad[1], s0), b = lerpPt(quad[3], quad[2], s0); return lerpPt(a, b, t0); };
         let target = spot();
         // (v0.36: never a spot in a courtyard or notch: another one, or else the door itself)
         for (let k = 0; k < 4 && this.d.inCut(target, g.zone.level); k++) target = spot();
@@ -1416,8 +1433,7 @@ export class Sim {
         p.stage = 'shopping'; p.since = this.t;
         p.serviceEnd = this.t + COMMERCE.dfWalk + (p.browse ? b[0] + this.r() * (b[1] - b[0]) : 0);
         this.lotLedger(sh).passed++;
-        const c = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 };
-        p.x = c.x + (this.r() - .5) * 14; p.y = c.y + (this.r() - .5) * 10;
+        const q = this.inLot(sh, this.r(), this.r()); p.x = q.x; p.y = q.y;
         return;
       }
       case 'gallery': {
@@ -1428,8 +1444,7 @@ export class Sim {
       case 'shop': {
         const sh = p.shop!; const m = p.deck ? TOWER.deckStay : TUNE.shops[sh.type].min;
         p.stage = 'shopping'; p.since = this.t; p.serviceEnd = this.t + m[0] + this.r() * (m[1] - m[0]);
-        const c = { x: (sh.pts[0].x + sh.pts[2].x) / 2, y: (sh.pts[0].y + sh.pts[2].y) / 2 };
-        p.x = c.x + (this.r() - .5) * 8; p.y = c.y + (this.r() - .5) * 6;
+        const q = this.inLot(sh, this.r(), this.r()); p.x = q.x; p.y = q.y;
         return;
       }
       case 'gate': p.stage = 'dwell'; p.since = this.t; this.settle(p); return;

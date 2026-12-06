@@ -6,7 +6,7 @@ import {
   rectsOverlap, intersectRect, inRect, rectSegDist, rectCorners, clampToRect, segIntersection, segsIntersect, pointInPoly, deg, segDist,
   polyLen, along,
 } from './geom';
-import { STYLES, Style, FOOT, LEVELS, GROUND, ZONES, ZoneType, Level, SITE, TUNE, MOVER, PIER, HALL, CLASSES, Cls, rwyClass, TAXI_CLASSES, ROAD_LANES, WALK, ROADS, FRONTAGE, ShopType, TenantId, SITES, GROWTH, APRON, AREA, COMMERCE as SC, CURVE_MIN , HIGHWAY, GREAT } from './config';
+import { STYLES, Style, FOOT, LEVELS, GROUND, ZONES, ZoneType, Level, SITE, TUNE, MOVER, PIER, HALL, CLASSES, Cls, rwyClass, TAXI_CLASSES, ROAD_LANES, WALK, ROADS, FRONTAGE, ShopType, TenantId, SITES, GROWTH, APRON, AREA, COMMERCE as SC, CURVE_MIN , HIGHWAY, GREAT, CIRC } from './config';
 import { combosOf, Combo } from './combine';
 import { autoFrontage, autoForecourt, curbCuts, autoWalks, autoRoads, trainLinks, SELF_CONNECT, AutoTag, DeckSpan, FrontGuide, Head } from './frontage';
 import { NSeg, Net, buildNet, dijkstra, allPairs, nearestNode } from './net';
@@ -315,6 +315,7 @@ export interface Derived {
   isTrainNode(p: Pt): boolean;
   zoneAt(p: Pt, lv: Level): Zone | undefined;
   pedRoute(p: Pt, lv: Level, q: Pt, lvq: Level): Route | null;
+  /** v1.32: walks that had a room in the way (`round`) and those of them no way round was found for (`none`), counted as routes are asked for */ circ: { round: number; none: number };
   /** v0.36: is this point inside a cut-out that takes floor from a building, on this level? */
   inCut(p: Pt, lv: Level): boolean;
   zoneReach(a: number, b: number): boolean;
@@ -727,7 +728,7 @@ export function derive(drawn: World): Derived {
         const [p0, p1, p2, p3] = sh.pts; const fr = (dist(p0, p1) + dist(p3, p2)) / 2, dp = (dist(p0, p3) + dist(p1, p2)) / 2;
         sh.depth = dp; sh.frontage = fr; sh.area = fr * dp;
       }
-      if (z.taper) C.shops = C.shops.filter(sh => sh.depth >= 1.5);   // (a lot squeezed out at a narrow end is no lot)
+      if (z.taper) C.shops = C.shops.filter(sh => sh.depth >= 1.5 && (sh.pts.length !== 4 || Math.min(Math.hypot(sh.pts[0].x - sh.pts[3].x, sh.pts[0].y - sh.pts[3].y), Math.hypot(sh.pts[1].x - sh.pts[2].x, sh.pts[1].y - sh.pts[2].y)) >= 1.5));   // (a lot squeezed out at a narrow end is no lot)
       if (z.taper) { C.budget.commerce = C.shops.reduce((t, sh) => t + sh.area, 0); C.budget.lots = C.shops.length; C.budget.window = C.shops.filter(sh => sh.window).length; }
       for (const it of C.items) it.pts = it.closed || it.k === 'spine' || it.k === 'lane' ? bendPath(z, it.pts, !!it.closed) : it.pts.map(p => toWorld(z, p));
     } else C = carveConcourse(z, world, gates);
@@ -738,7 +739,10 @@ export function derive(drawn: World): Derived {
   for (const [id, list] of shops) {
     const z = world.zones.find(q => q.id === id)!;
     const into = world.zones.filter(o => o.id !== id && o.level === z.level && (o.type === 'concourse' || o.type === 'security') && (shaped(o) || shaped(z)) && zonesOverlap(z, o, 24));
-    if (into.length) shops.set(id, list.filter(sh => !into.some(o => inZone(polyCentre(sh.pts), o))));
+    // (v1.32: nor a lot with a corner in the other building, nor one within a few metres of where the two join on
+    //  foot: the join is a way through, and a shop standing on it would be walked through)
+    const joins = into.map(o => { const ov = overlapOf(z, o, 24); return ov ? polyCentre(ov) : null; }).filter((q): q is Pt => !!q);
+    if (into.length) shops.set(id, list.filter(sh => !into.some(o => inZone(polyCentre(sh.pts), o) || (sh.tenant !== 'dutyfree' && sh.pts.some(q => inZone(q, o)))) && !(sh.tenant !== 'dutyfree' && joins.some(c => pointInPoly(c, sh.pts) || sh.pts.some((q, i) => segDist(c, q, sh.pts[(i + 1) % sh.pts.length]) < CIRC.mouthMin)))));
   }
   // v0.25: and no lot stands in a space the building keeps for itself (a junction hall, food court or garden)
   if (junctions.length) for (const [id, list] of shops) {
@@ -1052,7 +1056,12 @@ export function derive(drawn: World): Derived {
     const stns = new Map<number, { z: Zone; p: Pt; n: number }>();
     {
       const deg = new Map<number, number>(); for (const q of pairs) for (const z of [q.a, q.b]) deg.set(z.id, (deg.get(z.id) ?? 0) + 1);
-      const place = (z: Zone, p: Pt) => { const s = { z, p, n: ped.push({ p, level: z.level, zones: [z.id] }) - 1 }; stns.set(z.id, s); tKeys.add(tKey(p)); return s; };
+      // (v1.32: a station never stands in a shop or a restroom core: from where it would be, towards the building's
+      //  middle, the first place on open floor)
+      const walled = (z: Zone, p: Pt) => { const ps = [p, { x: p.x + 1.5, y: p.y }, { x: p.x - 1.5, y: p.y }, { x: p.x, y: p.y + 1.5 }, { x: p.x, y: p.y - 1.5 }];
+        return (shops.get(z.id) ?? []).some(sh => !sh.court && sh.tenant !== 'dutyfree' && !(sh.use && OWN_USE[sh.use]) && ps.some(q => pointInPoly(q, sh.pts))) || (bandItems.get(z.id) ?? []).some(it => it.k === 'wc' && it.closed && it.pts.length >= 3 && ps.some(q => pointInPoly(q, it.pts))); };
+      const openFloor = (z: Zone, p: Pt) => { if (!walled(z, p)) return p; const h = z.sides ? centreOf(z) : heart(z); const L = dist(p, h); for (let k = 2; k < L; k += 2) { const q = lerpPt(p, h, k / L); if (!walled(z, q)) return q; } return p; };
+      const place = (z: Zone, p0: Pt) => { const p = openFloor(z, p0); const s = { z, p, n: ped.push({ p, level: z.level, zones: [z.id] }) - 1 }; stns.set(z.id, s); tKeys.add(tKey(p)); return s; };
       // (a middle station keeps off the floor a cut-out took, and 6 m clear of it: along the centreline from the
       //  middle, the nearest point clear; else at the end nearer its partner, as a single mover's is)
       const inVoid = (p: Pt, lv: number) => shells.some(sh => sh.level === lv && sh.voids?.some(v => [p, { x: p.x + 6, y: p.y }, { x: p.x - 6, y: p.y }, { x: p.x, y: p.y + 6 }, { x: p.x, y: p.y - 6 }].some(q => pointInPoly(q, v))));
@@ -1200,9 +1209,12 @@ export function derive(drawn: World): Derived {
       const z = la === lb ? bent.find(q => q.level === la && inZone(a, q, 1) && inZone(b, q, 1)) : undefined;
       if (z) {
         const ua = toLocal(z, a), ub = toLocal(z, b); const F = frameOf(z); const k = Math.floor(Math.abs(ub.x - ua.x) / 24);
+        // (v1.32: the walk's own centreline, which is not the building's where only one wall has gates)
+        const bg = budgets.get(z.id); const mid = F.y + (bg?.horiz && bg.spineV !== undefined ? bg.spineV : F.h / 2);
         // drift to the centreline over the first and last stretch, and keep to it in between
         let prev = a, walked = 0;
-        for (let j = 1; j <= k; j++) { const t = j / (k + 1); const w = Math.min(1, t * (k + 1) / 2, (1 - t) * (k + 1) / 2); const y0 = ua.y + (ub.y - ua.y) * t; const q = toWorld(z, { x: ua.x + (ub.x - ua.x) * t, y: y0 + (F.y + F.h / 2 - y0) * w }); pts.push(q); lvs.push(lb); walked += dist(prev, q); prev = q; }
+        for (let j = 1; j <= k; j++) { const t = j / (k + 1); const w = z.type === 'concourse' ? 1 : Math.min(1, t * (k + 1) / 2, (1 - t) * (k + 1) / 2);   // (v1.32: in a concourse straight onto the walk: a point half way to it would stand in the lots)
+          const y0 = ua.y + (ub.y - ua.y) * t; const q = toWorld(z, { x: ua.x + (ub.x - ua.x) * t, y: y0 + (mid - y0) * w }); pts.push(q); lvs.push(lb); walked += dist(prev, q); prev = q; }
         if (k) extra += walked + dist(prev, b) - dist(a, b);   // the walk round the bend is longer than the chord the route was costed on
       }
       pts.push(b); lvs.push(lb); a = b; la = lb;
@@ -1273,9 +1285,105 @@ export function derive(drawn: World): Derived {
     }
     return extra || rp.some((p, i) => p !== r.pts[i]) ? { pts, lvs, len: r.len + extra } : r;
   };
+  // v1.32: and no one walks through a room. A shop, restaurant, lounge or restroom core is walled: a leg that crosses
+  // one goes round it by the shortest way past the corners of the rooms in its way (set `CIRC.off` out, kept where they
+  // stand on floor and in no other room), found as `skirt` finds its way round a courtyard. Only the rooms a way
+  // actually meets are searched, so a walk along the concourse costs a handful of corners. The airport's own open
+  // rooms (seating, a garden, a square), walk-through duty free and a court's counters are not walls. A leg with no
+  // way round is left as it was: nobody is stranded by a shopfront.
+  type Room = { level: number; box: Rect; pts: Pt[]; wall: Pt[]; nodes: Pt[]; door?: Pt; /** a gate lounge: open to the walk, and a corner may stand just inside it */ open?: boolean };
+  type RoomNet = { rooms: Room[]; near: (x0: number, y0: number, x1: number, y1: number, lv: number) => Room[]; V: Pt[]; lv: number[]; home: Room[][]; adj: number[][]; adjW: number[][]; cells: Map<string, number[]> };
+  const RG = 48;   // (the grid rooms and corners are looked up by, m)
+  /** legs that had a room in the way, and those of them no way round was found for (they are walked straight) */
+  const circ = { round: 0, none: 0 };
+  let roomNet: RoomNet | null = null; let scratch: { g: Float64Array; h: Float64Array; pv: Int32Array; seen: Int32Array; done: Int32Array; gen: number } | null = null;
+  const inBox = (p: Pt, o: Room) => p.x > o.box.x && p.x < o.box.x + o.box.w && p.y > o.box.y && p.y < o.box.y + o.box.h;
+  const roomsNow = (): RoomNet => {
+    if (roomNet) return roomNet;
+    const raw: { level: number; pts: Pt[]; door?: Pt; open?: boolean }[] = [];
+    for (const [, shs] of shops) for (const sh of shs) { if (sh.pts.length < 3 || sh.court || sh.tenant === 'dutyfree' || (sh.use && OWN_USE[sh.use])) continue; raw.push({ level: sh.zone.level, pts: sh.pts, door: sh.door }); }
+    // (a restroom core is a room; so is a gate lounge to anyone not bound for it or coming out of it)
+    for (const [id, its] of bandItems) { const z = zs.find(q => q.id === id); if (z) for (const it of its) if ((it.k === 'wc' || it.k === 'hold') && it.closed && it.pts.length >= 3) raw.push({ level: z.level, pts: it.pts, open: it.k === 'hold' }); }
+    const grow = (pts: Pt[], d: number) => { const n = pts.length; const ccw = pts.reduce((t, p, i) => t + (p.x * pts[(i + 1) % n].y - pts[(i + 1) % n].x * p.y), 0) > 0;
+      return pts.map((p, i) => { const a = pts[(i + n - 1) % n], b = pts[(i + 1) % n]; const e0 = norm(sub(p, a)), e1 = norm(sub(b, p)); const out = (e: Pt) => (ccw ? { x: e.y, y: -e.x } : { x: -e.y, y: e.x });
+        const m = norm(add(out(e0), out(e1))); const c = Math.max(0.35, dot(m, out(e0))); return add(p, mul(m, d / c)); }); };
+    const rooms: Room[] = raw.map(r => { const wall = grow(r.pts, CIRC.clear); const xs = wall.map(q => q.x), ys = wall.map(q => q.y); const x = Math.min(...xs), y = Math.min(...ys);
+      return { level: r.level, pts: r.pts, wall, box: { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }, nodes: grow(r.pts, CIRC.off), door: r.door, open: r.open }; });
+    // (and the floor a cut-out took is in the way like any room: its wall and corners as `skirt` has them)
+    for (const c of skirtCuts) { const xs = c.wall.map(q => q.x), ys = c.wall.map(q => q.y); const x = Math.min(...xs), y = Math.min(...ys); rooms.push({ level: c.level, pts: c.pts, wall: c.wall, box: { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }, nodes: c.nodes.slice() }); }
+    const grid = new Map<string, Room[]>();
+    for (const o of rooms) for (let i = Math.floor(o.box.x / RG); i <= Math.floor((o.box.x + o.box.w) / RG); i++) for (let j = Math.floor(o.box.y / RG); j <= Math.floor((o.box.y + o.box.h) / RG); j++) { const k = o.level + ':' + i + ':' + j; (grid.get(k) ?? grid.set(k, []).get(k)!).push(o); }
+    const near = (x0: number, y0: number, x1: number, y1: number, lv: number) => { const out: Room[] = [];
+      for (let i = Math.floor(x0 / RG); i <= Math.floor(x1 / RG); i++) for (let j = Math.floor(y0 / RG); j <= Math.floor(y1 / RG); j++) for (const o of grid.get(lv + ':' + i + ':' + j) ?? []) if (o.box.x < x1 && o.box.x + o.box.w > x0 && o.box.y < y1 && o.box.y + o.box.h > y0 && !out.includes(o)) out.push(o); return out; };
+    // (a corner that lands in another room is no place to turn, unless that room is a lounge: the corner at the end of
+    //  an aisle stands just inside the lounge it leads to, its `home`, and is how that lounge is entered)
+    const V: Pt[] = [], lv: number[] = [], home: Room[][] = [];
+    for (const r of rooms) { const keep: Pt[] = [];
+      for (const p of r.nodes) { if (!onFloor(p, r.level)) continue; const inside = near(p.x - 0.01, p.y - 0.01, p.x + 0.01, p.y + 0.01, r.level).filter(o => o !== r && pointInPoly(p, o.wall)); if (inside.some(o => !o.open)) continue;
+        keep.push(p); V.push(p); lv.push(r.level); home.push(inside); }
+      r.nodes = keep; }
+    // (which corners see which, up to `CIRC.sight` apart: a walk along a row of shopfronts is a chain of them)
+    const cells = new Map<string, number[]>(); V.forEach((p, i) => { const k = lv[i] + ':' + Math.floor(p.x / RG) + ':' + Math.floor(p.y / RG); (cells.get(k) ?? cells.set(k, []).get(k)!).push(i); });
+    const adj: number[][] = V.map(() => []), adjW: number[][] = V.map(() => []); const R = CIRC.sight; const span = Math.ceil(R / RG);
+    V.forEach((p, i) => { const ci = Math.floor(p.x / RG), cj = Math.floor(p.y / RG);
+      for (let di = -span; di <= span; di++) for (let dj = -span; dj <= span; dj++) for (const k of cells.get(lv[i] + ':' + (ci + di) + ':' + (cj + dj)) ?? []) { if (k <= i) continue; const q = V[k]; const dd = dist(p, q); if (dd > R || dd < 0.05) continue;
+        if (home[i].length && home[k].length && dd > CIRC.aisle + 4) continue;   // (never along the inside of the lounges from one aisle to the next)
+        // (a corner in a lounge is reached from outside it: the line to it is tested short of it, so it may end just
+        //  inside that lounge but never runs along it; two such corners across one aisle see each other)
+        const both = home[i].length > 0 && home[k].length > 0; const pull = (u: Pt, v: Pt, h: Room[]) => (h.length && !both && dd > 2 * CIRC.pull ? lerpPt(u, v, CIRC.pull / dd) : u); const p1 = pull(p, q, home[i]), q1 = pull(q, p, home[k]);
+        if (near(Math.min(p.x, q.x), Math.min(p.y, q.y), Math.max(p.x, q.x), Math.max(p.y, q.y), lv[i]).some(o => !(both && (home[i].includes(o) || home[k].includes(o))) && crosses(p1, q1, o.wall)) || !onFloor(lerpPt(p, q, 0.5), lv[i])) continue; adj[i].push(k); adj[k].push(i); adjW[i].push(dd); adjW[k].push(dd); } });
+    return (roomNet = { rooms, near, V, lv, home, adj, adjW, cells });
+  };
+  const aisle = (from: Pt, lv0: Level, r: Route | null): Route | null => {
+    if (!r) return r; const N = roomsNow(); const rooms = N.rooms; if (!rooms.length) return r;
+    const isTrain = (p: Pt) => tKeys.has(tKey(p));
+    /** the way from a to b round the rooms between them: the points to pass and its length, or null if b is in plain sight or there is no way */
+    const round = (a: Pt, b: Pt, lv: number): { via: Pt[]; len: number } | null => {
+      // (a room an end of the leg stands in is its own: it is left and entered by its door, below)
+      const own = [...N.near(a.x - 0.01, a.y - 0.01, a.x + 0.01, a.y + 0.01, lv), ...N.near(b.x - 0.01, b.y - 0.01, b.x + 0.01, b.y + 0.01, lv)].filter(o => pointInPoly(a, o.wall) || pointInPoly(b, o.wall));
+      const blocked = (u: Pt, v: Pt, also?: Room[]) => N.near(Math.min(u.x, v.x), Math.min(u.y, v.y), Math.max(u.x, v.x), Math.max(u.y, v.y), lv).some(o => !own.includes(o) && !(also && also.includes(o)) && crosses(u, v, o.wall));
+      if (!blocked(a, b)) return null;
+      circ.round++;
+      const sees = (p: Pt) => { const out: number[] = []; for (const R of [CIRC.sight, CIRC.sight * 3]) { const ci0 = Math.floor((p.x - R) / RG), ci1 = Math.floor((p.x + R) / RG), cj0 = Math.floor((p.y - R) / RG), cj1 = Math.floor((p.y + R) / RG);
+          for (let i = ci0; i <= ci1; i++) for (let j = cj0; j <= cj1; j++) for (const k of N.cells.get(lv + ':' + i + ':' + j) ?? []) if (dist(p, N.V[k]) <= R && !(N.home[k].length && !N.home[k].some(o => own.includes(o)) && dist(p, N.V[k]) > 2 * CIRC.pull ? blocked(p, lerpPt(N.V[k], p, CIRC.pull / dist(p, N.V[k]))) : blocked(p, N.V[k], N.home[k])) && onFloor(lerpPt(p, N.V[k], 0.5), lv)) out.push(k);
+          if (out.length) break; } return out; };
+      const S = sees(a), T = new Set(sees(b)); if (!S.length || !T.size) { circ.none++; return null; }
+      // (A* over the corners, a binary heap by distance walked plus the straight line left)
+      if (!scratch || scratch.g.length !== N.V.length) scratch = { g: new Float64Array(N.V.length), h: new Float64Array(N.V.length), pv: new Int32Array(N.V.length), seen: new Int32Array(N.V.length), done: new Int32Array(N.V.length), gen: 0 };
+      const W = scratch; const gen = ++W.gen; const heap: [number, number][] = [];
+      const hOf = (k: number) => { if (W.seen[k] !== gen) { W.seen[k] = gen; W.g[k] = Infinity; W.h[k] = dist(N.V[k], b); } return W.h[k]; };
+      const push = (f: number, k: number) => { heap.push([f, k]); let i = heap.length - 1; while (i > 0) { const up = (i - 1) >> 1; if (heap[up][0] <= heap[i][0]) break; [heap[up], heap[i]] = [heap[i], heap[up]]; i = up; } };
+      const pop = () => { const top = heap[0]; const last = heap.pop()!; if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, rr = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (rr < heap.length && heap[rr][0] < heap[m][0]) m = rr; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+      for (const k of S) { const h = hOf(k); const c = dist(a, N.V[k]); W.g[k] = c; W.pv[k] = -1; push(c + h, k); }
+      let end = -1, best = Infinity;
+      while (heap.length) { const [f, u] = pop(); if (f >= best) break; if (W.done[u] === gen) continue; W.done[u] = gen; const gu = W.g[u];
+        if (T.has(u)) { const c = gu + W.h[u]; if (c < best) { best = c; end = u; } }
+        const au = N.adj[u], wu = N.adjW[u]; for (let j = 0; j < au.length; j++) { const k = au[j]; if (W.done[k] === gen) continue; const h = hOf(k); const c = gu + wu[j]; if (c < W.g[k]) { W.g[k] = c; W.pv[k] = u; push(c + h, k); } } }
+      if (end < 0) { circ.none++; return null; }
+      const via: Pt[] = []; for (let k = end; k >= 0; k = W.pv[k]) via.unshift(N.V[k]);
+      // (corners in a row that see past each other are dropped: the walk is cut straight where it can be)
+      for (let i = 0; i + 2 < via.length + 2;) { const seq = [a, ...via, b]; if (i + 2 >= seq.length) break; if (!blocked(seq[i], seq[i + 2]) && onFloor(lerpPt(seq[i], seq[i + 2], 0.5), lv)) via.splice(i, 1); else i++; }
+      let len = 0, u = a; for (const v of [...via, b]) { len += dist(u, v); u = v; }
+      return { via, len };
+    };
+    const roomOf = (p: Pt, lv: number) => rooms.find(o => o.level === lv && o.door && inBox(p, o) && pointInPoly(p, o.pts));
+    const pts: Pt[] = [], lvs: Level[] = []; let a = from, la = lv0, extra = 0, changed = false;
+    for (let i = 0; i < r.pts.length; i++) {
+      const b = r.pts[i], lb = r.lvs[i];
+      if (la === lb && !(isTrain(a) && isTrain(b)) && dist(a, b) > 0.5) {
+        // (out of a room by its door, and into one by its door)
+        const ra = roomOf(a, la), rb = roomOf(b, la); const seq = [a]; if (ra && ra !== rb) seq.push(ra.door!); if (rb && rb !== ra) seq.push(rb.door!); seq.push(b);
+        let len = 0, any = seq.length > 2;
+        for (let k = 0; k + 1 < seq.length; k++) { const w = round(seq[k], seq[k + 1], la); if (w) { any = true; len += w.len; for (const q of w.via) { pts.push(q); lvs.push(lb); } } else len += dist(seq[k], seq[k + 1]); if (k + 2 < seq.length) { pts.push(seq[k + 1]); lvs.push(lb); } }
+        if (any) { extra += len - dist(a, b); changed = true; }
+      }
+      pts.push(b); lvs.push(lb); a = b; la = lb;
+    }
+    return changed ? { pts, lvs, len: r.len + extra } : r;
+  };
   const pedRoute = (p: Pt, lv: Level, q: Pt, lvq: Level): Route | null => {
     const za = zoneAt(p, lv), zb = zoneAt(q, lvq);
-    if (za && zb && za.id === zb.id) return skirt(p, lv, thread(p, lv, { pts: [q], lvs: [lvq], len: dist(p, q) }));   // (null if a cut-out has cut the way)
+    if (za && zb && za.id === zb.id) return aisle(p, lv, skirt(p, lv, thread(p, lv, { pts: [q], lvs: [lvq], len: dist(p, q) })));   // (null if a cut-out has cut the way)
     const S = za ? (byZone.get(za.id) ?? []).map(n => ({ n, c: dist(p, ped[n].p) })) : nearPed(p, lv);
     const T = zb ? (byZone.get(zb.id) ?? []).map(n => ({ n, c: dist(q, ped[n].p) })) : nearPed(q, lvq);
     let best = Infinity, bs = -1, bt = -1;
@@ -1285,7 +1393,7 @@ export function derive(drawn: World): Derived {
     let i = bs, guard = 0;
     while (i !== bt && guard++ < 2000) { i = nxt[i * N + bt]; pts.push(ped[i].p); lvs.push(ped[i].level); }
     pts.push(q); lvs.push(lvq);
-    return skirt(p, lv, thread(p, lv, { pts, lvs, len: best }));
+    return aisle(p, lv, skirt(p, lv, thread(p, lv, { pts, lvs, len: best })));
   };
 
   // ---- Road network: the highway plus player roads; curbs and lots attach where a road ends.
@@ -1513,7 +1621,7 @@ export function derive(drawn: World): Derived {
   return {
     runways, aprons, gates, shells, shellOf, junctions, pads: GA.pads, air, airExtra, taxiLabels, taxiLetter, hotspots, cores, ped,
     road, hwyEnds, hwyOuts, interchanges: IXR.list, ixRefs: IXR.refs, bridges: IXR.decks, attach, roadOK, crosswalks, footbridges, combos, groundWalks, units, frames, issues, links, longest, maxCls, coverage,
-    zoneAt, pedRoute, inCut: (p: Pt, lv: Level) => !!inWall(p, lv) && !onFloor(p, lv), zoneReach, gateUsable, shops, terminals, termOf, gateLetter, gateSlots: GA.slots, gateGuides: GA.guides, lease, budgets,   // (inCut: in a cut-out, and off the floor: a notch's rounded corners keep a little of it)
+    zoneAt, pedRoute, circ, inCut: (p: Pt, lv: Level) => !!inWall(p, lv) && !onFloor(p, lv), zoneReach, gateUsable, shops, terminals, termOf, gateLetter, gateSlots: GA.slots, gateGuides: GA.guides, lease, budgets,   // (inCut: in a cut-out, and off the floor: a notch's rounded corners keep a little of it)
     zones: zs, decks: FR.decks, frontGuides: FR.guides, autoWalks: laid,
     roadPieces: pieces, rounds, heads, rampRefs: new Set(fore.filter(w => w.fore === 'ramp').map(w => w.id)),
     wayPieces: source.ways.filter(w => w.kind !== 'road'), autoRoads: laidRoads, trainLinks: [...tLinks.map(l => ({ a: center(l.a), b: center(l.b) })), ...movers.map(m => ({ ...m, apm: true }))], served, isTrainNode: (p: Pt) => tKeys.has(tKey(p)),

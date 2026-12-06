@@ -1,6 +1,6 @@
 {
   "name": "airside",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "private": true,
   "description": "Airside: airport builder / simulator, browser alpha",
   "type": "module",
@@ -9,7 +9,7 @@
     "dev": "node scripts/build.mjs --watch",
     "check": "tsc --noEmit",
     "simtest": "node scripts/simtest.mjs",
-    "test": "node scripts/simtest.mjs && node scripts/terminals.mjs && node scripts/stress.mjs && node scripts/growth.mjs && node scripts/roads.mjs && node scripts/halls.mjs && node scripts/satellites.mjs && node scripts/piers.mjs && node scripts/aprons.mjs && node scripts/curves.mjs && node scripts/ground.mjs && node scripts/advisor.mjs && node scripts/banks.mjs && node scripts/forecourts.mjs",
+    "test": "node scripts/simtest.mjs && node scripts/terminals.mjs && node scripts/stress.mjs && node scripts/growth.mjs && node scripts/roads.mjs && node scripts/halls.mjs && node scripts/satellites.mjs && node scripts/piers.mjs && node scripts/aprons.mjs && node scripts/curves.mjs && node scripts/ground.mjs && node scripts/advisor.mjs && node scripts/banks.mjs && node scripts/forecourts.mjs && node scripts/circulation.mjs",
     "shot": "node scripts/shot.cjs"
   },
   "devDependencies": {
