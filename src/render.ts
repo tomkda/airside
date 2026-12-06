@@ -6,7 +6,7 @@ import { runwayExits } from './airfield';
 import { Pt, Rect, add, mul, sub, norm, clamp, center, dist, sliceLine, offsetLine, polyLen, along, ribbon, segDist } from './geom';
 import { PAL, SITE, ZONES, LEVELS, Level, TUNE, TAXI_CLASSES, CLASSES, COMMERCE, FRONTAGE, Lod, GROWTH, WeatherKind, MOVER, LOS, STYLES, Style, FOOT , HIGHWAY } from './config';
 import { Los, losKind, losNow, losDay } from './los';
-import type { Sim, Flight } from './sim';
+import type { Sim, Flight, Pax } from './sim';
 import { Zone, Shop, Frame, WayKind, wayWidth, runwayWidth, siteOf, padRect } from './world';
 import type { LItem } from './layout';
 import { Renderer3D } from './render3d';
@@ -69,6 +69,8 @@ export class Renderer {
   liveEdit = false;
   /** v0.66: the line of the section being shown, drawn on the plan as A–A */
   section: { a: Pt; b: Pt } | null = null;
+  /** v1.29: the passenger the player has pinned (ui.ts sets it; drawn with a ring and the way ahead of them) */
+  pinned: Pax | null = null;
   r3?: Renderer3D;
   weather: WeatherKind = 'clear';
   /** v0.9 feedback: modules pulse as they appear, and what you spent floats up from where you built. */
@@ -187,6 +189,7 @@ export class Renderer {
       this.r3.draw(sim, this.nightness(sim.t));
       if (this.weather !== 'fog') this.drawWeather(sim);
       this.drawGrips(sim);   // (v0.43: a selected building's grips, on its roof)
+      this.drawPin(sim);
       this.drawFloaters();
       return;
     }
@@ -224,6 +227,7 @@ export class Renderer {
       const dd = norm(sub(b, a)); for (const [q, sg] of [[a, 1], [b, -1]] as [Pt, number][]) { const m = add(q, mul(dd, sg * 14)); this.label('A', m, 0, 13, '#B0472B', { weight: 800, bg: 'rgba(244,237,223,0.9)' }); }
     }
     this.drawGrips(sim);
+    this.drawPin(sim);
     this.drawGhost();
     this.drawPulses(sim);
 
@@ -1693,6 +1697,49 @@ export class Renderer {
       for (const p of sim.pax) if (p.stage === 'stuck' && (p.level === this.level || !tilted)) { const [x, y] = this.P(p.x, p.y, tilted ? LEVELS[p.level].z1 : 0); g.moveTo(x + r + 2.5, y); g.arc(x, y, r + 2.5, 0, Math.PI * 2); }
       g.stroke();
     }
+  }
+
+  /** v1.29: where a passenger is drawn (their seat if they have one drawn), and how high in the model. */
+  paxSpot(sim: Sim, p: Pax): { x: number; y: number; z: number } {
+    const tilted = this.tilt > 0.02;
+    if (this.mode3d) {
+      const st = this.lod === 'terminal' || p.shop?.use === 'tower' ? seating(sim).get(p.id) : undefined;
+      if (st && this.lod !== 'terminal' && st.up === undefined) return { x: p.x, y: p.y, z: LEVELS[p.level].z0 + 0.5 };
+      const z = st?.up !== undefined && this.lod !== 'terminal' ? LEVELS[p.level].z1 + st.up * TOWER.floorH + 0.1 : LEVELS[p.level].z0 + (st?.z ?? 0);
+      return { x: st ? st.x : p.x, y: st ? st.y : p.y, z: z + 0.5 };
+    }
+    const st = this.cam.zoom > FIT_ZOOM && !tilted ? seating(sim).get(p.id) : undefined; const at = st ?? p;
+    const indoor = sim.d.zones.some(q => ZONES[q.type].terminal && q.level === p.level && at.x >= q.x && at.x <= q.x + q.w && at.y >= q.y && at.y <= q.y + q.h);
+    return { x: at.x, y: at.y, z: tilted && indoor ? LEVELS[p.level].z1 : 0 };
+  }
+  /** v1.29: the pinned passenger: a ring round them, the way ahead of them dashed, and a short tag. On the overlay, so in the plan and the model alike. */
+  drawPin(sim: Sim) {
+    const p = this.pinned; if (!p || p.stage === 'done' || p.ride) return;
+    const g = this.ctx; const at = this.paxSpot(sim, p); const [x, y] = this.P(at.x, at.y, at.z);
+    if (!isFinite(x) || !isFinite(y)) return;
+    const shown = this.mode3d || this.lod !== 'terminal' || p.level === this.level || this.tilt > 0.02;
+    const col = p.mood === 2 ? PAL.bad : p.mood === 1 ? PAL.warn : '#B0472B';
+    g.save();
+    // the way ahead: from where they stand through the rest of their route (each point at its own level's floor in the model)
+    if (p.stage === 'walk' && p.path.length) {
+      g.setLineDash([5, 4]); g.strokeStyle = col; g.lineWidth = 1.4; g.globalAlpha = 0.75; g.beginPath(); g.moveTo(x, y); let pen = true;
+      for (let k = 0; k < p.path.length; k++) {
+        const q = p.path[k]; const lv = p.pathLv[k] ?? p.level;
+        if (!this.mode3d && this.lod === 'terminal' && this.tilt <= 0.02 && lv !== this.level) { pen = false; continue; }
+        const [qx, qy] = this.P(q.x, q.y, this.mode3d ? LEVELS[lv].z0 + 0.5 : at.z);
+        if (!isFinite(qx) || !isFinite(qy)) { pen = false; continue; }
+        if (pen) g.lineTo(qx, qy); else { g.moveTo(qx, qy); pen = true; }
+      }
+      g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+    }
+    const r = this.mode3d ? 9 : clamp(1.6 * this.cam.zoom, 7, 16); const beat = 1 + 0.12 * Math.sin(performance.now() / 260);
+    g.globalAlpha = shown ? 1 : 0.45;
+    g.strokeStyle = 'rgba(255,248,236,0.95)'; g.lineWidth = 4; g.beginPath(); g.arc(x, y, r * beat, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r * beat, 0, Math.PI * 2); g.stroke();
+    const tag = `${p.flight.code}${shown ? '' : ' · Level ' + (p.level + 1)}`;
+    g.font = '600 10px "Spline Sans Mono", ui-monospace, monospace'; const w = g.measureText(tag).width + 10;
+    g.fillStyle = col; g.fillRect(x - w / 2, y - r - 20, w, 14); g.fillStyle = '#FFF8EC'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(tag, x, y - r - 12.5);
+    g.restore();
   }
 
   drawAircraft(sim: Sim) {

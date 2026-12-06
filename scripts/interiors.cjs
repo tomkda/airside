@@ -91,6 +91,32 @@ const path = require('path');
     return { free: g.sim.d.shells.some(sh => sh.cut), open: g.sim.d.terminals[0].active }; });
   const fr0 = await setStyle(0), frW = await setStyle(4), frF = await setStyle(5);
   check(`a free building with a courtyard has the wave and the fold over its whole outline (${[fr0, frW, frF].map(t => t.shellRoof)} vertices), the terminal open`, fr.free && fr.open && fr0.shellRoof === 0 && frW.shellRoof > 3000 && frF.shellRoof > 1000);
+  // v1.29: a passenger pinned by a click, in the plan and in the model: the card tells their journey, Follow carries the view, Esc lets go
+  await p.evaluate(() => { const g = window.__game; g.ui.set3d(false); g.sim.world.sites.forEach(s => (s.style = 0)); g.ui.changed(); g.ui.setLod('terminal', g.sim.world.sites[0].id); g.ui.setLevel(1); g.ctl.paused = true; while (g.sim.t < 10 * 60) g.sim.step(0.25); });
+  await p.waitForTimeout(400);
+  const who = await p.evaluate(() => { const g = window.__game; const w = g.sim.pax.filter(q => q.dep && q.level === 1 && q.stage === 'walk' && q.path.length > 2 && !q.ride).sort((a, b) => b.path.length - a.path.length)[0]; g.ui.setTool('select'); g.ren.cam = { x: w.x + 30, y: w.y + 20, zoom: 5 }; return { id: w.id, x: w.x, y: w.y }; });
+  await p.waitForTimeout(300);
+  const at = await p.evaluate(({ x, y }) => { const g = window.__game; const [sx, sy] = g.ren.P(x, y, 0); const r = g.ren.canvas.getBoundingClientRect(); return { x: r.left + sx, y: r.top + sy }; }, who);
+  await p.mouse.move(at.x, at.y); await p.waitForTimeout(150);
+  const hov = await p.evaluate(() => document.querySelector('#hint').textContent);
+  await p.mouse.click(at.x, at.y); await p.waitForTimeout(300);
+  const c1 = await p.evaluate(() => { const g = window.__game, el = document.querySelector('#pax'); return { pinned: g.ui.pinned?.id, shown: !el.hidden, text: el.textContent, follow: !!el.querySelector('[data-pax=follow]') }; });
+  check(`hovering a passenger offers the pin and a click pins them, with a card of their journey (${c1.text.slice(0, 60)}…)`, hov.includes('click to pin') && c1.pinned === who.id && c1.shown && c1.text.includes('Flying ') && c1.text.includes('Now walking') && c1.follow);
+  await p.locator('#pax [data-pax=follow]').click(); await p.evaluate(() => { window.__game.ctl.paused = false; window.__game.ctl.speed = 4; }); await p.waitForTimeout(2500);
+  const c2 = await p.evaluate(() => { const g = window.__game, w = g.ui.pinned, at = g.ren.paxSpot(g.sim, w); return { following: g.ui.following, off: Math.hypot(g.ren.cam.x - at.x, g.ren.cam.y - at.y), moved: w.walked, level: g.ren.level === w.level }; });
+  check(`Follow carries the plan with them as they walk (${c2.off.toFixed(1)} m off centre, on their level)`, c2.following && c2.off < 6 && c2.level);
+  await p.evaluate(() => { const g = window.__game; g.ctl.paused = true; g.ui.set3d(true); }); await p.waitForTimeout(900);
+  const c3 = await p.evaluate(() => { const g = window.__game, w = g.ui.pinned, r3 = g.ren.r3; g.ctl.paused = false; return new Promise(res => setTimeout(() => { g.ctl.paused = true; const at = g.ren.paxSpot(g.sim, w); const [sx, sy] = g.ren.P(at.x, at.y, at.z); res({ off: Math.hypot(r3.controls.target.x - at.x, r3.controls.target.z - at.y), sx, sy, W: g.ren.W, H: g.ren.H, done: w.stage === 'done' }); }, 1500)); });
+  check(`and the model: the orbit centre stays on them (${c3.off.toFixed(1)} m), in view`, c3.done || (c3.off < 3 && c3.sx > 0 && c3.sx < c3.W && c3.sy > 0 && c3.sy < c3.H));
+  // a click on another passenger in the model pins that one
+  const other = await p.evaluate(() => { const g = window.__game; g.ui.following = false; const cur = g.ui.pinned; let best = null, bd = 1e9; for (const q of g.sim.pax) { if (q === cur || q.stage === 'done' || q.ride) continue; const at = g.ren.paxSpot(g.sim, q); const [sx, sy] = g.ren.P(at.x, at.y, at.z); if (!(sx > 500 && sx < g.ren.W - 400 && sy > 300 && sy < g.ren.H - 150)) continue; let near = 1e9; for (const o of g.sim.pax) { if (o === q || o.stage === 'done') continue; const a2 = g.ren.paxSpot(g.sim, o); const [ox, oy] = g.ren.P(a2.x, a2.y, a2.z); near = Math.min(near, Math.hypot(ox - sx, oy - sy)); } if (near > 14 && near < bd + 1e9) { best = { id: q.id, sx, sy }; bd = near; break; } } const r = g.ren.canvas.getBoundingClientRect(); return best && { id: best.id, x: r.left + best.sx, y: r.top + best.sy }; });
+  if (other) { await p.mouse.click(other.x, other.y); await p.waitForTimeout(300); }
+  const c4 = await p.evaluate(() => window.__game.ui.pinned?.id);
+  check('a click on a passenger in the model pins that one', !!other && c4 === other.id);
+  await p.screenshot({ path: process.env.SHOT_PIN || '/dev/null' }).catch(() => {});
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  const c5 = await p.evaluate(() => ({ pinned: !!window.__game.ui.pinned, hidden: document.querySelector('#pax').hidden, lod: window.__game.ren.lod }));
+  check('Esc lets them go and puts the card away, the terminal still open', !c5.pinned && c5.hidden && c5.lod === 'terminal');
   await p.screenshot({ path: process.env.SHOT || '/dev/null' }).catch(() => {});
   console.log(fails ? `${fails} check(s) failed` : 'all checks passed');
   await b.close(); process.exit(fails ? 1 : 0);
