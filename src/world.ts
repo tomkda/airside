@@ -6,7 +6,7 @@ import {
   rectsOverlap, intersectRect, inRect, rectSegDist, rectCorners, clampToRect, segIntersection, segsIntersect, pointInPoly, deg, segDist,
   polyLen, along,
 } from './geom';
-import { STYLES, Style, FOOT, LEVELS, GROUND, ZONES, ZoneType, Level, SITE, TUNE, MOVER, PIER, HALL, CLASSES, Cls, rwyClass, TAXI_CLASSES, ROAD_LANES, WALK, ROADS, FRONTAGE, ShopType, TenantId, SITES, GROWTH, APRON, AREA, COMMERCE as SC, CURVE_MIN , HIGHWAY, GREAT, CIRC, ESC, escRun } from './config';
+import { STYLES, Style, FOOT, LEVELS, GROUND, ZONES, ZoneType, Level, SITE, TUNE, MOVER, PIER, HALL, CLASSES, Cls, rwyClass, TAXI_CLASSES, ROAD_LANES, WALK, ROADS, FRONTAGE, ShopType, TenantId, SITES, GROWTH, APRON, AREA, COMMERCE as SC, CURVE_MIN , HIGHWAY, GREAT, CIRC, ESC, escRun, ATRIUM } from './config';
 import { combosOf, Combo } from './combine';
 import { autoFrontage, autoForecourt, curbCuts, autoWalks, autoRoads, trainLinks, SELF_CONNECT, AutoTag, DeckSpan, FrontGuide, Head } from './frontage';
 import { NSeg, Net, buildNet, dijkstra, allPairs, nearestNode } from './net';
@@ -37,7 +37,7 @@ export interface Zone {
   /** v1.22: how many lounge floors a lounge tower has, by lot key (absent: `TOWER.floors`) */ towerFloors?: Record<string, number>;
   /** v1.18: lots joined into one room: a stretch (`u0`–`u1` on the frame's long axis) of one side, with its use if it has one */ rooms?: { side: string; u0: number; u1: number; use?: Use }[];
   /** v0.10: parking decks (1 = surface lot), and a mezzanine floor over a concourse's spine. */
-  floors?: number; mezz?: boolean; /** v1.23: a check-in hall of double height */ tall?: boolean; /** v1.28: a great hall with a gallery over its floor */ gallery?: boolean;
+  floors?: number; mezz?: boolean; /** v1.23: a check-in hall of double height */ tall?: boolean; /** v1.28: a great hall with a gallery over its floor */ gallery?: boolean; /** v1.36: a check-in hall whose floor is opened round its middle escalator bank */ atrium?: boolean;
   /** v0.8: the terminal site this module belongs to. */
   site?: number;
   /** Generated, never saved: a curb grown by a road running along this terminal face (frontage.ts). */
@@ -116,6 +116,7 @@ export function migrateWorld(w: World): World {
     if (z.type !== 'concourse' || !Array.isArray(z.rooms)) delete z.rooms; else { z.rooms = z.rooms.filter(r => r && typeof r.side === 'string' && isFinite(r.u0) && isFinite(r.u1) && r.u1 > r.u0).map(r => ({ side: r.side, u0: r.u0, u1: r.u1, ...(r.use && USE_IDS.includes(r.use) ? { use: r.use } : {}) })); if (!z.rooms.length) delete z.rooms; }
     if ((z.type !== 'checkin' && z.type !== 'concourse') || z.tall !== true) delete z.tall;
     if (!z.tall || z.gallery !== true) delete z.gallery;
+    if (z.type !== 'checkin' || z.atrium !== true) delete z.atrium;
     if (z.type !== 'concourse' || !z.towerFloors || typeof z.towerFloors !== 'object') delete z.towerFloors; else for (const k of Object.keys(z.towerFloors)) { const n = Math.round(z.towerFloors[k]); if (!(n >= 2 && n <= 6)) delete z.towerFloors[k]; else z.towerFloors[k] = n; }
     if (z.type !== 'concourse' || !z.uses || typeof z.uses !== 'object') delete z.uses; else for (const k of Object.keys(z.uses)) if (!USE_IDS.includes(z.uses[k])) delete z.uses[k];
     if (z.type !== 'concourse' || !Array.isArray(z.noStand)) delete z.noStand; else z.noStand = z.noStand.filter(q => q && isFinite(q.x) && isFinite(q.y)).map(q => ({ x: q.x, y: q.y }));
@@ -230,6 +231,8 @@ export interface Core { x: number; y: number; frontage: boolean;
    *  floor (0: an old point core, where no bank fits), `dir` the way up, `top` and `foot` where it is stepped on and
    *  off (Level 1 and the ground), `well` its outline and `lift` the lift's, `n` the side the lift is on */
   run: number; dir: Pt; n: Pt; top: Pt; foot: Pt; well: Pt[]; lift: Pt[];
+  /** v1.36: the hall the bank stands in (its upper module), and the opening in that hall's floor round it where the hall has an `atrium` */
+  hall?: number; void?: Pt[];
   /** a plain stair in the open between a deck kerb and the ground kerb under it: no bank */
   kerb?: boolean }
 export interface Issue { level: 'error' | 'warn' | 'info'; text: string; zoneId?: number; runwayId?: number }
@@ -953,7 +956,12 @@ export function derive(drawn: World): Derived {
       const top = P(half + ESC.land, 0), foot = P(-half - ESC.land, 0);
       const all = [...well, ...lift, top, foot, P(half + ESC.land, -W), P(half + ESC.land, W), P(-half - ESC.land, -W), P(-half - ESC.land, W), P(0, l0 + ESC.car + 2)];
       if (!all.every(q => U.some(z => inZone(q, z, -0.4))) || !all.every(q => D.some(z => inZone(q, z, -0.4)))) return null;
-      return { run: 2 * half, dir: e, n, top, foot, well, lift }; };
+      // v1.36: an atrium: the upper floor opened round the bank, from its head back past the lower landing and out to
+      // the side away from the lift, as far as leaves floor to every wall
+      let hole: Pt[] | undefined;
+      if (!frontage && main.atrium && main.type === 'checkin' && !curved(main)) { const m = main.gallery ? ATRIUM.gallery : ATRIUM.edge;
+        for (let o = ATRIUM.out; o >= (main.gallery ? 0 : ATRIUM.least) && !hole; o--) { const q = [P(-half - ESC.land - o, -W - ATRIUM.side), P(half, -W - ATRIUM.side), P(half, W), P(-half - ESC.land - o, W)]; if (q.every(c => inZone(c, main, -m))) hole = q; } }
+      return { run: 2 * half, dir: e, n, top, foot, well, lift, hall: main.id, void: hole }; };
     let B: ReturnType<typeof bank> = null;
     if (main && D.length) {
       const rot = main.rot ?? 0; const ax = { x: Math.cos(rot), y: Math.sin(rot) }, ay = { x: -Math.sin(rot), y: Math.cos(rot) }; const neg = (q: Pt) => mul(q, -1);
@@ -1371,6 +1379,7 @@ export function derive(drawn: World): Derived {
     }
     // (v1.34: an escalator bank's well and its lift are in the way on both levels; they are stepped on at the landings)
     for (const k of cores) if (k.run) for (const lv of [0, 1]) { raw.push({ level: lv, pts: k.well, well: true }); raw.push({ level: lv, pts: k.lift, well: true }); }
+    for (const k of cores) if (k.void) raw.push({ level: 1, pts: k.void, well: true });   // (v1.36: nobody walks across an atrium's opening)
     const grow = (pts: Pt[], d: number) => { const n = pts.length; const ccw = pts.reduce((t, p, i) => t + (p.x * pts[(i + 1) % n].y - pts[(i + 1) % n].x * p.y), 0) > 0;
       return pts.map((p, i) => { const a = pts[(i + n - 1) % n], b = pts[(i + 1) % n]; const e0 = norm(sub(p, a)), e1 = norm(sub(b, p)); const out = (e: Pt) => (ccw ? { x: e.y, y: -e.x } : { x: -e.y, y: e.x });
         const m = norm(add(out(e0), out(e1))); const c = Math.max(0.35, dot(m, out(e0))); return add(p, mul(m, d / c)); }); };
@@ -1615,7 +1624,7 @@ export function derive(drawn: World): Derived {
   // ---- Interior layouts (see layout.ts). Carousels default to one per three gates in the terminal.
   for (const z of zs) {
     const T = termOf.get(z.id);
-    const L = layoutZone(z, world, { items: bandItems.get(z.id), claimNeed: Math.ceil((T?.gates ?? 0) / 3), cores: z.type === 'checkin' || z.type === 'claim' ? cores.map(k => (k.run ? [...k.well, ...k.lift, k.top, k.foot] : k.frontage ? [] : [{ x: k.x - 5, y: k.y - 5 }, { x: k.x + 5, y: k.y + 5 }])).filter(q => q.length) : undefined });
+    const L = layoutZone(z, world, { items: bandItems.get(z.id), claimNeed: Math.ceil((T?.gates ?? 0) / 3), cores: z.type === 'checkin' || z.type === 'claim' ? cores.map(k => (k.run ? [...k.well, ...k.lift, k.top, k.foot, ...(z.level === 1 && k.void ? k.void : [])] : k.frontage ? [] : [{ x: k.x - 5, y: k.y - 5 }, { x: k.x + 5, y: k.y + 5 }])).filter(q => q.length) : undefined });
     frames.set(z.id, L.frame);
     if (z.type === 'checkin' || z.type === 'security' || z.type === 'passport') units.set(z.id, { max: L.max, count: clamp(z.units ?? L.max, 1, Math.max(1, L.max)) });
     if (z.type === 'claim') units.set(z.id, { max: L.max, count: L.count ?? 1 });

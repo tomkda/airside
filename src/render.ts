@@ -3,7 +3,7 @@
 // "2.5D" is an oblique projection: y compresses and heights lift toward the top of the screen.
 import { TOWER, ROOFS, GREAT } from './config';
 import { runwayExits } from './airfield';
-import { Pt, Rect, add, mul, sub, norm, clamp, center, dist, sliceLine, offsetLine, polyLen, along, ribbon, segDist } from './geom';
+import { Pt, Rect, add, mul, sub, norm, clamp, center, dist, sliceLine, offsetLine, polyLen, along, ribbon, segDist, pointInPoly } from './geom';
 import { PAL, SITE, ZONES, LEVELS, Level, TUNE, TAXI_CLASSES, CLASSES, COMMERCE, FRONTAGE, Lod, GROWTH, WeatherKind, MOVER, LOS, STYLES, Style, FOOT , HIGHWAY, ESC } from './config';
 import { Los, losKind, losNow, losDay } from './los';
 import type { Sim, Flight, Pax } from './sim';
@@ -764,7 +764,24 @@ export class Renderer {
     // Vertical cores (stairs, escalators, lifts); frontage cores sit on the curb edge
     if (this.lod !== 'airfield') for (const c of sim.d.cores) {
       const top = tilted ? LEVELS[active].z1 : 0;
-      const bk = bankPlan(c); if (bk) { this.drawBank(bk, z, top, active); continue; }
+      const bk = bankPlan(c);
+      // v1.36: an atrium: on the upper level the opening shows the floor below in shade, railed with glass all round
+      // but at the bank's head; on the ground it is the dashed line of the opening overhead
+      if (bk && c.void) { const v = c.void;
+        if (active === 1) { this.poly(v, '#CFC8B8', top);
+          // (the floor below is drawn through the opening: its walk, its carousels, in the shade of the floor above)
+          const below = sim.d.zones.find(q => q.level === 0 && ZONES[q.type].terminal && q.type !== 'curb' && inZone({ x: (v[0].x + v[2].x) / 2, y: (v[0].y + v[2].y) / 2 }, q));
+          if (below && !tilted) { g.save(); this.path(v, top); g.clip(); this.fitout(sim, below, top); g.restore(); }
+          this.poly(v, 'rgba(52,46,38,0.22)', top);
+          const sh = (a: Pt, b: Pt, w: number) => { const e = { x: b.x - a.x, y: b.y - a.y }, L = Math.hypot(e.x, e.y) || 1; const n = { x: -e.y / L * w, y: e.x / L * w }; return [a, b, { x: b.x + n.x, y: b.y + n.y }, { x: a.x + n.x, y: a.y + n.y }]; };
+          const cx = (v[0].x + v[2].x) / 2, cy = (v[0].y + v[2].y) / 2; for (const i of [3, 0]) { const a = v[i], b = v[(i + 1) % 4]; const q = sh(a, b, 1.6); const inw = (q[2].x - a.x) * (cx - a.x) + (q[2].y - a.y) * (cy - a.y) > 0; this.poly(inw ? q : sh(b, a, 1.6), 'rgba(40,36,30,0.16)', top); } }
+        else { g.setLineDash([6, 4]); g.strokeStyle = 'rgba(70,110,130,0.85)'; g.lineWidth = Math.max(0.8, 0.1 * z); this.path(v, top); g.stroke(); g.setLineDash([]); if (z > 2) { const m = { x: (v[0].x + v[1].x) / 2, y: (v[0].y + v[1].y) / 2 }; const [x, y] = this.P(m.x, m.y, top); g.fillStyle = 'rgba(70,110,130,0.9)'; g.font = `600 ${Math.max(8, 1.1 * z)}px Archivo, "Helvetica Neue", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText('OPEN ABOVE', x, y - 3); g.textBaseline = 'alphabetic'; } } }
+      if (bk) { this.drawBank(bk, z, top, active, !!c.void);
+        if (c.void && active === 1) { const v = c.void, w = bk.well; g.strokeStyle = 'rgba(70,110,130,0.95)'; g.lineWidth = Math.max(1, 0.16 * z); g.beginPath(); const M = (q: Pt, first = false) => { const [x, y] = this.P(q.x, q.y, top); if (first) g.moveTo(x, y); else g.lineTo(x, y); };
+          M(w[1], true); M(v[1]); M(v[0]); M(v[3]); M(v[2]); g.stroke();
+          if (z > 5) { const far = (w[0].x - v[0].x) * bk.dir.x + (w[0].y - v[0].y) * bk.dir.y; const m = { x: (v[0].x + v[3].x) / 2 + bk.dir.x * far / 2, y: (v[0].y + v[3].y) / 2 + bk.dir.y * far / 2 }; const [x, y] = this.P(m.x, m.y, top);
+            g.fillStyle = 'rgba(40,36,30,0.6)'; g.font = `700 ${Math.min(11, 0.8 * z)}px Archivo, "Helvetica Neue", Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ATRIUM', x, y - 0.55 * z); g.font = `500 ${Math.min(9, 0.62 * z)}px Archivo, "Helvetica Neue", Arial, sans-serif`; g.fillText('open to the floor below', x, y + 0.55 * z); g.textBaseline = 'alphabetic'; } }
+        continue; }
       const s = c.frontage ? 5 : 7;
       const r = { x: c.x - s, y: c.y - s, w: s * 2, h: s * 2 };
       this.poly(this.rectPts(r), PAL.ink2, top);
@@ -777,10 +794,10 @@ export class Renderer {
 
   /** v1.34: an escalator bank in the plan: the well, two escalators with their treads and the way they run, the stair
    *  between them, and the lift. On the upper level the well has a balustrade round all but its head. */
-  drawBank(bk: Bank, z: number, top: number, level: Level) {
+  drawBank(bk: Bank, z: number, top: number, level: Level, open = false) {
     const g = this.ctx; const { dir: e, n } = bk; const at = (p: Pt, u: number, v: number): Pt => ({ x: p.x + e.x * u + n.x * v, y: p.y + e.y * u + n.y * v });
     const strip = (a: Pt, b: Pt, w: number) => [at(a, 0, -w / 2), at(b, 0, -w / 2), at(b, 0, w / 2), at(a, 0, w / 2)];
-    this.poly(bk.well, level === 1 ? '#8D8676' : '#B9B09C', top);
+    if (!(open && level === 1)) this.poly(bk.well, level === 1 ? '#8D8676' : '#B9B09C', top);
     // the stair: treads, and a half landing in the middle
     this.poly(strip(bk.stair.a, bk.stair.b, ESC.stair - 0.2), '#EFE9DC', top);
     if (z > 1.2) { const st = z > 4 ? 0.3 : z > 2.2 ? 0.6 : 1.2; for (let u = st; u < bk.run - 0.1; u += st) { if (Math.abs(u - bk.run / 2) < 0.9) continue; this.line(at(bk.stair.a, u, -ESC.stair / 2 + 0.15), at(bk.stair.a, u, ESC.stair / 2 - 0.15), 0.06, 'rgba(40,36,30,0.5)', top, 'butt', 0.5); } }
@@ -797,7 +814,8 @@ export class Renderer {
     this.poly(bk.lift, '#DCE6EA', top); g.strokeStyle = PAL.ink2; g.lineWidth = Math.max(0.8, 0.16 * z); this.path(bk.lift, top); g.stroke();
     if (z > 1.2) { this.line(bk.lift[0], bk.lift[2], 0.05, 'rgba(40,36,30,0.5)', top, 'butt', 0.5); this.line(bk.lift[1], bk.lift[3], 0.05, 'rgba(40,36,30,0.5)', top, 'butt', 0.5); }
     g.strokeStyle = level === 1 ? 'rgba(70,110,130,0.95)' : PAL.ink2; g.lineWidth = Math.max(0.8, 0.12 * z);
-    if (level === 1) { const w = bk.well; g.beginPath(); const [x0, y0] = this.P(w[1].x, w[1].y, top); g.moveTo(x0, y0); for (const q of [w[0], w[3], w[2]]) { const [x, y] = this.P(q.x, q.y, top); g.lineTo(x, y); } g.stroke(); }
+    if (level === 1 && open) { /* (v1.36: in an atrium the opening's own balustrade stands further out) */ }
+    else if (level === 1) { const w = bk.well; g.beginPath(); const [x0, y0] = this.P(w[1].x, w[1].y, top); g.moveTo(x0, y0); for (const q of [w[0], w[3], w[2]]) { const [x, y] = this.P(q.x, q.y, top); g.lineTo(x, y); } g.stroke(); }
     else { this.path(bk.well, top); g.stroke(); }
   }
 
@@ -1722,6 +1740,7 @@ export class Renderer {
     const r = clamp(0.75 * z, 0.9, 3);
     const cols = ['rgba(40,36,30,0.78)', PAL.warn, PAL.bad];
     const terminalZones = sim.d.zones.filter(q => ZONES[q.type].terminal);
+    const voids = this.lod === 'terminal' && !tilted ? sim.d.cores.filter(k => k.void).map(k => k.void!) : [];
     const seats = z > FIT_ZOOM && !tilted ? seating(sim) : null;   // (v1.12: up close, people sit in the seats that are drawn)
     for (let m = 0; m < 3; m++) {
       g.fillStyle = cols[m];
@@ -1729,7 +1748,7 @@ export class Renderer {
       for (const p of sim.pax) {
         if (p.stage === 'done' || p.mood !== m) continue;
         const indoor = terminalZones.some(q => q.level === p.level && p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h);
-        if (indoor && p.level !== this.level) continue;
+        if (indoor && p.level !== this.level && !(this.level === 1 && p.level === 0 && voids.some(v => pointInPoly(p, v)))) continue;   // (v1.36: but those under an atrium's opening are seen through it)
         if (!indoor && this.level !== 0 && tilted) continue;
         const zz = tilted && indoor ? LEVELS[p.level].z1 : 0;
         const at = (p.esc !== undefined ? rideSpot(sim, p) : null) ?? seats?.get(p.id) ?? p; const [x, y] = this.P(at.x, at.y, zz); const rr = at === p ? r : Math.min(r, 0.21 * z);

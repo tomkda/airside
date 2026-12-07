@@ -388,6 +388,13 @@ export const WANT = { stand: 15, standSat: 0.2, standMax: 6, seatSat: 1, wcOf: 2
 /** v1.23: a great hall: a check-in hall of double height. Its roof stands `rise` m higher, on tall glazing; it costs
  *  `cost` a m² of floor; everyone who checks in under it is `sat` the happier. Game tuning. */
 export const GREAT = { rise: 9, cost: 900, sat: 1.5, /** v1.30: a concourse of double height: what a passenger who waited `naveWait` min at a gate under it gains */ nave: 1.5, naveWait: 5 };
+/** v1.36: an atrium: the check-in floor opened round the hall's middle escalator bank, so the bank rises through a void
+ *  railed with glass and bag claim is seen from above. The opening reaches `out` m beyond the lower landing (less, down
+ *  to `least`, where the hall is shallow) and `side` m to the side away from the lift; it keeps `edge` m of floor to
+ *  every wall (`gallery` m where the hall has a gallery: its deepest, 14 m, and the stair beside its edge; there the
+ *  opening may stop at the lower landing). `cost` a m² of opening. Everyone who rides the bank gains
+ *  `sat`. Tuning: no planning standard sets these. */
+export const ATRIUM = { out: 6, least: 2, side: 6, edge: 3, gallery: 18, cost: 1600, sat: 1 };
 /** v1.28: a gallery in a great hall: a floor `up` m over the check-in floor along the wall away from the kerb, `depth` of
  *  the hall's depth (`min`–`max` m), `inset` in from each end and at most `span` m long (in the middle of the wall), laid out in bays of about `bay` m as a café that looks
  *  down on the hall. `cost` a m². After check-in, `take` in `of` passengers with `spare` minutes before departure go

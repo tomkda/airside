@@ -15,6 +15,8 @@ const conc = (w, o) => w.zones.push({ id: w.nextId++, type: 'concourse', level: 
 const CASES = {
   'the sample': w => {},
   'the starter': w => {},
+  'the sample with an atrium': w => { w.zones.find(z => z.type === 'checkin').atrium = true; },
+  'the starter with an atrium': w => { w.zones.find(z => z.type === 'checkin').atrium = true; },
   'a pier at 20 degrees': w => { conc(w, { x: 3368, y: 2693, w: 400, h: 50, rot: 20 * Math.PI / 180 }); },
   'a round hub and a pier': w => { conc(w, { x: 3395, y: 2585, w: 150, h: 150, sides: 32 }); conc(w, { x: 3500, y: 2720, w: 400, h: 50, rot: 20 * Math.PI / 180 }); },
   'a bent pier': w => { conc(w, { x: 3368, y: 2693, w: 500, h: 50, rot: 20 * Math.PI / 180, bend: 120 }); },
@@ -23,7 +25,7 @@ const CASES = {
 };
 const shrink = (pts, k) => { const c = { x: pts.reduce((t, p) => t + p.x, 0) / pts.length, y: pts.reduce((t, p) => t + p.y, 0) / pts.length }; return pts.map(p => ({ x: c.x + (p.x - c.x) * k, y: c.y + (p.y - c.y) * k })); };
 for (const [name, prep] of Object.entries(CASES)) {
-  const w = name === 'the starter' ? starterWorld() : sampleWorld(); prep(w);
+  const w = name.startsWith('the starter') ? starterWorld() : sampleWorld(); prep(w);
   // (with another building on it, the sample's own gates are switched off so that the flights use the new one)
   if (w.zones.filter(z => z.type === 'concourse').length > 1) w.zones.find(z => z.type === 'concourse').off = offs;
   const s = new Sim(w, 7); s.moneyOn = false; s.relayout(); s.startDay(); const d = s.d;
@@ -34,9 +36,11 @@ for (const [name, prep] of Object.entries(CASES)) {
     if (it.k === 'hold') lounges.push({ lv: z.level, pts: shrink(it.pts, 0.8), gates: d.gates.filter(g => g.zone.id === z.id && pointInPoly(g.door, shrink(it.pts, 1.5))).map(g => g.id) }); }
   const blocks = d.circ.rooms().filter(r => r.hall).map(r => ({ lv: r.level, pts: shrink(r.pts, 0.9) })); let inBlock = 0;
   const wells = d.circ.rooms().filter(r => r.well).map(r => ({ lv: r.level, pts: shrink(r.pts, 0.9) })); const banks = d.cores.filter(k => k.run).length; const joins = d.cores.filter(k => !k.kerb).length; let inWell = 0, riding = 0;
+  const voids = d.cores.filter(k => k.void).map(k => shrink(k.void, 0.92)); let inVoid = 0;
   let walk = 0, inShop = 0, inCore = 0, inLounge = 0, wait = 0, waitOut = 0, next = 0; const d0 = s.day; let st = null; s.onDayEnd = r => { st = r.stats; };
   while (s.day === d0) { s.step(0.25); if (s.t < next) continue; next = s.t + 2;
     for (const p of s.pax) {
+      if (voids.length && p.level === 1 && p.esc === undefined && !p.ride && p.stage !== 'done' && voids.some(v => pointInPoly(p, v))) inVoid++;
       if (p.stage === 'dwell') { wait++; if (shops.some(r => r.lv === p.level && pointInPoly(p, r.pts)) || cores.some(r => r.lv === p.level && pointInPoly(p, r.pts))) waitOut++; continue; }
       if (p.stage !== 'walk' || p.ride) continue; if (p.esc !== undefined) { riding++; continue; } walk++;
       if (wells.some(r => r.lv === p.level && pointInPoly(p, r.pts))) inWell++;
@@ -57,6 +61,17 @@ for (const [name, prep] of Object.entries(CASES)) {
   check(name + ': nobody waits for a flight inside a shop', wait > 5000 && waitOut === 0);
   check(name + ': at most one walking sample in two hundred is in another gate\\'s lounge', inLounge <= walk / 200);
   check(name + ': a way round was found for all but one walk in two hundred', d.circ.round > 100 && d.circ.none <= d.circ.round / 200);
+  // v1.36: an atrium: the hall's floor is open round its middle bank, nothing is fitted in the opening, nobody stands
+  // or walks in it on the upper level, and everyone who changes level there rides through it
+  if (name.includes('atrium')) { const hall = w.zones.find(z => z.type === 'checkin'); const open = d.cores.filter(k => k.void && k.hall === hall.id); const ar = open.reduce((t, k) => t + Math.abs(k.void.reduce((a, q, i) => { const n = k.void[(i + 1) % k.void.length]; return a + q.x * n.y - n.x * q.y; }, 0)) / 2, 0);
+    const inHall = open.every(k => k.void.every(q => q.x > hall.x + 2 && q.x < hall.x + hall.w - 2 && q.y > hall.y + 2 && q.y < hall.y + hall.h - 2));
+    const fitted = (d.frames.get(hall.id)?.items ?? []).filter(it => it.closed && it.pts.length >= 3 && open.some(k => pointInPoly({ x: it.pts.reduce((t, q) => t + q.x, 0) / it.pts.length, y: it.pts.reduce((t, q) => t + q.y, 0) / it.pts.length }, k.void))).length;
+    const tapes = (d.frames.get(hall.id)?.items ?? []).filter(it => (it.k === 'maze' || it.k === 'stanchion') && it.pts.some(q => open.some(k => pointInPoly(q, shrink(k.void, 0.92))))).length;
+    console.log('   atrium: ' + open.length + ' opening of ' + Math.round(ar) + ' m2, ' + fitted + ' items and ' + tapes + ' tapes in it, ' + inVoid + ' samples standing in it, ' + (st.needs.atrium ?? 0) + ' rode through it');
+    check(name + ': the hall has an opening of 150 m2 or more round its middle bank, inside its walls', open.length >= 1 && ar >= 150 && inHall);
+    check(name + ': no desk, kiosk or queue tape stands in the opening, and nobody walks or waits in it', fitted === 0 && tapes === 0 && inVoid === 0);
+    check(name + ': passengers ride through it', (st.needs.atrium ?? 0) > 300); }
+  else check(name + ': with no atrium there is no opening', d.cores.every(k => !k.void));
 }
 // the band of lots: a mouth at each door from security, the lots beside it splayed, and a way through to every lounge
 { const w = sampleWorld(); const s = new Sim(w, 7); s.relayout(); const d = s.d; const c = w.zones.find(z => z.type === 'concourse'), sec = w.zones.find(z => z.type === 'security');

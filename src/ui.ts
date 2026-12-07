@@ -14,7 +14,7 @@ import {
   Site, siteOf, fitSite, isTerminalModule, inBuildable, padRect,
 } from './world';
 import { rectsOverlap, rectSegDist, segsIntersect, segDist, add, mul } from './geom';
-import { ROUNDS, MOVER, PIER, HALL, ACCESS, WANT, USES, TOWER, GREAT, GALLERY } from './config';
+import { ROUNDS, MOVER, PIER, HALL, ACCESS, WANT, USES, TOWER, GREAT, GALLERY, ATRIUM, ESC, escRun } from './config';
 import { galleryOf } from './fitout';
 import type { Use, Shop } from './world';
 import { OWN_USE, roofTop } from './world';
@@ -2536,7 +2536,11 @@ export class UI {
         ${z.tall ? (() => { const f = s.d.frames.get(z.id); const g = galleryOf({ ...z, gallery: true }, f ? { x: (f.a.x + f.b.x) / 2, y: (f.a.y + f.b.y) / 2 } : undefined);
           return g ? `<div class="tier"><span class="label">Gallery</span><div class="seg"><button data-act="gal0" aria-pressed="${!z.gallery}">None</button><button data-act="gal1" aria-pressed="${!!z.gallery}">Gallery${z.gallery ? '' : ` · ${money(g.area * GALLERY.cost)}`}</button></div>
             <div class="muted small">A floor ${GALLERY.up} m up along the wall away from the kerb, ${Math.round(g.depth)} m deep: a café that looks down on the hall. After check-in, passengers with over ${GALLERY.spare} minutes in hand go up, spend a little and are the happier.${z.gallery ? ` ${s.stats.needs?.gallery ?? 0} sat there today.` : ''}</div></div>`
-            : `<div class="muted small">Too small for a gallery: it takes a hall ${GALLERY.across} m deep and ${GALLERY.long} m long.</div>`; })() : ''}` : ''}
+            : `<div class="muted small">Too small for a gallery: it takes a hall ${GALLERY.across} m deep and ${GALLERY.long} m long.</div>`; })() : ''}
+        ${(() => { const ks = s.d.cores.filter(k => k.run && !k.frontage && k.hall === z.id); if (!ks.length) return '';
+          const open = ks.reduce((t, k) => t + (k.void ? polyArea(k.void) : 0), 0); const est = ks.length * (escRun() + ESC.land + ATRIUM.out) * (2 * ESC.width + ESC.stair + ATRIUM.side);
+          return `<div class="tier"><span class="label">Atrium</span><div class="seg"><button data-act="atr0" aria-pressed="${!z.atrium}">Floor</button><button data-act="atr1" aria-pressed="${!!z.atrium}">Atrium${z.atrium ? '' : ` · about ${money(est * ATRIUM.cost)}`}</button></div>
+            <div class="muted small">The floor is opened round the escalators in the middle of the hall: they rise through a void railed with glass, and bag claim is seen from check-in. ${z.atrium ? (open ? `${Math.round(open)} m² of opening. ${s.stats.needs?.atrium ?? 0} rode through it today.` : 'No opening fits now: it needs floor to every wall round the escalators.') : 'Desks, kiosks and queues keep off it (a check-in island beside the escalators may go); everyone who rides through it is the happier.'}</div></div>`; })()}` : ''}
       <button class="btn danger" data-act="demolish">Demolish (${money(floorArea(z) * def.costPerM2 * 0.4)} back)</button>`}`;
   }
 
@@ -3225,6 +3229,13 @@ export class UI {
       if (a === 'gal1' && !z.gallery) { if (!pay(g.area * GALLERY.cost)) return; z.gallery = true; this.toast('A gallery: a café over the hall, looking down on check-in'); }
       else if (a === 'gal0' && z.gallery) { delete z.gallery; const back = g.area * GALLERY.cost * STAND.refund; s.money += back; this.toast(`The gallery is taken out · ${money(back)} back`); } else return;
       this.changed(); }
+    else if ((a === 'atr0' || a === 'atr1') && z && z.type === 'checkin') {   // v1.36: an atrium round the hall's middle escalators
+      const area = (d: Derived) => d.cores.reduce((t, k) => t + (k.hall === z.id && k.void ? polyArea(k.void) : 0), 0);
+      if (a === 'atr1' && !z.atrium) { z.atrium = true; const ar = area(derive(this.world));
+        if (!ar) { delete z.atrium; this.toast('No room for an atrium: the hall needs floor to every wall round its middle escalators', 'warn'); return; }
+        if (!pay(ar * ATRIUM.cost)) { delete z.atrium; return; } this.toast('An atrium: the floor is opened round the escalators'); }
+      else if (a === 'atr0' && z.atrium) { const back = area(s.d) * ATRIUM.cost * STAND.refund; delete z.atrium; s.money += back; this.toast(`The floor is closed again · ${money(back)} back`); } else return;
+      this.changed(); }
     else if ((a === 'staff+' || a === 'staff-' || a === 'staffAuto') && z && (z.type === 'checkin' || z.type === 'security' || z.type === 'passport')) {
       // v0.57: the module's own staffing dial. Staff come from the same pool: what one module takes, the others share.
       const p = s.procs.get(z.id); if (!p) return;
@@ -3442,6 +3453,10 @@ function sectionSVG(sec: Section, W: number, H: number): string {
     const top = q.z0 + q.floors * TOWER.floorH, hwT = (w / 2) * (1 - TOWER.step * 1.6 * (q.floors - 1));
     for (const s of [mid - hwT * 0.55, mid + hwT * 0.55]) line(X(s), Y(top), X(s), Y(top + 3.4), INK, 0.9); rect(X(mid - hwT * 0.8), Y(top + 3.4), X(mid + hwT * 0.8), Y(top + 3.8), '#cfc8b8', INK, 0.8);
     if (X(q.s1) - X(q.s0) > 30) text(X(mid), Y(top + 3.8) - 4, 'LOUNGE TOWER', 7.5); }
+  // v1.36: an atrium: the upper floor left out where the cut runs through the opening, a glass balustrade at each edge
+  for (const q of sec.voids ?? []) { const x0 = X(q.s0), x1 = X(q.s1), y1 = Y(LEVELS[1].z0); rect(x0, y1 - 0.5 * vk, x1, y1 + 0.6 * vk, FILL.claim ?? '#d8d0bf', 'none', 0);
+    for (const x of [x0, x1]) { line(x, y1, x, y1 + 0.6 * vk, INK, 1); line(x, y1, x, y1 - 1.1 * vk, 'rgba(70,110,130,0.95)', 1.2); }
+    if (x1 - x0 > 46 && !(sec.banks ?? []).length) text((x0 + x1) / 2, y1 - 1.1 * vk - 4, 'ATRIUM', 7); }
   // v1.34: an escalator bank the cut runs along: the incline with its balustrade, landings, and the lift's shaft behind
   for (const q of sec.banks ?? []) { const x0 = X(q.s0), x1 = X(q.s1), y0 = Y(LEVELS[0].z0), y1 = Y(LEVELS[1].z0); const k = vk;
     if (q.lift) { const m = (q.lift[0] + q.lift[1]) / 2; rect(X(m - 1.3), Y(LEVELS[1].z1 - 0.6), X(m + 1.3), y0, 'rgba(191,214,224,0.55)', 'rgba(70,110,130,0.9)', 0.8); rect(X(m - 1.1), Y(LEVELS[0].z0 + 5.2), X(m + 1.1), Y(LEVELS[0].z0 + 2.8), 'rgba(111,120,126,0.5)', INK, 0.6); }
