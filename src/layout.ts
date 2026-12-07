@@ -65,7 +65,9 @@ export function orient(z: Zone, world: World) {
 }
 
 type F = ReturnType<typeof orient>;
-type UV = { u: number; v: number };
+/** v1.34: what an escalator bank (or a point stair) takes up, in the hall's frame */
+type UV = { u0: number; u1: number; v0: number; v1: number };
+const hits = (cores: UV[], u0: number, v0: number, u1: number, v1: number, m = 2) => cores.some(c => c.u0 < u1 + m && c.u1 > u0 - m && c.v0 < v1 + m && c.v1 > v0 - m);
 const helpers = (f: F) => {
   const P = (u: number, v: number): Pt => add(add(f.a, mul(f.along, u)), mul(f.inward, v));
   const R = (u0: number, v0: number, u1: number, v1: number) => [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
@@ -101,7 +103,7 @@ function checkin(f: F, cores: UV[]) {
     for (let k = 0; k < nI; k++) {
       const uc = off + k * pitch;
       // (v1.33: no island where the stair between the hall's two levels comes up: the bay is left clear for it)
-      if (cores.some(c => Math.abs(c.u - uc) < 8 && c.v > v0 - 5 && c.v < v1 + 5)) continue;
+      if (hits(cores, uc - 5.5, v0, uc + 5.5, v1)) continue;
       items.push({ k: 'belt', pts: R(uc - 1, v0, uc + 1, v1), closed: true });
       for (let j = 0; j < per; j++) {
         const v = v0 + 1.2 + j * 2.4;
@@ -113,7 +115,7 @@ function checkin(f: F, cores: UV[]) {
         const v = 8 + r * 2.4; const gap = r % 2 ? 1 : -1;
         items.push({ k: 'stanchion', pts: L(uc - 9 + (gap > 0 ? 2 : 0), v, uc + 9 - (gap < 0 ? 2 : 0), v) });
       }
-      if (k < nI - 1) for (let q = 0; q < 3; q++) items.push({ k: 'kiosk', pts: R(uc + pitch / 2 - 1 + (q - 1) * 3, 5, uc + pitch / 2 + 1 + (q - 1) * 3, 7), closed: true });
+      if (k < nI - 1) for (let q = 0; q < 3; q++) if (!hits(cores, uc + pitch / 2 - 1 + (q - 1) * 3, 5, uc + pitch / 2 + 1 + (q - 1) * 3, 7, 1.5)) items.push({ k: 'kiosk', pts: R(uc + pitch / 2 - 1 + (q - 1) * 3, 5, uc + pitch / 2 + 1 + (q - 1) * 3, 7), closed: true });
     }
     // front desks first, alternating islands, so partial staffing spreads across the hall
     desk.sort((a, b) => a.j - b.j || a.k - b.k || a.s - b.s);
@@ -122,9 +124,9 @@ function checkin(f: F, cores: UV[]) {
     // Shallow hall: one frontal counter line with a belt behind and a queue band in front.
     const n = Math.max(1, Math.floor((W - 6) / 2.6)); const v = Math.max(8, D - 7);
     // (v1.33: the line of desks parts round a stair that comes up in it)
-    const gaps = cores.filter(c => c.v > v - 6 && c.v < v + 8 && c.u > 10 && c.u < W - 10).map(c => c.u).sort((a, b) => a - b);
-    { let u0 = 3; for (const g of [...gaps, Infinity]) { const u1 = Math.min(W - 3, g - 5); if (u1 - u0 > 2) items.push({ k: 'belt', pts: R(u0, v + 2, u1, v + 3.5), closed: true }); u0 = g + 5; } }
-    const order = centreOut(n).filter(i => { const u = 3 + (i + 0.5) * ((W - 6) / n); return !gaps.some(g => Math.abs(g - u) < 5.9); });
+    const gaps = cores.filter(c => c.v0 < v + 8 && c.v1 > v - 6 && c.u0 > 8 && c.u1 < W - 8).sort((a, b) => a.u0 - b.u0);
+    { let u0 = 3; for (const g of [...gaps, null]) { const u1 = Math.min(W - 3, g ? g.u0 - 3 : Infinity); if (u1 - u0 > 2) items.push({ k: 'belt', pts: R(u0, v + 2, u1, v + 3.5), closed: true }); if (g) u0 = Math.max(u0, g.u1 + 3); } }
+    const order = centreOut(n).filter(i => { const u = 3 + (i + 0.5) * ((W - 6) / n); return !gaps.some(g => u > g.u0 - 3.9 && u < g.u1 + 3.9); });
     order.forEach((i, r) => { const u = 3 + (i + 0.5) * ((W - 6) / n); slots.push(P(u, v - 3)); items.push({ k: 'counter', pts: R(u - 0.9, v - 0.9, u + 0.9, v + 0.9), closed: true, slot: r }); });
     for (let r = 0; r < Math.min(4, Math.floor((v - 6) / 2.4)); r++) items.push({ k: 'stanchion', pts: L(6 + (r % 2 ? 3 : 0), 4 + r * 2.4, W - 6 - (r % 2 ? 0 : 3), 4 + r * 2.4) });
   }
@@ -163,15 +165,15 @@ function claim(f: F, want: number | undefined, need: number, cores: UV[]) {
   doors(f, items);
   // Greeters' hall along the exit side, with a bag-service office and restrooms.
   const Gh = clamp(D * 0.16, 8, 24);
-  items.push({ k: 'office', pts: R(W - Math.min(20, W * 0.2), 2, W - 3, Gh - 2), closed: true, label: 'BAG SVC' });
-  items.push({ k: 'wc', pts: R(3, 2, 3 + Math.min(12, W * 0.12), Gh - 2), closed: true, label: 'WC' });
+  if (!hits(cores, W - Math.min(20, W * 0.2), 2, W - 3, Gh - 2, 1)) items.push({ k: 'office', pts: R(W - Math.min(20, W * 0.2), 2, W - 3, Gh - 2), closed: true, label: 'BAG SVC' });
+  if (!hits(cores, 3, 2, 3 + Math.min(12, W * 0.12), Gh - 2, 1)) items.push({ k: 'wc', pts: R(3, 2, 3 + Math.min(12, W * 0.12), Gh - 2), closed: true, label: 'WC' });
   // Carousel field: long belts perpendicular to the hall, fed from the back wall.
   const F0 = Gh + 5, F1 = D - 6, Fd = F1 - F0;
   const rows = Fd >= 2 * (32 + 12) ? 2 : 1;
   const len = clamp(Fd / rows - 12, 12, 55);
   const pitch = 26; const per = Math.max(1, Math.floor((W - 6) / pitch)); const off = (W - per * pitch) / 2 + pitch / 2;
   const pos: { uc: number; vc: number; r: number; k: number }[] = [];
-  for (let r = 0; r < rows; r++) for (let k = 0; k < per; k++) { const uc = off + k * pitch, vc = F0 + 6 + r * (len + 12) + len / 2; if (cores.some(c => Math.abs(c.u - uc) < 8 && Math.abs(c.v - vc) < len / 2 + 5) && per * rows > 1) continue; pos.push({ uc, vc, r, k }); }   // (v1.33: none where the stair comes down)
+  for (let r = 0; r < rows; r++) for (let k = 0; k < per; k++) { const uc = off + k * pitch, vc = F0 + 6 + r * (len + 12) + len / 2; if (hits(cores, uc - 4, vc - len / 2, uc + 4, vc + len / 2, 3.5) && per * rows > 1) continue; pos.push({ uc, vc, r, k }); }   // (v1.33: none where the stair comes down)
   const ord = centreOut(per);
   pos.sort((a, b) => a.r - b.r || ord.indexOf(a.k) - ord.indexOf(b.k));
   const max = pos.length;
@@ -202,18 +204,18 @@ function passport(f: F) {
 }
 
 // ---------------------------------------------------------------- entry point
-export function layoutZone(z: Zone, world: World, opts: { items?: LItem[]; claimNeed: number; /** v1.33: where stairs between levels stand, in the world */ cores?: Pt[] }): { frame: Frame; max: number; count?: number } {
+export function layoutZone(z: Zone, world: World, opts: { items?: LItem[]; claimNeed: number; /** v1.33: where stairs between levels stand, in the world */ cores?: Pt[][] }): { frame: Frame; max: number; count?: number } {
   // v0.34: a bent hall is laid out on its straight frame, with its neighbours brought into that frame (each as the box
   // its outline fills there), and everything is then carried onto the arc
   if ((z.bend || z.twist) && z.type !== 'concourse') {
     const zl: Zone = { ...z, ...frameOf(z), rot: undefined, bend: undefined, twist: undefined };
     const local: World = { ...world, zones: world.zones.map(o => (o.id === z.id ? zl : { ...o, ...polyBox(zonePts(o).map(p => toLocal(z, p))), rot: undefined, bend: undefined, twist: undefined, sides: undefined, taper: undefined, poly: undefined })) };
-    const L = layoutZone(zl, local, { ...opts, cores: opts.cores?.filter(p => inZone(p, z)).map(p => toLocal(z, p)) }); const f = L.frame; const W = (p: Pt) => toWorld(z, p);
+    const L = layoutZone(zl, local, { ...opts, cores: opts.cores?.filter(q => q.some(p => inZone(p, z))).map(q => q.map(p => toLocal(z, p))) }); const f = L.frame; const W = (p: Pt) => toWorld(z, p);
     const a = W(f.a), b = W(f.b); const mid = lerpPt(f.a, f.b, 0.5);
     return { ...L, frame: { ...f, a, b, along: norm(sub(b, a)), inward: norm(sub(W(add(mid, f.inward)), W(mid))), edgeLen: dist(a, b), slots: f.slots.map(W), items: f.items.map(it => ({ ...it, pts: it.pts.map(W) })) } };
   }
   const f = orient(z, world);
-  const cores: UV[] = (opts.cores ?? []).map(p => ({ u: dot(sub(p, f.a), f.along), v: dot(sub(p, f.a), f.inward) })).filter(c => c.u > 0 && c.u < f.edgeLen && c.v > 0 && c.v < f.depth);
+  const cores: UV[] = (opts.cores ?? []).map(q => { const us = q.map(p => dot(sub(p, f.a), f.along)), vs = q.map(p => dot(sub(p, f.a), f.inward)); return { u0: Math.min(...us), u1: Math.max(...us), v0: Math.min(...vs), v1: Math.max(...vs) }; }).filter(c => c.u1 > 0 && c.u0 < f.edgeLen && c.v1 > 0 && c.v0 < f.depth);
   let items: LItem[] = [], slots: Pt[] = [], max = 0, count: number | undefined;
   if (z.type === 'checkin') ({ items, slots, max } = checkin(f, cores));
   else if (z.type === 'security') ({ items, slots, max } = security(f));

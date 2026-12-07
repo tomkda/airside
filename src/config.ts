@@ -439,6 +439,15 @@ export const FREE = { lot: 12, module: 14, aisle: 10, wc: 160, wcDepth: 10 };   
  *  an `aisle` runs through the band to each gate's lounge. ACRP Report 25 asks 6-9 m clear for a secondary corridor and
  *  wider where flows meet; the mouth is in that range and the aisle is a cross-passage of two people abreast each way:
  *  tuning. `clear` is how near a wall anyone walks, `off` how far round a corner they turn. */
+/** v1.34: escalators, stairs and lifts between a hall's two levels. An escalator rises at 30 degrees and runs at
+ *  0.5 m/s (EN 115-1's usual pair); a 1,000 mm step at that speed carries about 75 people a minute in practice
+ *  (CIBSE Guide D, half its theoretical 150). A 1,600 kg lift takes 21 (EN 81-20). The share who take the lift,
+ *  the landing and the widths are tuning. */
+export const ESC = { angle: Math.PI / 6, /** along the floor, m/min (0.5 m/s on a 30 degree slope) */ speed: 26, perMin: 75,
+  /** a landing at each end, m */ land: 3, /** one escalator overall, the stair between the two, m */ width: 1.6, stair: 2.4,
+  /** the lift car, m square; one passenger in this many rides it */ car: 2.6, liftOf: 12 };
+/** how far an escalator runs along the floor to climb from the ground to Level 1 */
+export const escRun = () => (LEVELS[1].z0 - LEVELS[0].z0) / Math.tan(ESC.angle);
 export const CIRC = { mouth: 14, mouthMin: 6, splay: 3, aisle: 3.6, clear: 0.55, off: 1.1, /** corners further apart than this are not joined directly, m */ sight: 48, /** a corner just inside a lounge is approached from this far short of it, m */ pull: 2.5, /** v1.33: a strip of floor narrower than twice this is no walk, m */ thin: 0.7, /** the radius a walk's turn is eased to, m */ ease: 2.4 };
 export const COMMERCE = {
   // v0.26: lots that front a junction space (a hall, food court or garden the building keeps where its pieces meet)

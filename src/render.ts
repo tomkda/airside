@@ -4,7 +4,7 @@
 import { TOWER, ROOFS, GREAT } from './config';
 import { runwayExits } from './airfield';
 import { Pt, Rect, add, mul, sub, norm, clamp, center, dist, sliceLine, offsetLine, polyLen, along, ribbon, segDist } from './geom';
-import { PAL, SITE, ZONES, LEVELS, Level, TUNE, TAXI_CLASSES, CLASSES, COMMERCE, FRONTAGE, Lod, GROWTH, WeatherKind, MOVER, LOS, STYLES, Style, FOOT , HIGHWAY } from './config';
+import { PAL, SITE, ZONES, LEVELS, Level, TUNE, TAXI_CLASSES, CLASSES, COMMERCE, FRONTAGE, Lod, GROWTH, WeatherKind, MOVER, LOS, STYLES, Style, FOOT , HIGHWAY, ESC } from './config';
 import { Los, losKind, losNow, losDay } from './los';
 import type { Sim, Flight, Pax } from './sim';
 import { Zone, Shop, Frame, WayKind, wayWidth, runwayWidth, siteOf, padRect } from './world';
@@ -14,9 +14,9 @@ import { scenery } from './scenery';
 import { roadPlan } from './roads';
 import { carPoses, CAR_COLS } from './traffic';
 import { isRingRef, wayPts, wayMid , hwyDist } from './ways';
-import { lotPlan, loungePlan, corePlan, spinePlan, gridOf, treesOf, towerPlate, Furn } from './fitout';
+import { lotPlan, loungePlan, corePlan, spinePlan, gridOf, treesOf, towerPlate, Furn, bankPlan, Bank } from './fitout';
 import { shopOpen, gateSign } from './hours';
-import { seating, galleries } from './seating';
+import { rideSpot, seating, galleries } from './seating';
 import { DECK } from './frontage';
 import { inJunction, Shell } from './shell';
 import { hubRoof, shellRoof, freeShell, LANTERN } from './roofs';
@@ -764,6 +764,7 @@ export class Renderer {
     // Vertical cores (stairs, escalators, lifts); frontage cores sit on the curb edge
     if (this.lod !== 'airfield') for (const c of sim.d.cores) {
       const top = tilted ? LEVELS[active].z1 : 0;
+      const bk = bankPlan(c); if (bk) { this.drawBank(bk, z, top, active); continue; }
       const s = c.frontage ? 5 : 7;
       const r = { x: c.x - s, y: c.y - s, w: s * 2, h: s * 2 };
       this.poly(this.rectPts(r), PAL.ink2, top);
@@ -772,6 +773,32 @@ export class Renderer {
     for (const [zn, top] of labels) this.zoneLabel(sim, zn, top);
     this.drawLosChips();
     this.drawTerminals(sim);
+  }
+
+  /** v1.34: an escalator bank in the plan: the well, two escalators with their treads and the way they run, the stair
+   *  between them, and the lift. On the upper level the well has a balustrade round all but its head. */
+  drawBank(bk: Bank, z: number, top: number, level: Level) {
+    const g = this.ctx; const { dir: e, n } = bk; const at = (p: Pt, u: number, v: number): Pt => ({ x: p.x + e.x * u + n.x * v, y: p.y + e.y * u + n.y * v });
+    const strip = (a: Pt, b: Pt, w: number) => [at(a, 0, -w / 2), at(b, 0, -w / 2), at(b, 0, w / 2), at(a, 0, w / 2)];
+    this.poly(bk.well, level === 1 ? '#8D8676' : '#B9B09C', top);
+    // the stair: treads, and a half landing in the middle
+    this.poly(strip(bk.stair.a, bk.stair.b, ESC.stair - 0.2), '#EFE9DC', top);
+    if (z > 1.2) { const st = z > 4 ? 0.3 : z > 2.2 ? 0.6 : 1.2; for (let u = st; u < bk.run - 0.1; u += st) { if (Math.abs(u - bk.run / 2) < 0.9) continue; this.line(at(bk.stair.a, u, -ESC.stair / 2 + 0.15), at(bk.stair.a, u, ESC.stair / 2 - 0.15), 0.06, 'rgba(40,36,30,0.5)', top, 'butt', 0.5); } }
+    for (const q of bk.esc) {
+      const w = ESC.width - 0.25; this.poly(strip(q.a, q.b, w), '#4E565B', top);
+      if (z > 1.6) { const st = z > 4 ? 0.4 : 0.8; for (let u = 1.2; u < bk.run - 1.1; u += st) this.line(at(q.a, u, -w / 2 + 0.22), at(q.a, u, w / 2 - 0.22), 0.05, 'rgba(240,236,226,0.55)', top, 'butt', 0.4); }
+      // (comb plates at each end, the handrails, and an arrow the way it runs)
+      this.poly([at(q.a, 0, -w / 2), at(q.a, 1.1, -w / 2), at(q.a, 1.1, w / 2), at(q.a, 0, w / 2)], '#C3C8CA', top); this.poly([at(q.b, -1.1, -w / 2), at(q.b, 0, -w / 2), at(q.b, 0, w / 2), at(q.b, -1.1, w / 2)], '#C3C8CA', top);
+      for (const sd of [-1, 1]) this.line(at(q.a, -0.4, sd * w / 2), at(q.b, 0.4, sd * w / 2), 0.14, '#23262A', top, 'round', 0.7);
+      const sg = q.up ? 1 : -1; const m = at(q.a, bk.run / 2, 0); const tip = at(m, sg * 1.6, 0);
+      if (z > 0.9) { this.line(at(m, -sg * 1.6, 0), tip, 0.14, '#F0ECE2', top, 'round', 0.8); this.line(tip, at(tip, -sg * 0.7, 0.45), 0.14, '#F0ECE2', top, 'round', 0.8); this.line(tip, at(tip, -sg * 0.7, -0.45), 0.14, '#F0ECE2', top, 'round', 0.8); }
+    }
+    // the lift: its shaft, the car's diagonals, and its doors towards the bank
+    this.poly(bk.lift, '#DCE6EA', top); g.strokeStyle = PAL.ink2; g.lineWidth = Math.max(0.8, 0.16 * z); this.path(bk.lift, top); g.stroke();
+    if (z > 1.2) { this.line(bk.lift[0], bk.lift[2], 0.05, 'rgba(40,36,30,0.5)', top, 'butt', 0.5); this.line(bk.lift[1], bk.lift[3], 0.05, 'rgba(40,36,30,0.5)', top, 'butt', 0.5); }
+    g.strokeStyle = level === 1 ? 'rgba(70,110,130,0.95)' : PAL.ink2; g.lineWidth = Math.max(0.8, 0.12 * z);
+    if (level === 1) { const w = bk.well; g.beginPath(); const [x0, y0] = this.P(w[1].x, w[1].y, top); g.moveTo(x0, y0); for (const q of [w[0], w[3], w[2]]) { const [x, y] = this.P(q.x, q.y, top); g.lineTo(x, y); } g.stroke(); }
+    else { this.path(bk.well, top); g.stroke(); }
   }
 
   /** Terminal names in the print's heavy type; closed terminals get a dashed rust outline and a reason. */
@@ -1705,7 +1732,7 @@ export class Renderer {
         if (indoor && p.level !== this.level) continue;
         if (!indoor && this.level !== 0 && tilted) continue;
         const zz = tilted && indoor ? LEVELS[p.level].z1 : 0;
-        const at = seats?.get(p.id) ?? p; const [x, y] = this.P(at.x, at.y, zz); const rr = at === p ? r : Math.min(r, 0.21 * z);
+        const at = (p.esc !== undefined ? rideSpot(sim, p) : null) ?? seats?.get(p.id) ?? p; const [x, y] = this.P(at.x, at.y, zz); const rr = at === p ? r : Math.min(r, 0.21 * z);
         g.moveTo(x + rr, y); g.arc(x, y, rr, 0, Math.PI * 2);
       }
       g.fill();
@@ -1722,6 +1749,8 @@ export class Renderer {
   /** v1.29: where a passenger is drawn (their seat if they have one drawn), and how high in the model. */
   paxSpot(sim: Sim, p: Pax): { x: number; y: number; z: number } {
     const tilted = this.tilt > 0.02;
+    const rd = rideSpot(sim, p);   // (v1.34: on an escalator, where and how high they have got)
+    if (rd) return this.mode3d ? { x: rd.x, y: rd.y, z: rd.z + 0.5 } : { x: rd.x, y: rd.y, z: tilted ? LEVELS[p.level].z1 : 0 };
     if (this.mode3d) {
       const st = this.lod === 'terminal' || p.shop?.use === 'tower' ? seating(sim).get(p.id) : undefined;
       if (st && this.lod !== 'terminal' && st.up === undefined) return { x: p.x, y: p.y, z: LEVELS[p.level].z0 + 0.5 };
