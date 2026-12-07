@@ -4,11 +4,12 @@
 // Unit counts come from the plan, not from floor area.
 import { Pt, add, mul, sub, dist, norm, center, clamp, lerpPt, dot } from './geom';
 import type { ZoneType } from './config';
+import { QUEUE } from './config';
 import type { World, Zone, Frame } from './world';
 import { toWorld, dirWorld, shaped, inZone, toLocal, frameOf, zonePts, polyBox } from './shapes';
 
 export type LKind =
-  | 'counter' | 'belt' | 'kiosk' | 'stanchion' | 'door'
+  | 'counter' | 'belt' | 'kiosk' | 'stanchion' | 'door' | 'maze'
   | 'divest' | 'xray' | 'body' | 'recompose' | 'lane'
   | 'carousel' | 'carousel-off' | 'feed'
   | 'seat' | 'spine' | 'wc' | 'office' | 'table' | 'plant' | 'hold';
@@ -74,6 +75,25 @@ const helpers = (f: F) => {
   const L = (u0: number, v0: number, u1: number, v1: number) => [P(u0, v0), P(u1, v1)];
   return { P, R, L };
 };
+/**
+ * v1.35: queue mazes over u0..u1, from v0 (the way in) to v1 (the head, towards the desks): bays of at most `QUEUE.bay`,
+ * each with tapes `QUEUE.lane` apart, open at alternate ends, and a `maze` item: the line people stand along, head
+ * first, back and forth between the tapes to the way in. A bay starts beyond any escalator bank that stands in it.
+ */
+function mazes(f: F, items: LItem[], cores: UV[], u0: number, u1: number, v0: number, v1: number) {
+  const { L, P } = helpers(f); if (u1 - u0 < 4) return;
+  const nb = Math.max(1, Math.ceil((u1 - u0 + QUEUE.aisle) / (QUEUE.bay + QUEUE.aisle))); const bw = (u1 - u0 - (nb - 1) * QUEUE.aisle) / nb;
+  for (let b = 0; b < nb; b++) { const a0 = u0 + b * (bw + QUEUE.aisle), a1 = a0 + bw; let w0 = v0;
+    for (const c of cores) if (c.u0 < a1 + 1 && c.u1 > a0 - 1 && c.v0 < v1 && c.v1 > w0 - 1) w0 = Math.max(w0, c.v1 + 0.6);
+    const n = Math.floor((v1 - w0) / QUEUE.lane); if (n < 2) continue; const top = w0 + n * QUEUE.lane;
+    // (the sides, and a tape between each two lanes with its opening at the end where the line turns)
+    items.push({ k: 'stanchion', pts: L(a0, w0, a0, top) }, { k: 'stanchion', pts: L(a1, w0, a1, top) });
+    const line: Pt[] = [];
+    for (let r = n - 1; r >= 0; r--) { const v = w0 + (r + 0.5) * QUEUE.lane; const fwd = (n - 1 - r) % 2 === 0;   // (head first: the lane nearest the desks)
+      line.push(P(fwd ? a1 - 0.8 : a0 + 0.8, v), P(fwd ? a0 + 0.8 : a1 - 0.8, v));
+      if (r > 0) { const tv = w0 + r * QUEUE.lane; items.push({ k: 'stanchion', pts: fwd ? L(a0 + QUEUE.turn, tv, a1, tv) : L(a0, tv, a1 - QUEUE.turn, tv) }); } }
+    items.push({ k: 'maze', pts: line }); }
+}
 /** Stadium (rounded-end belt) along v, centred at (uc, vc). */
 function stadium(P: (u: number, v: number) => Pt, uc: number, vc: number, w: number, len: number) {
   const r = w / 2, h = len / 2 - r, pts: Pt[] = [];
@@ -110,11 +130,8 @@ function checkin(f: F, cores: UV[]) {
         desk.push({ p: P(uc - 5.5, v), j, k, s: 0, pts: R(uc - 3.2, v - 0.9, uc - 1.4, v + 0.9) });
         desk.push({ p: P(uc + 5.5, v), j, k, s: 1, pts: R(uc + 1.4, v - 0.9, uc + 3.2, v + 0.9) });
       }
-      // queue maze between this island's front and the doors
-      for (let r = 0; r < 4; r++) {
-        const v = 8 + r * 2.4; const gap = r % 2 ? 1 : -1;
-        items.push({ k: 'stanchion', pts: L(uc - 9 + (gap > 0 ? 2 : 0), v, uc + 9 - (gap < 0 ? 2 : 0), v) });
-      }
+      // queue maze between this island's front and the doors (v1.35: a line to stand in)
+      mazes(f, items, cores, uc - 9, uc + 9, 7.5, 19.5);
       if (k < nI - 1) for (let q = 0; q < 3; q++) if (!hits(cores, uc + pitch / 2 - 1 + (q - 1) * 3, 5, uc + pitch / 2 + 1 + (q - 1) * 3, 7, 1.5)) items.push({ k: 'kiosk', pts: R(uc + pitch / 2 - 1 + (q - 1) * 3, 5, uc + pitch / 2 + 1 + (q - 1) * 3, 7), closed: true });
     }
     // front desks first, alternating islands, so partial staffing spreads across the hall
@@ -128,7 +145,7 @@ function checkin(f: F, cores: UV[]) {
     { let u0 = 3; for (const g of [...gaps, null]) { const u1 = Math.min(W - 3, g ? g.u0 - 3 : Infinity); if (u1 - u0 > 2) items.push({ k: 'belt', pts: R(u0, v + 2, u1, v + 3.5), closed: true }); if (g) u0 = Math.max(u0, g.u1 + 3); } }
     const order = centreOut(n).filter(i => { const u = 3 + (i + 0.5) * ((W - 6) / n); return !gaps.some(g => u > g.u0 - 3.9 && u < g.u1 + 3.9); });
     order.forEach((i, r) => { const u = 3 + (i + 0.5) * ((W - 6) / n); slots.push(P(u, v - 3)); items.push({ k: 'counter', pts: R(u - 0.9, v - 0.9, u + 0.9, v + 0.9), closed: true, slot: r }); });
-    for (let r = 0; r < Math.min(4, Math.floor((v - 6) / 2.4)); r++) items.push({ k: 'stanchion', pts: L(6 + (r % 2 ? 3 : 0), 4 + r * 2.4, W - 6 - (r % 2 ? 0 : 3), 4 + r * 2.4) });
+    mazes(f, items, cores, 6, W - 6, 2.5, Math.min(v - 4.2, 2.5 + 6 * QUEUE.lane));
   }
   return { items, slots, max: slots.length };
 }
@@ -138,7 +155,7 @@ function security(f: F) {
   const { P, R, L } = helpers(f); const W = f.edgeLen, D = f.depth;
   const items: LItem[] = []; const slots: Pt[] = [];
   const Q = clamp(D * 0.33, 6, 22);
-  for (let r = 0; r * 2 + 2 < Q; r++) items.push({ k: 'stanchion', pts: L(3 + (r % 2 ? 3 : 0), 2 + r * 2, W - 3 - (r % 2 ? 0 : 3), 2 + r * 2) });
+  mazes(f, items, [], 3, W - 3, 1.5, Q);
   const v0 = Q + 2, Ll = clamp(D - v0 - 4, 12, 34);
   const lw = 4.6; const us: number[] = [];
   let u = 3, inBank = 0;
@@ -199,7 +216,7 @@ function passport(f: F) {
     items.push({ k: 'lane', pts: L(u + 2.1, vB - 2.5, u + 2.1, vB + 2.5) });
     slots[slot] = P(u, vB - 1.6);
   });
-  for (let v = 5; v < vB - 5; v += 2.4) items.push({ k: 'stanchion', pts: L(W * 0.12, v, W * 0.88, v) });
+  mazes(f, items, [], W * 0.12, W * 0.88, 4, vB - 4.5);
   return { items, slots, max: n };
 }
 

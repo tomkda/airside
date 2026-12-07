@@ -71,6 +71,25 @@ for (const [name, prep] of Object.entries(CASES)) {
   check('the lot band is open in front of every door from security, with the lots beside each mouth splayed', doors.length >= 1 && doors.every(clearAt) && splayed >= doors.length);
   check('there is a way through the band of lots for every gate lounge behind it, or one between each two', aisles >= Math.ceil(ng / 2) - 1 && aisles >= 4);
 }
+// v1.35: queues stand in line: with security at two lanes and check-in at six desks, everyone queuing inside a module
+// stands on the line of one of its mazes, and the mazes of a module fill together
+{ const w = sampleWorld(); w.zones.find(z => z.type === 'security').staff = 2; w.zones.find(z => z.type === 'checkin').staff = 6;
+  const s = new Sim(w, 7); s.moneyOn = false; s.relayout(); s.startDay(); const d = s.d;
+  const segD = (p, a, b) => { const dx = b.x - a.x, dy = b.y - a.y; const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t); };
+  const mz = {}; for (const z of d.zones) if (z.type === 'security' || z.type === 'checkin') mz[z.id] = (d.frames.get(z.id)?.items ?? []).filter(it => it.k === 'maze').map(it => it.pts);
+  const onLine = (p, lines) => lines.some(l => l.some((q, i) => i && segD(p, l[i - 1], q) < 0.5));
+  let inLine = 0, off = 0, peak = 0, used = 0, next = 0, close = 0; const d0 = s.day;
+  while (s.day === d0 && s.t < 12 * 60) { s.step(0.25); if (s.t < next) continue; next = s.t + 5;
+    for (const [id, lines] of Object.entries(mz)) { const pr = s.procs.get(+id); if (!pr) continue; const room = s.queueRoom(pr); const q = pr.queue.filter(p => p.stage === 'queue' && p.qLine >= 0);
+      // (only those who have reached their place: someone shuffling up is between two)
+      const there = q.filter((p, i) => { const sl = s.queuePlace(pr, p); return Math.hypot(p.x - sl.x, p.y - sl.y) < 0.3; });
+      for (const p of there) { if (onLine(p, lines)) inLine++; else off++; }
+      { const pl = q.map(p => s.queuePlace(pr, p)); for (let i = 1; i < pl.length; i++) for (let j = 0; j < i; j++) if (Math.hypot(pl[i].x - pl[j].x, pl[i].y - pl[j].y) < 0.5) close++; }
+      if (q.length > peak) { peak = q.length; used = lines.filter(l => q.some(p => onLine(p, [l]))).length; } } }
+  const nm = Object.values(mz).reduce((t, l) => t + l.length, 0);
+  console.log('queues in line: ' + nm + ' mazes in security and check-in | ' + inLine + ' samples of someone standing in a queue, ' + off + ' off the line, ' + close + ' pairs of places under half a metre apart | the longest queue (' + peak + ') stood in ' + used + ' mazes');
+  check('security and check-in have mazes, everyone queuing stands on the line of one, no two on one spot, and a long queue is shared between several', nm >= 8 && inLine > 2000 && off === 0 && close === 0 && peak > 60 && used >= 3);
+}
 console.log(bad ? bad + ' checks FAILED' : 'all checks passed'); if (bad) process.exit(1);
 `;
 const dir = mkdtempSync(join(tmpdir(), 'circ-'));
