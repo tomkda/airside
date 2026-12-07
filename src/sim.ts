@@ -3,7 +3,7 @@
 // Everything moves on networks: aircraft on taxiways, cars on roads, people through doors, cores and sidewalks.
 import { lounges, seatsOf, galleries } from './seating';
 import { lotPlan } from './fitout';
-import { USES, TOWER, GREAT, GALLERY, ESC, LEVELS } from './config';
+import { USES, TOWER, GREAT, GALLERY, ESC, LEVELS, QUEUE } from './config';
 import { Pt, add, mul, dist, polyLen, along, rng, clamp, center, segDist, lerpPt, pointInPoly } from './geom';
 import { COMBINE } from './combine';
 import { WANT, ROUTES, BAGS, PARK, BANK, Bank, GROUND, CLASSES, AcClass, Cls, AIRLINES, Airline, Level, SITE, TUNE, ZONES, ZoneType, ShopType, COMMERCE, GROWTH, UNLOCKS, Unlock, UnlockId, WEATHER, WeatherKind, Offer, Deal, ROADS, MOVER, YIELD } from './config';
@@ -30,6 +30,7 @@ export interface Pax {
   x: number; y: number; level: Level;
   path: Pt[]; pathLv: Level[]; steps: Step[];
   /** v1.34: the escalator bank they are on or waiting to step on to (an index into `d.cores`), and the time they may step on */ esc?: number; hold?: number;
+  /** v1.35: which of the module's queue lines they stand in (-1: outside, no room) */ qLine?: number;
   stage: 'walk' | 'queue' | 'service' | 'dwell' | 'waitBag' | 'curbWait' | 'shopping' | 'gallery' | 'stuck' | 'done';
   /** v1.28: the hall whose gallery they are bound for or sitting in (a seat is kept for them) */ gal?: number;
   proc?: Proc; since: number; serviceEnd: number; bagNo: number;
@@ -939,7 +940,7 @@ export class Sim {
     let best: { proc: Proc; route: Route } | null = null, bs = Infinity;
     for (const p of this.procs.values()) {
       if (p.type !== type || !this.inTerm(p.zone, T)) continue;
-      const route = this.d.pedRoute(from, lv, clampIn(this.queueSlot(p, p.queue.length), p.zone), p.zone.level);
+      const route = this.d.pedRoute(from, lv, clampIn(this.queueSlot(p), p.zone), p.zone.level);
       if (!route) continue;
       const svc = this.svcTime(p);
       const q = p.servers > 0 ? (p.queue.length * svc) / p.servers : 999;
@@ -1342,31 +1343,47 @@ export class Sim {
   }
 
   /** v0.79: how many of a desk queue stand inside its own module (the rest stand outside its entry: see `queueSlot`). */
-  queueRoom(proc: Proc): number {
-    const f = proc.frame; const full = Math.max(4, Math.floor((f.edgeLen * 0.8) / 1.15)) * Math.max(1, Math.floor((f.depth * 0.42) / 1.9));
-    const Q = this.queueSpots(proc); if (!Q.wells.length) return full;
-    while (Q.raw < full) this.queueSlot(proc, Q.pos.length);   // (v1.34: less the places an escalator bank stands on)
-    return Q.inside;
-  }
-  /** v1.34: the places of a queue in order, less those an escalator bank or its lift stands on (kept per fit-out frame). */
-  private qSpots = new WeakMap<Frame, { pos: Pt[]; raw: number; inside: number; wells: Pt[][] }>();
+  /** v1.35: how many of a queue stand in line inside the module's mazes; the rest stand outside its way in. */
+  queueRoom(proc: Proc): number { return this.queueSpots(proc).room; }
+  /** v1.35: a module's queue lines: the places along each of its mazes, head first, `QUEUE.gap` apart (v1.34: less any
+   *  an escalator bank stands on). A module with no maze has one line, in rows across its front. Kept per frame. */
+  private qSpots = new WeakMap<Frame, { lines: Pt[][]; room: number }>();
   private queueSpots(proc: Proc) {
     let Q = this.qSpots.get(proc.frame);
-    if (!Q) { const z = proc.zone; const grow = (q: Pt[]) => { const c = { x: (q[0].x + q[2].x) / 2, y: (q[0].y + q[2].y) / 2 }; return q.map(p => { const dx = p.x - c.x, dy = p.y - c.y, L = Math.hypot(dx, dy) || 1; return { x: p.x + dx / L * 1.2, y: p.y + dy / L * 1.2 }; }); };
-      Q = { pos: [], raw: 0, inside: 0, wells: this.d.cores.filter(k => k.run && (inZone(k.top, z, 1) || inZone(k.foot, z, 1))).flatMap(k => [grow(k.well), grow(k.lift)]) }; this.qSpots.set(proc.frame, Q); }
+    if (!Q) { const z = proc.zone, f = proc.frame; const grow = (q: Pt[]) => { const c = { x: (q[0].x + q[2].x) / 2, y: (q[0].y + q[2].y) / 2 }; return q.map(p => { const dx = p.x - c.x, dy = p.y - c.y, L = Math.hypot(dx, dy) || 1; return { x: p.x + dx / L * 1.2, y: p.y + dy / L * 1.2 }; }); };
+      const wells = this.d.cores.filter(k => k.run && (inZone(k.top, z, 1) || inZone(k.foot, z, 1))).flatMap(k => [grow(k.well), grow(k.lift)]); const free = (p: Pt) => !wells.some(w => pointInPoly(p, w));
+      let lines = f.items.filter(it => it.k === 'maze' && it.pts.length >= 2).map(it => { const out: Pt[] = []; const L = polyLen(it.pts); for (let s = 0.4; s <= L; s += QUEUE.gap) { const p = along(it.pts, s).p; if (free(p)) out.push(p); } return out; }).filter(l => l.length);
+      if (!lines.length) { const per = Math.max(4, Math.floor((f.edgeLen * 0.8) / 1.15)), rows = Math.max(1, Math.floor((f.depth * 0.42) / 1.9)); const pos: Pt[] = [];
+        for (let j = 0; j < per * rows; j++) { const row = Math.floor(j / per), k = j % per; const p = add(add(f.a, mul(f.along, f.edgeLen * 0.1 + (row % 2 ? per - 1 - k : k) * 1.15)), mul(f.inward, 3 + row * 1.9)); if (free(p)) pos.push(p); }
+        lines = [pos]; }
+      Q = { lines, room: lines.reduce((t, l) => t + l.length, 0) }; this.qSpots.set(f, Q); }
     return Q;
   }
-  queueSlot(proc: Proc, i: number): Pt {
-    const f = proc.frame; const per = Math.max(4, Math.floor((f.edgeLen * 0.8) / 1.15));
-    const maxRows = Math.max(1, Math.floor((f.depth * 0.42) / 1.9));
-    const at = (j: number) => { const row = Math.floor(j / per), k = j % per;
-      const s = f.edgeLen * 0.1 + (row % 2 ? per - 1 - k : k) * 1.15;
-      const dIn = row < maxRows ? 3 + row * 1.9 : -(4 + (row - maxRows) * 1.9);   // overflow spills outside
-      return { p: add(add(f.a, mul(f.along, s)), mul(f.inward, dIn)), in: row < maxRows }; };
-    const Q = this.queueSpots(proc); if (!Q.wells.length) return at(i).p;
-    while (Q.pos.length <= i && Q.raw < i + 4000) { const c = at(Q.raw++); if (!c.in || !Q.wells.some(w => pointInPoly(c.p, w))) { Q.pos.push(c.p); if (c.in) Q.inside++; } }
-    return Q.pos[i] ?? at(i).p;
+  /** a place outside the way in, for whoever the lines have no room for (the k-th of them) */
+  private queueOut(proc: Proc, j: number): Pt {
+    const f = proc.frame; const per = Math.max(4, Math.floor((f.edgeLen * 0.8) / 1.15)); const row = Math.floor(j / per), k = j % per;
+    return add(add(f.a, mul(f.along, f.edgeLen * 0.1 + (row % 2 ? per - 1 - k : k) * 1.15)), mul(f.inward, -(4 + row * 1.9)));
   }
+  /** v1.35: where everyone in a queue stands. Each keeps the line they joined (`Pax.qLine`: the shortest with room when
+   *  they came) and moves up it as those ahead of them in it are served; whoever found every line full waits outside
+   *  and takes the first place that comes free. Worked out once a step and queue length. */
+  private qAt = new WeakMap<Proc, { t: number; n: number; at: Map<Pax, Pt>; fill: number[] }>();
+  private queuePlaces(proc: Proc) {
+    const c = this.qAt.get(proc); if (c && c.t === this.t && c.n === proc.queue.length) return c;
+    const Q = this.queueSpots(proc); const fill = Q.lines.map(() => 0); const at = new Map<Pax, Pt>(); let out = 0;
+    const shortest = () => { let b = -1; for (let i = 0; i < fill.length; i++) if (fill[i] < Q.lines[i].length && (b < 0 || fill[i] < fill[b])) b = i; return b; };
+    for (const p of proc.queue) { if (p.qLine === undefined || p.qLine < 0 || p.qLine >= fill.length || fill[p.qLine] >= Q.lines[p.qLine].length) p.qLine = shortest();
+      if (p.qLine >= 0) at.set(p, Q.lines[p.qLine][fill[p.qLine]++]); else at.set(p, this.queueOut(proc, out++)); }
+    const r = { t: this.t, n: proc.queue.length, at, fill }; this.qAt.set(proc, r); return r;
+  }
+  /** where the next to join would stand (or, with `outside`, the first place outside the way in) */
+  queueSlot(proc: Proc, outside = false): Pt {
+    if (outside) return this.queueOut(proc, 0);
+    const Q = this.queueSpots(proc); const { fill } = this.queuePlaces(proc); let b = -1; for (let i = 0; i < fill.length; i++) if (fill[i] < Q.lines[i].length && (b < 0 || fill[i] < fill[b])) b = i;
+    return b >= 0 ? Q.lines[b][fill[b]] : this.queueOut(proc, Math.max(0, proc.queue.length - Q.room));
+  }
+  /** where someone in the queue stands now */
+  queuePlace(proc: Proc, p: Pax): Pt { return this.queuePlaces(proc).at.get(p) ?? p; }
 
   updatePax(dt: number) {
     const t = this.t;
@@ -1402,8 +1419,7 @@ export class Sim {
         if (!p.path.length) this.arrive(p);
         p.mood = p.sat < 45 ? 2 : p.sat < 65 ? 1 : 0;
       } else if (p.stage === 'queue') {
-        const i = p.proc!.queue.indexOf(p);
-        const s = this.queueSlot(p.proc!, i);
+        const s = this.queuePlace(p.proc!, p);
         p.x += (s.x - p.x) * 0.25; p.y += (s.y - p.y) * 0.25;
         const tol = TUNE.tolerance[p.proc!.type as 'checkin'];
         const w = t - p.since; p.mood = w < tol ? (p.sat < 55 ? 1 : 0) : w < tol * 2 ? 1 : 2;
@@ -1444,7 +1460,7 @@ export class Sim {
     const guests = new Map<number, { n: number; top: number; from: number }>();
     for (const p of this.procs.values()) if (p.type === 'checkin' || p.type === 'security' || p.type === 'passport') {
       const room = this.queueRoom(p); const out = p.queue.length - room; if (out <= 0) continue;
-      const host = this.d.zoneAt(this.queueSlot(p, room), p.zone.level); const L = this.losStat(p.zone.id);
+      const host = this.d.zoneAt(this.queueSlot(p, true), p.zone.level); const L = this.losStat(p.zone.id);
       if (out > (L.spill ?? 0)) { L.spill = out; L.into = host && host.id !== p.zone.id ? host.id : undefined; }
       if (host && host.id !== p.zone.id) { const g = guests.get(host.id) ?? { n: 0, top: 0, from: p.zone.id }; g.n += out; if (out > g.top) { g.top = out; g.from = p.zone.id; } guests.set(host.id, g); }
     }
@@ -1455,7 +1471,7 @@ export class Sim {
     switch (step) {
       case 'checkin': case 'security': case 'passport':
         if (!p.proc || !this.procs.has(p.proc.zone.id)) { this.advance(p); return; }
-        p.stage = 'queue'; p.since = this.t; p.proc.queue.push(p);
+        p.stage = 'queue'; p.since = this.t; p.qLine = undefined; p.proc.queue.push(p);
         { const L = this.losStat(p.proc.zone.id); L.in[Math.floor(this.t / 60) % 24]++; if (p.proc.queue.length > L.peakQ) L.peakQ = p.proc.queue.length; }
         return;
       case 'dutyfree': {

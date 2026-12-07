@@ -635,3 +635,11 @@ export function roofRise(S: Style, across: number, q: number): number {
   const amp = Math.min(ROOFS.max, across * ROOFS.amp);
   return S.roof === 'wave' ? amp * (0.5 - 0.5 * Math.cos((2 * Math.PI * q) / ROOFS.waveLen)) : amp * (1 - Math.abs(((((q % ROOFS.foldLen) + ROOFS.foldLen) % ROOFS.foldLen) / ROOFS.foldLen) * 2 - 1));
 }
+
+/**
+ * v1.35: a queue stands in line. Between the tapes of a maze the lanes are `lane` apart and people stand `gap` apart
+ * along them: 1.5 × 0.75 = 1.1 m² a person, inside IATA ADRM's optimum range for a check-in or security queue
+ * (1.0 to 1.2 m²; the same source as `LOS`). A maze is at most `bay` wide, so a wide module has several side by side
+ * (`aisle` between them) and the line is shared out between them; `turn` is the opening at the end of each tape.
+ */
+export const QUEUE = { lane: 1.5, gap: 0.75, bay: 24, aisle: 2.4, turn: 1.8 };
