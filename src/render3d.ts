@@ -722,7 +722,12 @@ export class Renderer3D {
       const c = sel ? '#8FB0C6' : MOD_COL[z.type];
       const own = !freeIds.has(z.id);   // (a piece of a free-drawn or cut building has no box of its own: the outline is drawn)
       if (z.level > this.ren.level) { if (own) see.push({ ...z, z0: L.z0, z1: L.z1 - 0.4, c }); continue; }
-      if (own) solid.push({ ...z, z0: L.z0, z1: L.z0 + 0.5, c: z.level === this.ren.level && !sel ? FLOOR_COL[z.type] ?? c : c });
+      { // v1.36: an atrium: the hall's floor is laid in four pieces round the opening, so the floor below is seen through it
+        const holes = own && z.level === 1 && z.atrium && !z.bend ? d.cores.filter(k => k.void && k.hall === z.id) : []; const fc = z.level === this.ren.level && !sel ? FLOOR_COL[z.type] ?? c : c;
+        if (holes.length) { const pv = centreOf(z); const loc = holes.map(k => { const q = k.void!.map(p => toLocal(z, p)); return { u0: Math.min(...q.map(p => p.x)), u1: Math.max(...q.map(p => p.x)), v0: Math.min(...q.map(p => p.y)), v1: Math.max(...q.map(p => p.y)) }; }).sort((a, b) => a.u0 - b.u0);
+          const piece = (x0: number, x1: number, y0: number, y1: number) => { if (x1 - x0 > 0.05 && y1 - y0 > 0.05) solid.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0, z0: L.z0, z1: L.z0 + 0.5, c: fc, rot: z.rot, px: pv.x, py: pv.y }); };
+          let x = z.x; for (const h of loc) { piece(x, h.u0, z.y, z.y + z.h); piece(h.u0, h.u1, z.y, h.v0); piece(h.u0, h.u1, h.v1, z.y + z.h); x = h.u1; } piece(x, z.x + z.w, z.y, z.y + z.h); }
+        else if (own) solid.push({ ...z, z0: L.z0, z1: L.z0 + 0.5, c: fc }); }
       if (z.level < this.ren.level) continue;
       if (own) see.push({ ...z, z0: L.z0 + 0.5, z1: L.z1 - 0.4, c });
       const f = d.frames.get(z.id);
@@ -734,6 +739,11 @@ export class Renderer3D {
         if (it.k === 'spine' && z.type === 'concourse' && it.pts.length === 2) { const [a, b] = it.pts; const Ls = Math.hypot(b.x - a.x, b.y - a.y) || 1; const sOf = (q: Pt) => ((q.x - a.x) * (b.x - a.x) + (q.y - a.y) * (b.y - a.y)) / Ls;
           const skip = (f?.items ?? []).filter(q => q.k === 'belt' && q.pts.length === 4).map(q => { const ss = q.pts.map(sOf); return [Math.min(...ss), Math.max(...ss)] as [number, number]; });
           for (const q of spinePlan(String(z.id), a, b, skip)) if (q.c !== 7) fit.push(furnBox(q, L.z0 + 0.5)); continue; }
+        if (it.k === 'stanchion' && it.pts.length === 2) {   // (v1.36: a queue's tape: a belt at waist height between posts 2 m apart)
+          const [a, b] = it.pts; const len = Math.hypot(b.x - a.x, b.y - a.y); if (len < 0.5) continue; const r = Math.atan2(b.y - a.y, b.x - a.x), f0 = L.z0 + 0.5;
+          fit.push({ x: (a.x + b.x) / 2 - len / 2, y: (a.y + b.y) / 2 - 0.025, w: len, h: 0.05, z0: f0 + 0.88, z1: f0 + 0.95, c: '#2F4A63', rot: r, plain: true });
+          const n = Math.max(1, Math.round(len / 2)); for (let i = 0; i <= n; i++) { const q = { x: a.x + (b.x - a.x) * i / n, y: a.y + (b.y - a.y) * i / n }; fit.push({ x: q.x - 0.05, y: q.y - 0.05, w: 0.1, h: 0.1, z0: f0, z1: f0 + 0.98, c: '#8C9399', plain: true }); fit.push({ x: q.x - 0.17, y: q.y - 0.17, w: 0.34, h: 0.34, z0: f0, z1: f0 + 0.04, c: '#6F787E', plain: true }); }
+          continue; }
         const h = ITEM_H[it.k]; if (!h || !it.closed) continue;
         const b = bbox(it.pts); fit.push({ ...b, z0: L.z0 + 0.5, z1: L.z0 + 0.5 + h, c: ITEM_COL[it.k] ?? '#5F574A', plain: true });
       }
@@ -766,13 +776,20 @@ export class Renderer3D {
         const bx = (c: Pt, len: number, wd: number, z0: number, z1: number, col: string): Box => ({ x: c.x - len / 2, y: c.y - wd / 2, w: len, h: wd, z0, z1, c: col, rot, plain: true });
         const P = (a: Pt, u: number, v: number): Pt => ({ x: a.x + bk.dir.x * u + bk.n.x * v, y: a.y + bk.dir.y * u + bk.n.y * v });
         const lc = { x: (bk.lift[0].x + bk.lift[2].x) / 2, y: (bk.lift[0].y + bk.lift[2].y) / 2 };
-        if (z.level === 0) { const N = 30, du = bk.run / N, dz = (zB - zA) / N;
+        const steps = () => { const N = 30, du = bk.run / N, dz = (zB - zA) / N;
           for (const q of bk.esc) for (let i = 0; i < N; i++) { const c = P(q.a, (i + 0.5) * du, 0), zt = zA + (i + 1) * dz;
             fit.push(bx(c, du + 0.02, ESC.width - 0.25, zt - 1.0, zt, '#4E565B'));
             for (const sd of [-1, 1]) fit.push(bx(P(c, 0, sd * (ESC.width / 2 - 0.1)), du + 0.02, 0.07, zt - dz, zt + 0.95, '#BFD6E0')); }
-          for (let i = 0; i < N; i++) { const c = P(bk.stair.a, (i + 0.5) * du, 0), zt = zA + (i + 1) * dz; fit.push(bx(c, du + 0.02, ESC.stair - 0.2, Math.max(zA, zt - 1.4), zt, '#E4DDCC')); }
+          for (let i = 0; i < N; i++) { const c = P(bk.stair.a, (i + 0.5) * du, 0), zt = zA + (i + 1) * dz; fit.push(bx(c, du + 0.02, ESC.stair - 0.2, Math.max(zA, zt - 1.4), zt, '#E4DDCC')); } };
+        if (z.level === 0) { steps();
           fit.push(bx(lc, ESC.car, ESC.car, zA, zB + 3.6, '#BFD6E0')); fit.push(bx(lc, ESC.car + 0.3, ESC.car + 0.3, zA, zA + 0.3, '#6F787E')); }
         else { const c0 = { x: (k.top.x + k.foot.x) / 2, y: (k.top.y + k.foot.y) / 2 }; const W = ESC.width + ESC.stair / 2, f0 = L.z0 + 0.5;
+          if (k.void) {   // v1.36: an atrium: the bank is seen rising through the opening, railed with glass all round but at its head
+            steps(); const v = k.void; const rail = (a: Pt, b: Pt) => { const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, len = Math.hypot(b.x - a.x, b.y - a.y); const r = Math.atan2(b.y - a.y, b.x - a.x);
+              fit.push({ x: m.x - len / 2, y: m.y - 0.04, w: len, h: 0.08, z0: f0, z1: f0 + 1.1, c: '#BFD6E0', rot: r, plain: true }); fit.push({ x: m.x - len / 2, y: m.y - 0.06, w: len, h: 0.12, z0: f0 + 1.1, z1: f0 + 1.16, c: '#6F787E', rot: r, plain: true });
+              fit.push({ x: m.x - len / 2, y: m.y - 0.2, w: len, h: 0.4, z0: f0 - 0.5, z1: f0 + 0.02, c: '#E9E3D4', rot: r, plain: true }); };
+            rail(bk.well[1], v[1]); rail(v[1], v[0]); rail(v[0], v[3]); rail(v[3], v[2]);
+            fit.push(bx(lc, ESC.car, ESC.car, f0, f0 + 3.6, '#BFD6E0')); fit.push(bx(lc, ESC.car + 0.3, ESC.car + 0.3, f0, f0 + 0.3, '#6F787E')); continue; }
           fit.push(bx(c0, bk.run, 2 * W, f0, f0 + 0.09, '#5B564C'));
           for (const q of bk.esc) { fit.push(bx(P(q.a, bk.run / 2, 0), bk.run, ESC.width - 0.25, f0 + 0.09, f0 + 0.14, '#3B4045')); fit.push(bx(P(q.b, -0.6, 0), 1.2, ESC.width - 0.25, f0 + 0.09, f0 + 0.2, '#C3C8CA')); }
           fit.push(bx(P(bk.stair.a, bk.run / 2, 0), bk.run, ESC.stair - 0.2, f0 + 0.09, f0 + 0.13, '#CFC7B4'));

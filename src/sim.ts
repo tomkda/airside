@@ -3,7 +3,7 @@
 // Everything moves on networks: aircraft on taxiways, cars on roads, people through doors, cores and sidewalks.
 import { lounges, seatsOf, galleries } from './seating';
 import { lotPlan } from './fitout';
-import { USES, TOWER, GREAT, GALLERY, ESC, LEVELS, QUEUE } from './config';
+import { USES, TOWER, GREAT, GALLERY, ESC, LEVELS, QUEUE, ATRIUM } from './config';
 import { Pt, add, mul, dist, polyLen, along, rng, clamp, center, segDist, lerpPt, pointInPoly } from './geom';
 import { COMBINE } from './combine';
 import { WANT, ROUTES, BAGS, PARK, BANK, Bank, GROUND, CLASSES, AcClass, Cls, AIRLINES, Airline, Level, SITE, TUNE, ZONES, ZoneType, ShopType, COMMERCE, GROWTH, UNLOCKS, Unlock, UnlockId, WEATHER, WeatherKind, Offer, Deal, ROADS, MOVER, YIELD } from './config';
@@ -32,7 +32,7 @@ export interface Pax {
   /** v1.34: the escalator bank they are on or waiting to step on to (an index into `d.cores`), and the time they may step on */ esc?: number; hold?: number;
   /** v1.35: which of the module's queue lines they stand in (-1: outside, no room) */ qLine?: number;
   stage: 'walk' | 'queue' | 'service' | 'dwell' | 'waitBag' | 'curbWait' | 'shopping' | 'gallery' | 'stuck' | 'done';
-  /** v1.28: the hall whose gallery they are bound for or sitting in (a seat is kept for them) */ gal?: number;
+  /** v1.28: the hall whose gallery they are bound for or sitting in (a seat is kept for them) */ gal?: number; /** v1.36: has ridden through an atrium */ atrium?: boolean;
   proc?: Proc; since: number; serviceEnd: number; bagNo: number;
   walked: number; sat: number; mood: 0 | 1 | 2; why?: string; stranded: boolean; premium: boolean; shop?: Shop;
   /** v1.16: the gate lounge they wait in, and that they found no seat there */ room?: number; stood?: boolean; /** v1.25: up on a lounge tower's viewing deck, not a guest of the lounge */ deck?: boolean; /** v1.21: what happened to them, in a few words each */ log?: string[]; /** v1.17: seated in open seating near the gate (that lot's id) */ seatLot?: string;
@@ -95,7 +95,7 @@ export interface DayStats {
   rev: { slots: number; pax: number; shops: number; food: number; lounges: number; dutyfree: number; rent: number; parking: number; curb: number; hotel: number; rental: number; rideshare: number };
   cost: { staff: number; upkeep: number; /** v0.86: bags sent on after their flights */ bags: number };
   /** v1.34: changes of level today: rides in all, by lift, how many waited to step on to an escalator, and the longest such wait (min) */ esc: { rides: number; lift: number; held: number; worst: number };
-  /** v1.16: wants met and not met today, [met, unmet]: a seat at the gate, a restroom near it, a meal; and who stood, by gate id */ needs?: { seat: [number, number]; wc: [number, number]; food: [number, number]; stood: Record<string, number>; /** v1.28: sat in a great hall's gallery */ gallery?: number; /** v1.17: waited near a garden */ garden?: number; /** v1.25: went up to a viewing deck */ deck?: number };
+  /** v1.16: wants met and not met today, [met, unmet]: a seat at the gate, a restroom near it, a meal; and who stood, by gate id */ needs?: { seat: [number, number]; wc: [number, number]; food: [number, number]; stood: Record<string, number>; /** v1.36: rode through an atrium */ atrium?: number; /** v1.28: sat in a great hall's gallery */ gallery?: number; /** v1.17: waited near a garden */ garden?: number; /** v1.25: went up to a viewing deck */ deck?: number };
   /** v0.86: bags checked for departing flights, and those that missed them */ bagsDep: number; bagsLate: number; /** v0.90: bags a flight waited for */ bagsHeld: number;
   /** v0.95: flights cancelled while the wind was across every runway */ windLost?: number;
   /** v0.96: cars that waited in a car park to meet a flight */ met?: number;
@@ -1351,7 +1351,7 @@ export class Sim {
   private queueSpots(proc: Proc) {
     let Q = this.qSpots.get(proc.frame);
     if (!Q) { const z = proc.zone, f = proc.frame; const grow = (q: Pt[]) => { const c = { x: (q[0].x + q[2].x) / 2, y: (q[0].y + q[2].y) / 2 }; return q.map(p => { const dx = p.x - c.x, dy = p.y - c.y, L = Math.hypot(dx, dy) || 1; return { x: p.x + dx / L * 1.2, y: p.y + dy / L * 1.2 }; }); };
-      const wells = this.d.cores.filter(k => k.run && (inZone(k.top, z, 1) || inZone(k.foot, z, 1))).flatMap(k => [grow(k.well), grow(k.lift)]); const free = (p: Pt) => !wells.some(w => pointInPoly(p, w));
+      const wells = this.d.cores.filter(k => k.run && (inZone(k.top, z, 1) || inZone(k.foot, z, 1))).flatMap(k => [grow(k.well), grow(k.lift), ...(z.level === 1 && k.void ? [grow(k.void)] : [])]); const free = (p: Pt) => !wells.some(w => pointInPoly(p, w));
       let lines = f.items.filter(it => it.k === 'maze' && it.pts.length >= 2).map(it => { const out: Pt[] = []; const L = polyLen(it.pts); for (let s = 0.4; s <= L; s += QUEUE.gap) { const p = along(it.pts, s).p; if (free(p)) out.push(p); } return out; }).filter(l => l.length);
       if (!lines.length) { const per = Math.max(4, Math.floor((f.edgeLen * 0.8) / 1.15)), rows = Math.max(1, Math.floor((f.depth * 0.42) / 1.9)); const pos: Pt[] = [];
         for (let j = 0; j < per * rows; j++) { const row = Math.floor(j / per), k = j % per; const p = add(add(f.a, mul(f.along, f.edgeLen * 0.1 + (row % 2 ? per - 1 - k : k) * 1.15)), mul(f.inward, 3 + row * 1.9)); if (free(p)) pos.push(p); }
@@ -1402,6 +1402,7 @@ export class Sim {
           // beside it): stepped on to at the escalator's rate, so a crowd waits at its foot, and ridden at its speed
           if (p.pathLv[0] !== p.level && p.esc === undefined && dd > 1) { const k = this.d.coreAt(tgt);
             if (k >= 0) { p.esc = k; const st = this.stats.esc; st.rides++;
+              if (this.d.cores[k].void && !p.atrium) { p.atrium = true; p.sat += ATRIUM.sat; this.stats.needs!.atrium = (this.stats.needs!.atrium ?? 0) + 1; this.say(p, 'rode through the atrium'); }   // (v1.36: once a passenger)
               if (p.id % ESC.liftOf === 0) st.lift++;
               else { const key = k * 2 + (p.level === 1 ? 1 : 0); const slot = Math.max(t, this.escFree.get(key) ?? 0); this.escFree.set(key, slot + 1 / ESC.perMin);
                 if (slot > t + 1e-9) { p.hold = slot; st.held++; st.worst = Math.max(st.worst, slot - t); } } } }
