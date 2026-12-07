@@ -1010,9 +1010,11 @@ export function derive(drawn: World): Derived {
   for (const u of zs.filter(z => z.level === 1 && !shaped(z))) for (const l of zs.filter(z => z.level === 0 && !shaped(z) && (ZONES[z.type].terminal || z.type === 'curb'))) {
     const ir = intersectRect(u, l);
     if (!ir || ir.w < 16 || ir.h < 16) continue;
-    const c = center(ir);
-    if (cores.some(k => !k.frontage && Math.hypot(k.x - c.x, k.y - c.y) < 40)) continue;
-    vertical(c, zonesAt(c, 1), zonesAt(c, 0), false);
+    // (v1.37: a long hall has a bank about every `ESC.every` m of its length, evenly spaced, the middle one in its middle)
+    const n = clamp(Math.floor(Math.max(ir.w, ir.h) / ESC.every), 1, ESC.most);
+    for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; const c = ir.w >= ir.h ? { x: ir.x + ir.w * t, y: ir.y + ir.h / 2 } : { x: ir.x + ir.w / 2, y: ir.y + ir.h * t };
+      if (cores.some(k => !k.frontage && Math.hypot(k.x - c.x, k.y - c.y) < 40)) continue;
+      vertical(c, zonesAt(c, 1), zonesAt(c, 0), false); }
   }
   // v0.9: a lot that no sidewalk reaches lays its own to the nearest curb (frontage.ts)
   // (laid above, before the self-laid aprons: `laid`)

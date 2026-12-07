@@ -728,7 +728,15 @@ export class Renderer3D {
           const piece = (x0: number, x1: number, y0: number, y1: number) => { if (x1 - x0 > 0.05 && y1 - y0 > 0.05) solid.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0, z0: L.z0, z1: L.z0 + 0.5, c: fc, rot: z.rot, px: pv.x, py: pv.y }); };
           let x = z.x; for (const h of loc) { piece(x, h.u0, z.y, z.y + z.h); piece(h.u0, h.u1, z.y, h.v0); piece(h.u0, h.u1, h.v1, z.y + z.h); x = h.u1; } piece(x, z.x + z.w, z.y, z.y + z.h); }
         else if (own) solid.push({ ...z, z0: L.z0, z1: L.z0 + 0.5, c: fc }); }
-      if (z.level < this.ren.level) continue;
+      if (z.level < this.ren.level) {
+        // v1.37: under an atrium's opening the floor below is seen: its walk in the light of the opening, and whatever
+        // of its equipment stands under or beside it (a carousel, an office)
+        if (z.level === 0 && ZONES[z.type].terminal) for (const k of d.cores) { if (!k.void || !inZone(k.foot, z, 1)) continue; const vb = bbox(k.void);
+          fit.push({ ...vb, z0: L.z0 + 0.5, z1: L.z0 + 0.56, c: '#F8F4EA', plain: true });
+          for (const it of d.frames.get(z.id)?.items ?? []) { const h = ITEM_H[it.k]; if (!h || !it.closed) continue; const b = bbox(it.pts);
+            if (b.x < vb.x + vb.w + 8 && b.x + b.w > vb.x - 8 && b.y < vb.y + vb.h + 8 && b.y + b.h > vb.y - 8) { fit.push({ ...b, z0: L.z0 + 0.5, z1: L.z0 + 0.5 + h, c: ITEM_COL[it.k] ?? '#5F574A', plain: true });
+              if (it.k === 'carousel' && b.w > 4 && b.h > 4) fit.push({ x: b.x + 1.3, y: b.y + 1.3, w: b.w - 2.6, h: b.h - 2.6, z0: L.z0 + 0.5, z1: L.z0 + 0.8 + h, c: '#CFC8B8', plain: true }); } } }
+        continue; }
       if (own) see.push({ ...z, z0: L.z0 + 0.5, z1: L.z1 - 0.4, c });
       const f = d.frames.get(z.id);
       for (const it of f?.items ?? []) {
