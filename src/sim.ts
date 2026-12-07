@@ -1402,7 +1402,7 @@ export class Sim {
           // beside it): stepped on to at the escalator's rate, so a crowd waits at its foot, and ridden at its speed
           if (p.pathLv[0] !== p.level && p.esc === undefined && dd > 1) { const k = this.d.coreAt(tgt);
             if (k >= 0) { p.esc = k; const st = this.stats.esc; st.rides++;
-              if (this.d.cores[k].void && !p.atrium) { p.atrium = true; p.sat += ATRIUM.sat; this.stats.needs!.atrium = (this.stats.needs!.atrium ?? 0) + 1; this.say(p, 'rode through the atrium'); }   // (v1.36: once a passenger)
+              if (this.d.cores[k].void && !p.atrium) { p.atrium = true; p.sat += this.d.cores[k].wide ? ATRIUM.wideSat : ATRIUM.sat; this.stats.needs!.atrium = (this.stats.needs!.atrium ?? 0) + 1; this.say(p, 'rode through the atrium'); }   // (v1.36: once a passenger)
               if (p.id % ESC.liftOf === 0) st.lift++;
               else { const key = k * 2 + (p.level === 1 ? 1 : 0); const slot = Math.max(t, this.escFree.get(key) ?? 0); this.escFree.set(key, slot + 1 / ESC.perMin);
                 if (slot > t + 1e-9) { p.hold = slot; st.held++; st.worst = Math.max(st.worst, slot - t); } } } }

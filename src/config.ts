@@ -394,7 +394,7 @@ export const GREAT = { rise: 9, cost: 900, sat: 1.5, /** v1.30: a concourse of d
  *  every wall (`gallery` m where the hall has a gallery: its deepest, 14 m, and the stair beside its edge; there the
  *  opening may stop at the lower landing). `cost` a m² of opening. Everyone who rides the bank gains
  *  `sat`. Tuning: no planning standard sets these. */
-export const ATRIUM = { out: 6, least: 2, side: 6, edge: 3, gallery: 18, cost: 1600, sat: 1 };
+export const ATRIUM = { out: 6, least: 2, side: 6, edge: 3, gallery: 18, cost: 1600, sat: 1, /** v1.38: a wide atrium reaches this far beyond the lower landing and to the side, and its riders gain this */ wideOut: 10, wideSide: 14, wideSat: 1.5 };
 /** v1.28: a gallery in a great hall: a floor `up` m over the check-in floor along the wall away from the kerb, `depth` of
  *  the hall's depth (`min`–`max` m), `inset` in from each end and at most `span` m long (in the middle of the wall), laid out in bays of about `bay` m as a café that looks
  *  down on the hall. `cost` a m². After check-in, `take` in `of` passengers with `spare` minutes before departure go
@@ -453,7 +453,7 @@ export const FREE = { lot: 12, module: 14, aisle: 10, wc: 160, wcDepth: 10 };   
 export const ESC = { angle: Math.PI / 6, /** along the floor, m/min (0.5 m/s on a 30 degree slope) */ speed: 26, perMin: 75,
   /** a landing at each end, m */ land: 3, /** one escalator overall, the stair between the two, m */ width: 1.6, stair: 2.4,
   /** the lift car, m square; one passenger in this many rides it */ car: 2.6, liftOf: 12,
-  /** v1.37: a hall has a bank in its middle for about every `every` m of its length, `most` at most. Tuning: it keeps a way between floors within some 55 m along the hall of anywhere in it */ every: 110, most: 4 };
+  /** v1.37: a hall has a bank in its middle for about every `every` m of its length, `most` at most. Tuning: it keeps a way between floors within some 55 m along the hall of anywhere in it */ every: 110, most: 4, /** v1.38: the player may set the number, as long as the banks stand this far apart */ apart: 45 };
 /** how far an escalator runs along the floor to climb from the ground to Level 1 */
 export const escRun = () => (LEVELS[1].z0 - LEVELS[0].z0) / Math.tan(ESC.angle);
 export const CIRC = { mouth: 14, mouthMin: 6, splay: 3, aisle: 3.6, clear: 0.55, off: 1.1, /** corners further apart than this are not joined directly, m */ sight: 48, /** a corner just inside a lounge is approached from this far short of it, m */ pull: 2.5, /** v1.33: a strip of floor narrower than twice this is no walk, m */ thin: 0.7, /** the radius a walk's turn is eased to, m */ ease: 2.4 };

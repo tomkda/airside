@@ -2538,9 +2538,12 @@ export class UI {
             <div class="muted small">A floor ${GALLERY.up} m up along the wall away from the kerb, ${Math.round(g.depth)} m deep: a café that looks down on the hall. After check-in, passengers with over ${GALLERY.spare} minutes in hand go up, spend a little and are the happier.${z.gallery ? ` ${s.stats.needs?.gallery ?? 0} sat there today.` : ''}</div></div>`
             : `<div class="muted small">Too small for a gallery: it takes a hall ${GALLERY.across} m deep and ${GALLERY.long} m long.</div>`; })() : ''}
         ${(() => { const ks = s.d.cores.filter(k => k.run && !k.frontage && k.hall === z.id); if (!ks.length) return '';
-          const open = ks.reduce((t, k) => t + (k.void ? polyArea(k.void) : 0), 0); const est = ks.length * (escRun() + ESC.land + ATRIUM.out) * (2 * ESC.width + ESC.stair + ATRIUM.side);
-          return `<div class="tier"><span class="label">Atrium</span><div class="seg"><button data-act="atr0" aria-pressed="${!z.atrium}">Floor</button><button data-act="atr1" aria-pressed="${!!z.atrium}">Atrium${z.atrium ? '' : ` · about ${money(est * ATRIUM.cost)}`}</button></div>
-            <div class="muted small">The floor is opened round the escalators in the middle of the hall: they rise through a void railed with glass, and bag claim is seen from check-in. ${z.atrium ? (open ? `${Math.round(open)} m² of opening. ${s.stats.needs?.atrium ?? 0} rode through it today.` : 'No opening fits now: it needs floor to every wall round the escalators.') : 'Desks, kiosks and queues keep off it (a check-in island beside the escalators may go); everyone who rides through it is the happier.'}</div></div>`; })()}` : ''}
+          const open = ks.reduce((t, k) => t + (k.void ? polyArea(k.void) : 0), 0); const est = (w: boolean) => ks.length * (escRun() + ESC.land + (w ? ATRIUM.wideOut : ATRIUM.out)) * (2 * ESC.width + ESC.stair + (w ? ATRIUM.wideSide : ATRIUM.side)) * ATRIUM.cost;
+          const most = Math.max(1, Math.min(ESC.most, Math.floor(Math.max(z.w, z.h) / ESC.apart))); const st = !z.atrium ? 0 : z.atriumWide ? 2 : 1;
+          return `<div class="tier"><span class="label">Escalators</span> <span class="stepper"><button class="step" data-act="bank-" aria-label="Fewer banks">−</button><b>${ks.length}</b><button class="step" data-act="bank+" aria-label="More banks">+</button></span> <span class="muted small">bank${ks.length === 1 ? '' : 's'} along the middle${z.banks === undefined ? ' · set by the hall\'s length' : ` · set by you`}${z.banks !== undefined ? ' <button class="btn small" data-act="bankAuto">By length</button>' : ''}</span>
+            <div class="muted small">Each bank is two escalators, a stair and a lift, and stands where a check-in island would. This hall takes ${most} at most.</div></div>
+            <div class="tier"><span class="label">Atrium</span><div class="seg"><button data-act="atr0" aria-pressed="${st === 0}">Floor</button><button data-act="atr1" aria-pressed="${st === 1}">Atrium${st === 0 ? ` · about ${money(est(false))}` : ''}</button><button data-act="atr2" aria-pressed="${st === 2}">Wide${st === 2 ? '' : ` · about ${money(est(true) - (st === 1 ? open * ATRIUM.cost : 0))}`}</button></div>
+            <div class="muted small">The floor is opened round the escalators in the middle of the hall: they rise through a void railed with glass, and bag claim is seen from check-in. A wide one reaches ${ATRIUM.wideSide} m to the side where the hall has the room. ${z.atrium ? (open ? `${Math.round(open)} m² of opening. ${s.stats.needs?.atrium ?? 0} rode through it today.` : 'No opening fits now: it needs floor to every wall round the escalators.') : 'Desks, kiosks and queues keep off it (a check-in island beside the escalators may go); everyone who rides through it is the happier.'}</div></div>`; })()}` : ''}
       <button class="btn danger" data-act="demolish">Demolish (${money(floorArea(z) * def.costPerM2 * 0.4)} back)</button>`}`;
   }
 
@@ -3229,12 +3232,26 @@ export class UI {
       if (a === 'gal1' && !z.gallery) { if (!pay(g.area * GALLERY.cost)) return; z.gallery = true; this.toast('A gallery: a café over the hall, looking down on check-in'); }
       else if (a === 'gal0' && z.gallery) { delete z.gallery; const back = g.area * GALLERY.cost * STAND.refund; s.money += back; this.toast(`The gallery is taken out · ${money(back)} back`); } else return;
       this.changed(); }
-    else if ((a === 'atr0' || a === 'atr1') && z && z.type === 'checkin') {   // v1.36: an atrium round the hall's middle escalators
+    else if ((a === 'atr0' || a === 'atr1' || a === 'atr2') && z && z.type === 'checkin') {   // v1.36: an atrium round the hall's middle escalators (v1.38: or a wide one)
       const area = (d: Derived) => d.cores.reduce((t, k) => t + (k.hall === z.id && k.void ? polyArea(k.void) : 0), 0);
-      if (a === 'atr1' && !z.atrium) { z.atrium = true; const ar = area(derive(this.world));
-        if (!ar) { delete z.atrium; this.toast('No room for an atrium: the hall needs floor to every wall round its middle escalators', 'warn'); return; }
-        if (!pay(ar * ATRIUM.cost)) { delete z.atrium; return; } this.toast('An atrium: the floor is opened round the escalators'); }
-      else if (a === 'atr0' && z.atrium) { const back = area(s.d) * ATRIUM.cost * STAND.refund; delete z.atrium; s.money += back; this.toast(`The floor is closed again · ${money(back)} back`); } else return;
+      const was = { on: z.atrium, wide: z.atriumWide }; const st = !z.atrium ? 0 : z.atriumWide ? 2 : 1, to = a === 'atr0' ? 0 : a === 'atr1' ? 1 : 2; if (st === to) return;
+      const before = area(s.d); const back = () => { if (was.on) z.atrium = true; else delete z.atrium; if (was.wide) z.atriumWide = true; else delete z.atriumWide; };
+      if (to === 0) { delete z.atrium; delete z.atriumWide; } else { z.atrium = true; if (to === 2) z.atriumWide = true; else delete z.atriumWide; }
+      const after = to ? area(derive(this.world)) : 0;
+      if (to && !after) { back(); this.toast('No room for an atrium: the hall needs floor to every wall round its middle escalators', 'warn'); return; }
+      if (to === 2 && after <= before + 1) { back(); this.toast('No room to open it wider: the hall is too shallow round its escalators', 'warn'); return; }
+      if (after > before) { if (!pay((after - before) * ATRIUM.cost)) { back(); return; } this.toast(to === 2 ? 'A wide atrium: the floor is opened well out to the side of the escalators' : 'An atrium: the floor is opened round the escalators'); }
+      else { const ret = (before - after) * ATRIUM.cost * STAND.refund; s.money += ret; this.toast(`${to ? 'The opening is narrowed' : 'The floor is closed again'} · ${money(ret)} back`); }
+      this.changed(); }
+    else if ((a === 'bank+' || a === 'bank-' || a === 'bankAuto') && z && z.type === 'checkin') {   // v1.38: how many banks stand along the hall
+      const count = (d: Derived) => d.cores.filter(k => k.run && !k.frontage && k.hall === z.id).length; const area = (d: Derived) => d.cores.reduce((t, k) => t + (k.hall === z.id && k.void ? polyArea(k.void) : 0), 0);
+      const n0 = count(s.d), was = z.banks, a0 = area(s.d); if (a === 'bankAuto') { if (z.banks === undefined) return; delete z.banks; } else { const to = n0 + (a === 'bank+' ? 1 : -1); if (to < 1 || to > ESC.most) return; z.banks = to; }
+      const t = derive(this.world); const undo = () => { if (was === undefined) delete z.banks; else z.banks = was; };
+      if (a !== 'bankAuto' && count(t) === n0) { undo(); this.toast(a === 'bank+' ? `No room for another: banks stand ${ESC.apart} m apart or more, and each needs floor on both levels` : 'A hall keeps one bank at least', 'warn'); return; }
+      if (!t.terminals.some(T => T.active && T.zones.some(q => q.id === z.id)) && s.d.terminals.some(T => T.active && T.zones.some(q => q.id === z.id))) { undo(); this.toast('That would close the terminal', 'warn'); return; }
+      // (an atrium's openings follow the banks: more opening is paid for, less gives part back)
+      const a1 = area(t); if (a1 > a0) { if (!pay((a1 - a0) * ATRIUM.cost)) { undo(); return; } } else if (a1 < a0) s.money += (a0 - a1) * ATRIUM.cost * STAND.refund;
+      this.toast(`${count(t)} escalator bank${count(t) === 1 ? '' : 's'} along the hall${a1 !== a0 ? ` · ${money(Math.abs(a1 - a0) * ATRIUM.cost * (a1 > a0 ? 1 : STAND.refund))} ${a1 > a0 ? 'for the openings' : 'back'}` : ''}`);
       this.changed(); }
     else if ((a === 'staff+' || a === 'staff-' || a === 'staffAuto') && z && (z.type === 'checkin' || z.type === 'security' || z.type === 'passport')) {
       // v0.57: the module's own staffing dial. Staff come from the same pool: what one module takes, the others share.

@@ -37,7 +37,7 @@ export interface Zone {
   /** v1.22: how many lounge floors a lounge tower has, by lot key (absent: `TOWER.floors`) */ towerFloors?: Record<string, number>;
   /** v1.18: lots joined into one room: a stretch (`u0`–`u1` on the frame's long axis) of one side, with its use if it has one */ rooms?: { side: string; u0: number; u1: number; use?: Use }[];
   /** v0.10: parking decks (1 = surface lot), and a mezzanine floor over a concourse's spine. */
-  floors?: number; mezz?: boolean; /** v1.23: a check-in hall of double height */ tall?: boolean; /** v1.28: a great hall with a gallery over its floor */ gallery?: boolean; /** v1.36: a check-in hall whose floor is opened round its middle escalator bank */ atrium?: boolean;
+  floors?: number; mezz?: boolean; /** v1.23: a check-in hall of double height */ tall?: boolean; /** v1.28: a great hall with a gallery over its floor */ gallery?: boolean; /** v1.36: a check-in hall whose floor is opened round its middle escalator bank */ atrium?: boolean; /** v1.38: its atrium opened wide */ atriumWide?: boolean; /** v1.38: how many escalator banks stand along its middle, where the player has set it */ banks?: number;
   /** v0.8: the terminal site this module belongs to. */
   site?: number;
   /** Generated, never saved: a curb grown by a road running along this terminal face (frontage.ts). */
@@ -117,6 +117,8 @@ export function migrateWorld(w: World): World {
     if ((z.type !== 'checkin' && z.type !== 'concourse') || z.tall !== true) delete z.tall;
     if (!z.tall || z.gallery !== true) delete z.gallery;
     if (z.type !== 'checkin' || z.atrium !== true) delete z.atrium;
+    if (!z.atrium || z.atriumWide !== true) delete z.atriumWide;
+    if (z.type !== 'checkin' || !Number.isInteger(z.banks) || (z.banks as number) < 1 || (z.banks as number) > ESC.most) delete z.banks;
     if (z.type !== 'concourse' || !z.towerFloors || typeof z.towerFloors !== 'object') delete z.towerFloors; else for (const k of Object.keys(z.towerFloors)) { const n = Math.round(z.towerFloors[k]); if (!(n >= 2 && n <= 6)) delete z.towerFloors[k]; else z.towerFloors[k] = n; }
     if (z.type !== 'concourse' || !z.uses || typeof z.uses !== 'object') delete z.uses; else for (const k of Object.keys(z.uses)) if (!USE_IDS.includes(z.uses[k])) delete z.uses[k];
     if (z.type !== 'concourse' || !Array.isArray(z.noStand)) delete z.noStand; else z.noStand = z.noStand.filter(q => q && isFinite(q.x) && isFinite(q.y)).map(q => ({ x: q.x, y: q.y }));
@@ -232,7 +234,7 @@ export interface Core { x: number; y: number; frontage: boolean;
    *  off (Level 1 and the ground), `well` its outline and `lift` the lift's, `n` the side the lift is on */
   run: number; dir: Pt; n: Pt; top: Pt; foot: Pt; well: Pt[]; lift: Pt[];
   /** v1.36: the hall the bank stands in (its upper module), and the opening in that hall's floor round it where the hall has an `atrium` */
-  hall?: number; void?: Pt[];
+  hall?: number; void?: Pt[]; /** v1.38: the opening is a wide atrium's */ wide?: boolean;
   /** a plain stair in the open between a deck kerb and the ground kerb under it: no bank */
   kerb?: boolean }
 export interface Issue { level: 'error' | 'warn' | 'info'; text: string; zoneId?: number; runwayId?: number }
@@ -960,8 +962,11 @@ export function derive(drawn: World): Derived {
       // the side away from the lift, as far as leaves floor to every wall
       let hole: Pt[] | undefined;
       if (!frontage && main.atrium && main.type === 'checkin' && !curved(main)) { const m = main.gallery ? ATRIUM.gallery : ATRIUM.edge;
-        for (let o = ATRIUM.out; o >= (main.gallery ? 0 : ATRIUM.least) && !hole; o--) { const q = [P(-half - ESC.land - o, -W - ATRIUM.side), P(half, -W - ATRIUM.side), P(half, W), P(-half - ESC.land - o, W)]; if (q.every(c => inZone(c, main, -m))) hole = q; } }
-      return { run: 2 * half, dir: e, n, top, foot, well, lift, hall: main.id, void: hole }; };
+        // (v1.38: a wide one is tried first at its full reach, then narrower and shorter until it fits)
+        const tries: [number, number][] = []; if (main.atriumWide) for (let sd = ATRIUM.wideSide; sd > ATRIUM.side; sd -= 2) for (let o = ATRIUM.wideOut; o >= (main.gallery ? 0 : ATRIUM.least); o -= o > ATRIUM.out ? 2 : 1) tries.push([o, sd]);
+        for (let o = ATRIUM.out; o >= (main.gallery ? 0 : ATRIUM.least); o--) tries.push([o, ATRIUM.side]);
+        for (const [o, sd] of tries) { const q = [P(-half - ESC.land - o, -W - sd), P(half, -W - sd), P(half, W), P(-half - ESC.land - o, W)]; if (q.every(c => inZone(c, main, -m))) { hole = q; break; } } }
+      return { run: 2 * half, dir: e, n, top, foot, well, lift, hall: main.id, void: hole, wide: !!hole && !!main.atriumWide }; };
     let B: ReturnType<typeof bank> = null;
     if (main && D.length) {
       const rot = main.rot ?? 0; const ax = { x: Math.cos(rot), y: Math.sin(rot) }, ay = { x: -Math.sin(rot), y: Math.cos(rot) }; const neg = (q: Pt) => mul(q, -1);
@@ -1011,7 +1016,7 @@ export function derive(drawn: World): Derived {
     const ir = intersectRect(u, l);
     if (!ir || ir.w < 16 || ir.h < 16) continue;
     // (v1.37: a long hall has a bank about every `ESC.every` m of its length, evenly spaced, the middle one in its middle)
-    const n = clamp(Math.floor(Math.max(ir.w, ir.h) / ESC.every), 1, ESC.most);
+    const n = u.type === 'checkin' && u.banks ? clamp(u.banks, 1, Math.max(1, Math.min(ESC.most, Math.floor(Math.max(ir.w, ir.h) / ESC.apart)))) : clamp(Math.floor(Math.max(ir.w, ir.h) / ESC.every), 1, ESC.most);   // (v1.38: or as many as the player set)
     for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; const c = ir.w >= ir.h ? { x: ir.x + ir.w * t, y: ir.y + ir.h / 2 } : { x: ir.x + ir.w / 2, y: ir.y + ir.h * t };
       if (cores.some(k => !k.frontage && Math.hypot(k.x - c.x, k.y - c.y) < 40)) continue;
       vertical(c, zonesAt(c, 1), zonesAt(c, 0), false); }

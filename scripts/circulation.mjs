@@ -16,6 +16,8 @@ const CASES = {
   'the sample': w => {},
   'the starter': w => {},
   'the sample with an atrium': w => { w.zones.find(z => z.type === 'checkin').atrium = true; },
+  'the sample with a wide atrium and four banks': w => { const h = w.zones.find(z => z.type === 'checkin'); h.atrium = true; h.atriumWide = true; h.banks = 4; },
+  'the sample with one bank': w => { w.zones.find(z => z.type === 'checkin').banks = 1; },
   'the starter with an atrium': w => { w.zones.find(z => z.type === 'checkin').atrium = true; },
   'a pier at 20 degrees': w => { conc(w, { x: 3368, y: 2693, w: 400, h: 50, rot: 20 * Math.PI / 180 }); },
   'a round hub and a pier': w => { conc(w, { x: 3395, y: 2585, w: 150, h: 150, sides: 32 }); conc(w, { x: 3500, y: 2720, w: 400, h: 50, rot: 20 * Math.PI / 180 }); },
@@ -72,6 +74,11 @@ for (const [name, prep] of Object.entries(CASES)) {
     check(name + ': no desk, kiosk or queue tape stands in the opening, and nobody walks or waits in it', fitted === 0 && tapes === 0 && inVoid === 0);
     check(name + ': passengers ride through it', (st.needs.atrium ?? 0) > 300); }
   else check(name + ': with no atrium there is no opening', d.cores.every(k => !k.void));
+  // v1.38: the number of banks along the hall is the player's where set, and a wide atrium opens further
+  { const hall = w.zones.find(z => z.type === 'checkin'); const mid = d.cores.filter(k => k.run && !k.frontage && k.hall === hall.id); const ar = mid.reduce((t, k) => t + (k.void ? Math.abs(k.void.reduce((a, q, i) => { const n = k.void[(i + 1) % k.void.length]; return a + q.x * n.y - n.x * q.y; }, 0)) / 2 : 0), 0);
+    if (hall.banks) { console.log('   banks: ' + mid.length + ' along the hall for ' + hall.banks + ' asked' + (hall.atriumWide ? ', ' + Math.round(ar / Math.max(1, mid.length)) + ' m2 an opening' : ''));
+      check(name + ': the hall has the number of banks that was set, 45 m apart or more', mid.length === hall.banks && mid.every((k, i) => mid.every((q, j) => i === j || Math.hypot(k.x - q.x, k.y - q.y) >= 45)));
+      if (hall.atriumWide) check(name + ': a wide atrium opens 450 m2 or more a bank', mid.every(k => k.void && k.wide) && ar / mid.length >= 450); } }
 }
 // the band of lots: a mouth at each door from security, the lots beside it splayed, and a way through to every lounge
 { const w = sampleWorld(); const s = new Sim(w, 7); s.relayout(); const d = s.d; const c = w.zones.find(z => z.type === 'concourse'), sec = w.zones.find(z => z.type === 'security');
