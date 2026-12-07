@@ -960,7 +960,7 @@ export function derive(drawn: World): Derived {
       // the side away from the lift, as far as leaves floor to every wall
       let hole: Pt[] | undefined;
       if (!frontage && main.atrium && main.type === 'checkin' && !curved(main)) { const m = main.gallery ? ATRIUM.gallery : ATRIUM.edge;
-        for (let o = ATRIUM.out; o >= ATRIUM.least && !hole; o--) { const q = [P(-half - ESC.land - o, -W - ATRIUM.side), P(half, -W - ATRIUM.side), P(half, W), P(-half - ESC.land - o, W)]; if (q.every(c => inZone(c, main, -m))) hole = q; } }
+        for (let o = ATRIUM.out; o >= (main.gallery ? 0 : ATRIUM.least) && !hole; o--) { const q = [P(-half - ESC.land - o, -W - ATRIUM.side), P(half, -W - ATRIUM.side), P(half, W), P(-half - ESC.land - o, W)]; if (q.every(c => inZone(c, main, -m))) hole = q; } }
       return { run: 2 * half, dir: e, n, top, foot, well, lift, hall: main.id, void: hole }; };
     let B: ReturnType<typeof bank> = null;
     if (main && D.length) {

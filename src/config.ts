@@ -391,9 +391,10 @@ export const GREAT = { rise: 9, cost: 900, sat: 1.5, /** v1.30: a concourse of d
 /** v1.36: an atrium: the check-in floor opened round the hall's middle escalator bank, so the bank rises through a void
  *  railed with glass and bag claim is seen from above. The opening reaches `out` m beyond the lower landing (less, down
  *  to `least`, where the hall is shallow) and `side` m to the side away from the lift; it keeps `edge` m of floor to
- *  every wall (`gallery` m where the hall has a gallery). `cost` a m² of opening. Everyone who rides the bank gains
+ *  every wall (`gallery` m where the hall has a gallery: its deepest, 14 m, and the stair beside its edge; there the
+ *  opening may stop at the lower landing). `cost` a m² of opening. Everyone who rides the bank gains
  *  `sat`. Tuning: no planning standard sets these. */
-export const ATRIUM = { out: 6, least: 2, side: 6, edge: 3, gallery: 15, cost: 1600, sat: 1 };
+export const ATRIUM = { out: 6, least: 2, side: 6, edge: 3, gallery: 18, cost: 1600, sat: 1 };
 /** v1.28: a gallery in a great hall: a floor `up` m over the check-in floor along the wall away from the kerb, `depth` of
  *  the hall's depth (`min`–`max` m), `inset` in from each end and at most `span` m long (in the middle of the wall), laid out in bays of about `bay` m as a café that looks
  *  down on the hall. `cost` a m². After check-in, `take` in `of` passengers with `spare` minutes before departure go
