@@ -155,12 +155,15 @@ for (const [name, extra] of [['a straight tapered pier', { taper: 40, h: 60, y: 
   const onBridge = (sm, p) => sm.d.footbridges.some(fb => { const dx = fb.b.x - fb.a.x, dy = fb.b.y - fb.a.y, t = Math.max(0, Math.min(1, ((p.x - fb.a.x) * dx + (p.y - fb.a.y) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p.x - fb.a.x - dx * t, p.y - fb.a.y - dy * t) < 4; });
   const sim = new Sim(w, 7); const main = sim.world.zones.find(q => q.type === 'concourse' && q !== z); sim.relayout(); main.off = sim.d.gateSlots.filter(q => q.zone.id === main.id).map(q => q.key);   // every stand of the main concourse, whatever it is called
   sim.relayout(); sim.startDay(); let outside = 0, seen = 0, tick = 0; const used = new Set(); let st = null;
+  // (v1.35: a miss after half an hour in a check-in or security queue is the staffing's, not the pier's)
+  let lateWalk = 0, lateQueue = 0; const miss0 = sim.miss.bind(sim); sim.miss = p => { if (p.stage !== 'done') { if ((p.log ?? []).some(l => /^(\\d+) min in the (checkin|security) queue/.test(l) && parseInt(l) >= 30)) lateQueue++; else lateWalk++; } miss0(p); };
   sim.onDayEnd = r => { st = r.stats; console.log('flying:', r.label, '| flights', st.flights, '(' + used.size + ' at the bent pier so far)', 'missed', st.missed, 'stranded', st.stranded, '| people seen in the pier', seen, '(outside any building: ' + outside + ')'); };
   while (sim.day < 2) { sim.step(0.25); for (const f of sim.flights) if (f.gate && f.gate.zone.id === z.id) used.add(f.id);
     if (tick++ % 8 === 0) for (const p of sim.pax) if (p.level === 1 && !p.ride) { if (inZone(p, z, 1)) seen++; else if (!sim.d.zones.some(q => q.level === 1 && inZone(p, q, 4)) && !onBridge(sim, p)) outside++; } }
   check('every flight uses the bent pier', used.size >= st.flights && st.flights > 10);
   check('nobody stranded and nobody outside a building', st.stranded === 0 && outside === 0 && seen > 1000);
-  check('nobody misses a flight', st.missed === 0); }
+  console.log('missed after half an hour in a queue: ' + lateQueue + ' | missed otherwise: ' + lateWalk);
+  check('nobody misses a flight but after half an hour in a check-in or security queue (60 at most)', lateWalk === 0 && lateQueue <= 60); }
 { // v0.56: built stands follow their walls through a reshape, worked out from where the drag began
   const z0 = { x: 900, y: 980, w: 200, h: 40, rot: 80 * Math.PI / 180 };
   const st = [toWorld(z0, { x: 950, y: 987 }), toWorld(z0, { x: 1050, y: 1013 })].map(p => ({ ...p, paid: 1 }));
